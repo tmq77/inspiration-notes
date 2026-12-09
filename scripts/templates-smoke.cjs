@@ -78,6 +78,18 @@ const assert=require('node:assert/strict')
     assert.match(await fs.readFile(path.join(root,'会议','项目周会纪要.md'),'utf8'),/^# 项目周会纪要/)
     assert.equal(await fs.readFile(path.join(root,'会议','会议流程.md'),'utf8'),'# 不覆盖')
 
+    await button('会议').click({button:'right'})
+    await button('从模板新建',page.locator('#tree-menu')).click()
+    await create.getByRole('button',{name:/待办事项/}).click()
+    await title.fill('本周待办')
+    await create.getByRole('heading',{name:'优先处理'}).waitFor()
+    await create.getByRole('heading',{name:'稍后处理'}).waitFor()
+    await button('创建笔记',create).click()
+    await page.locator('#doc-name').getByText('本周待办.md',{exact:true}).waitFor()
+    const todo=await fs.readFile(path.join(root,'会议','本周待办.md'),'utf8')
+    assert.match(todo,/^# 本周待办/)
+    assert.match(todo,/- \[ \] /)
+
     const settings=page.getByRole('dialog',{name:'设置'})
     const templates=async()=>{await button('设置').click();await button('模板',settings).click()}
     await templates()

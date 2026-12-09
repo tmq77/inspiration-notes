@@ -40,6 +40,7 @@ const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('
   (p.root.includes('\\')?'\\':'/')+rel.replaceAll('/',p.root.includes('\\')?'\\':'/'):''):''
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
 let mounted=null,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0
+let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null
 function errorText(e){return e?.message||'操作未完成。'}
 async function api(name,...args){
   const r=await window.notes[name](...args)
@@ -109,18 +110,27 @@ async function drawTree(){
     if(epoch!==treeEpoch)return
     if(folder===''&&!list.length)root.append(node('div','empty','空目录。可以新建文件夹或笔记。'))
     for(const item of list){
+      let row
       if(item.type==='dir'){
         const isOpen=expanded.has(item.rel)
-        root.append(treeButton(item.name,isOpen?'folder-open':'folder',depth,false,()=>{
+        row=treeButton(item.name,isOpen?'folder-open':'folder',depth,false,()=>{
           if(busy)return
           selected=item.rel
           if(isOpen)expanded.delete(item.rel);else expanded.add(item.rel)
           void drawTree()
-        },isOpen,selected===item.rel))
-        if(isOpen)await walk(item.rel,depth+1)
-      }else root.append(treeButton(item.name,'file',depth,item.rel===rel,()=>void run(async()=>{
+        },isOpen,selected===item.rel)
+      }else row=treeButton(item.name,'file',depth,item.rel===rel,()=>void run(async()=>{
         if(item.rel!==rel&&confirmDiscard())await loadNote(item.rel)
-      })))
+      }))
+      row.oncontextmenu=e=>{e.preventDefault();openManagementMenu(item,row,e.clientX,e.clientY)}
+      row.onkeydown=e=>{
+        if(e.key==='F2'){e.preventDefault();beginManagement('rename',item)}
+        else if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){
+          e.preventDefault();const rect=row.getBoundingClientRect();openManagementMenu(item,row,rect.left+22,rect.bottom)
+        }
+      }
+      root.append(row)
+      if(item.type==='dir'&&expanded.has(item.rel))await walk(item.rel,depth+1)
     }
   }
   await walk('',1);if(epoch===treeEpoch)$('tree').replaceChildren(root)
@@ -238,13 +248,100 @@ async function save(){
   }catch(e){notice(errorText(e));if(e.code==='CONFLICT')showDialog('conflict')}
   finally{saving=false;status()}
 }
+const within=(candidate,base)=>candidate===base||candidate.startsWith(base+'/')
+function dismissManagementMenu(restore=false){
+  $('tree-menu').hidden=true
+  if(restore&&menuAnchor?.isConnected)menuAnchor.focus()
+  menuAnchor=null
+}
+function openManagementMenu(item,anchor,x,y){
+  if(busy||saving||$('modal').open)return
+  const menu=$('tree-menu');menuAnchor=anchor;menu.replaceChildren()
+  for(const [kind,label] of [['rename','重命名'],['move','移动到…']]){
+    const b=node('button','',label);b.type='button'
+    b.onclick=()=>beginManagement(kind,item);menu.append(b)
+  }
+  menu.hidden=false
+  menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-6))+'px'
+  menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-6))+'px'
+  menu.firstElementChild.focus()
+}
+function beginManagement(kind,item){
+  dismissManagementMenu()
+  if(busy||saving||$('modal').open)return
+  sync()
+  if(draft?.dirty&&within(rel,item.rel)){notice('先保存当前笔记，再整理它的位置。');return}
+  clearTimeout(toastTimer);$('toast').hidden=true
+  management={...item,projectId:project.id}
+  moveParent=''
+  showDialog(kind)
+}
+async function browseMove(folder){
+  if(!management)return
+  const item=management,epoch=++moveEpoch
+  moveReady=false;moveParent=folder;$('confirm').disabled=true
+  $('move-up').disabled=folder===''
+  $('move-path').textContent=[project.name,folder].filter(Boolean).join(' / ')
+  $('move-folders').replaceChildren(node('div','empty','正在读取文件夹…'))
+  $('error').textContent=''
+  try{
+    const entries=await api('list',item.projectId,folder)
+    if(epoch!==moveEpoch||!$('modal').open)return
+    const nodes=entries.filter(e=>e.type==='dir'&&(item.type!=='dir'||!within(e.rel,item.rel))).map(e=>{
+      const b=node('button','move-row');b.type='button';b.append(icon('folder'),node('span','',e.name),icon('right'))
+      b.onclick=()=>void browseMove(e.rel);return b
+    })
+    $('move-folders').replaceChildren(...(nodes.length?nodes:[node('div','empty','没有子文件夹。')]))
+    moveReady=folder!==parentOf(item.rel)
+    if(!moveReady)$('error').textContent='这是当前位置，请选择其他文件夹。'
+    $('confirm').disabled=!moveReady
+  }catch(e){
+    if(epoch===moveEpoch&&$('modal').open){$('move-folders').replaceChildren();$('error').textContent=errorText(e)}
+  }
+}
+async function manageItem(kind,name){
+  const item=management
+  if(!item||item.projectId!==project?.id)return
+  const old=item.rel
+  const next=await api('relocate',project.id,old,item.type,kind==='move'?moveParent:parentOf(old),kind==='move'?item.name:name)
+  if(old===next)return
+  const lift=key=>within(key,old)?next+key.slice(old.length):key
+  expanded=new Set([...expanded].map(lift))
+  const affectsNote=rel&&within(rel,old)
+  if(affectsNote)rel=lift(rel)
+  selected=item.type==='dir'?next:parentOf(next)
+  for(let part=selected;part;part=parentOf(part))expanded.add(part)
+  if(affectsNote){
+    try {draft=new Draft(await api('read',project.id,rel));draft.setMode(mode)}
+    catch(e){notice('已调整位置，但暂时无法重新读取笔记：'+errorText(e))}
+    await paintEditor()
+  }
+  await drawTree()
+  notice(kind==='move'?'已移动到 '+displayPath(project,parentOf(next)):'已重命名为 '+next.split('/').at(-1))
+}
+$('move-up').onclick=()=>void browseMove(parentOf(moveParent))
+$('tree-menu').addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();dismissManagementMenu(true)}
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+    e.preventDefault();const menu=$('tree-menu')
+    ;(document.activeElement===menu.firstElementChild?menu.lastElementChild:menu.firstElementChild).focus()
+  }
+})
+document.addEventListener('pointerdown',e=>{if(!$('tree-menu').hidden&&!$('tree-menu').contains(e.target))dismissManagementMenu()})
+window.addEventListener('resize',()=>dismissManagementMenu())
+
 function showDialog(kind){
   dialogKind=kind;$('field').value='';$('error').textContent='';$('choices').replaceChildren()
-  const choose=kind==='projects',conflict=kind==='conflict'
-  $('confirm').hidden=choose||conflict;$('field').hidden=choose||conflict;$('fieldLabel').hidden=choose||conflict
-  $('modalTitle').textContent={projects:'切换项目',folder:'新建文件夹',note:'新建 Markdown 笔记',conflict:'原文件已变更'}[kind]
-  $('modalInfo').textContent=choose?'每个项目对应一个本地文件夹。':conflict?'原文件没有被覆盖。可以继续编辑，或把当前草稿另存为副本。':'新建位置：'+displayPath(project,selected)
-  $('fieldLabel').textContent=kind==='folder'?'文件夹名称':'笔记名称'
+  const choose=kind==='projects',conflict=kind==='conflict',move=kind==='move',rename=kind==='rename'
+  $('move-picker').hidden=!move
+  $('confirm').hidden=choose||conflict
+  $('confirm').textContent=move?'移动到这里':rename?'重命名':'确定'
+  $('confirm').disabled=move
+  $('field').hidden=choose||conflict||move;$('fieldLabel').hidden=choose||conflict||move
+  $('modalTitle').textContent={projects:'切换项目',folder:'新建文件夹',note:'新建 Markdown 笔记',conflict:'原文件已变更',rename:'重命名',move:'移动到…'}[kind]
+  $('modalInfo').textContent=choose?'每个项目对应一个本地文件夹。':conflict?'原文件没有被覆盖。可以继续编辑，或把当前草稿另存为副本。':move?'移动原文件或文件夹。相对图片或链接可能失效，灵感不会自动改写笔记。':rename?'其他笔记若引用了旧名称，链接可能失效。':'新建位置：'+displayPath(project,selected)
+  $('fieldLabel').textContent=rename?'新名称':kind==='folder'?'文件夹名称':'笔记名称'
+  if(rename)$('field').value=management.name
   $('field').placeholder=kind==='folder'?'例如 随手记':'例如 今天.md'
   if(choose)for(const p of projects){
     const b=node('button','btn',p.root+(p.id===project?.id?'（当前）':''));b.type='button'
@@ -256,18 +353,23 @@ function showDialog(kind){
     dialogKind='copy';$('modalTitle').textContent='另存为副本';$('field').value=rel.split('/').at(-1).replace(/\.md$/i,'')+'-副本.md'
   };$('choices').append(b)}
   $('modal').showModal()
-  if(!choose&&!conflict)$('field').focus()
+  if(move)void browseMove('')
+  else if(!choose&&!conflict){$('field').focus();if(rename)$('field').select()}
 }
 $('form').onsubmit=async ev=>{
   ev.preventDefault();if(busy||saving||!project)return
-  let name=$('field').value.trim()
-  if(!name){$('error').textContent='请输入名称。';return}
   const k=dialogKind
-  if(k!=='folder'&&k!=='note'&&k!=='copy')return
+  const isManage=k==='rename'||k==='move'
+  if(k!=='folder'&&k!=='note'&&k!=='copy'&&!isManage)return
+  const name=$('field').value.trim()
+  if(k==='move'&&!moveReady)return
+  if(k!=='move'&&!name){$('error').textContent='请输入名称。';return}
   if(k==='note'&&!confirmDiscard())return
   busy=true;buttons();$('confirm').disabled=true
   try{
-    if(k==='folder'){
+    if(isManage){
+      await manageItem(k,name)
+    }else if(k==='folder'){
       expanded.add(selected);selected=await api('mkdir',project.id,selected,name);expanded.add(selected);await drawTree()
     }else if(k==='copy'){
       sync();const oldDraft=draft,snapshot=oldDraft.text
@@ -281,9 +383,11 @@ $('form').onsubmit=async ev=>{
     }
     $('modal').close()
   }catch(e){$('error').textContent=errorText(e)}
-  finally{busy=false;$('confirm').disabled=false;buttons()}
+  finally{busy=false;$('confirm').disabled=k==='move'&&!moveReady;buttons()}
 }
-$('cancel').onclick=()=>$('modal').close()
+$('cancel').onclick=()=>{if(!busy)$('modal').close()}
+$('modal').addEventListener('cancel',e=>{if(busy)e.preventDefault()})
+$('modal').addEventListener('close',()=>{moveEpoch++;management=null})
 $('project').onclick=()=>showDialog('projects')
 $('open').onclick=()=>void run(async()=>{
   const p=await api('open')

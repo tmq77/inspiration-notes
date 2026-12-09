@@ -122,3 +122,14 @@ dialog input{display:block;width:100%;border:1px solid #dce1ed;border-radius:7px
 .paper .preview-task{list-style:none;position:relative}
 .paper .preview-task .task-box{position:absolute;left:-21px;top:.45em;width:14px;height:14px;border-radius:3px;border:1px solid #8591a7;font:11px/12px "Segoe UI",sans-serif;text-align:center;color:#fff}
 .paper .preview-task .is-checked{background:#4f61b4;border-color:#4f61b4}
+.tree-menu{position:fixed;z-index:6;min-width:145px;padding:4px;background:white;border:1px solid #e0e5ef;border-radius:9px;box-shadow:0 9px 25px #26314a24}
+.tree-menu button{display:block;width:100%;text-align:left;padding:6px 10px}
+.tree-menu button:hover,.tree-menu button:focus-visible{background:var(--active);color:var(--accent)}
+.move-picker{border:1px solid #e0e5ef;border-radius:9px;overflow:hidden}
+.move-nav{display:flex;align-items:center;gap:9px;padding:8px;background:#f7f8fc;border-bottom:1px solid var(--line)}
+#move-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.move-folders{max-height:min(225px,32vh);overflow:auto;padding:5px}
+.move-row{display:grid;grid-template-columns:17px minmax(0,1fr) 13px;align-items:center;gap:8px;width:100%;text-align:left;padding:7px}
+.move-row:hover{background:#eff1f6}
+.move-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.move-row .icon{width:15px;height:15px;color:var(--accent)}

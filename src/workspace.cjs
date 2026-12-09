@@ -2,6 +2,7 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { createHash, randomUUID } = require('node:crypto')
 const { TextDecoder } = require('node:util')
+const { noReplace } = require('./no-replace.cjs')
 const MAX_NOTE = 8 * 1024 * 1024
 const IMAGES = { '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.gif': 'gif', '.webp': 'webp', '.bmp': 'bmp', '.avif': 'avif' }
 function error(code, message) { return Object.assign(new Error(message), { code }) }
@@ -35,7 +36,7 @@ function decode(buf) {
   catch { throw error('ENCODING','首版仅支持 UTF-8 Markdown。原文件未修改。') }
 }
 class Workspace {
-  constructor(settings) { this.settings = settings; this.roots = []; this.queue = Promise.resolve() }
+  constructor(settings,{move=noReplace}={}) { this.settings = settings; this.roots = []; this.queue = Promise.resolve(); this.moveNoReplace=move }
   run(fn) {
     const next = this.queue.then(fn)
     this.queue = next.catch(() => {})
@@ -97,6 +98,28 @@ class Workspace {
       if(!/\.md$/i.test(name))name=validName(name+'.md')
       await fs.writeFile(path.join(await this.resolve(id,parent,'dir'),name),'',{flag:'wx'})
       return parent?parent+'/'+name:name
+    })
+  }
+  relocate(id,rel,kind,newParent,newName) {
+    return this.run(async()=>{
+      if(!parts(rel).length || !['dir','file'].includes(kind))throw invalid()
+      parts(newParent)
+      newName=validName(newName)
+      if(newName.startsWith('.'))throw invalid()
+      if(kind==='file'){
+        isNote(rel)
+        if(!/\.md$/i.test(newName))newName=validName(newName+'.md')
+      }
+      const next=newParent?newParent+'/'+newName:newName
+      if(rel!==next && rel.toLowerCase()===next.toLowerCase())
+        throw error('INVALID','暂不支持只更改大小写。请先改成另一个名称。')
+      const src=await this.resolve(id,rel,kind)
+      if(rel===next)return rel
+      const parent=await this.resolve(id,newParent,'dir')
+      if(kind==='dir' && (key(parent)===key(src)||key(parent).startsWith(key(src)+path.sep)))
+        throw error('INVALID','不能把文件夹移到自己或子文件夹中。')
+      await this.moveNoReplace(src,path.join(parent,newName))
+      return next
     })
   }
   async read(id,rel) {

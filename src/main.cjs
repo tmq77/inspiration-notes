@@ -21,7 +21,7 @@ function handle(channel, fn) {
     try { return {ok:true,value:await fn(...args)} }
     catch(e) {
       const msg={ENOENT:'文件或目录已不存在。',EACCES:'没有访问权限。',EPERM:'操作被系统拒绝，或文件正被占用。',EEXIST:'当前目录已存在同名文件或文件夹。',ENOTDIR:'所选路径不是目录。'}
-      return {ok:false,code:e.code,message:msg[e.code]||(['INVALID','LIMIT','ENCODING','CONFLICT'].includes(e.code)?e.message:'操作失败，原文件未被替换。')}
+      return {ok:false,code:e.code,message:msg[e.code]||(['INVALID','LIMIT','ENCODING','CONFLICT','NOREPLACE'].includes(e.code)?e.message:'操作失败，原文件未被替换。')}
     }
   })
 }
@@ -55,7 +55,7 @@ else {
       const picked=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:'打开文件夹作为项目'})
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
-    for(const method of ['list','mkdir','create','read','save','image'])handle(method,(...args)=>workspace[method](...args))
+    for(const method of ['list','mkdir','create','read','save','image','relocate'])handle(method,(...args)=>workspace[method](...args))
     ipcMain.on('notes:dirty',(e,b)=>{if(authorized(e))dirty=b===true})
     makeWindow()
     app.on('activate',()=>{if(!win)makeWindow()})

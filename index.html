@@ -28,5 +28,6 @@
     <footer><span id="path"></span><span id="status" aria-live="polite"></span></footer>
   </main>
 </div>
-<dialog id="modal"><form id="form"><h2 id="modalTitle"></h2><p id="modalInfo"></p><div id="choices" class="choices"></div><label id="fieldLabel" for="field"></label><input id="field" autocomplete="off"><div id="error" class="error" aria-live="polite"></div><div class="actions"><button type="button" class="btn" id="cancel">取消</button><button id="confirm" type="submit" class="btn solid">确定</button></div></form></dialog><div id="toast" class="toast" role="status" hidden></div>
+<div id="tree-menu" class="tree-menu" role="group" aria-label="文件操作" hidden></div>
+<dialog id="modal" aria-labelledby="modalTitle"><form id="form"><h2 id="modalTitle"></h2><p id="modalInfo"></p><div id="choices" class="choices"></div><div id="move-picker" class="move-picker" hidden><div class="move-nav"><button type="button" class="btn" id="move-up">上一级</button><strong id="move-path"></strong></div><div id="move-folders" class="move-folders"></div></div><label id="fieldLabel" for="field"></label><input id="field" autocomplete="off"><div id="error" class="error" aria-live="polite"></div><div class="actions"><button type="button" class="btn" id="cancel">取消</button><button id="confirm" type="submit" class="btn solid">确定</button></div></form></dialog><div id="toast" class="toast" role="status" hidden></div>
 <script type="module" src="/src/renderer.mjs"></script></body></html>

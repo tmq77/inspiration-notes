@@ -20,6 +20,9 @@ import './settings.css'
 import './typography.css'
 import './paper-controls.css'
 import './writing-view.css'
+import './quick-open.css'
+import { createQuickOpen } from './quick-open.mjs'
+import { NoteNavigation,makeNoteLink,resolveNoteLink } from './note-navigation.mjs'
 import { createWritingView } from './writing-view.mjs'
 import { initThemeSettings } from './theme-settings.mjs'
 
@@ -59,11 +62,21 @@ let editDialog=null,composing=false,loading=null,failedOpen=null,openTimer=null
 const openSequence=new OpenSequence()
 const tabs=new TabBook(),trees=new Map()
 let tabSignature='',guardAction=null
-const reading=new ReadingStore((()=>{try{return window.localStorage}catch{return null}})())
+const storage=(()=>{try{return window.localStorage}catch{return null}})()
+const reading=new ReadingStore(storage),noteNavigation=new NoteNavigation(storage)
 const navigation=createNavigation({$,reading,parse:text=>md.parse(text,{}),
   context:()=>({project,rel,draft,mounted,loading}),
-  onMark:mark=>{const tab=tabs.find(project?.id,mark.rel);if(tab?.draft===draft)tab.mark=mark}})
+  onMark:mark=>{const tab=tabs.find(project?.id,mark.rel);if(tab?.draft===draft)tab.mark=mark;noteNavigation.mark(project?.id,mark)}})
 const writingView=createWritingView({$,root:document,preserve:navigation.preserveViewport})
+const quick=createQuickOpen({
+  $,getProject:()=>project,index:id=>api('notePaths',id),recents:id=>noteNavigation.recent(id),
+  allowed:()=>!transitionsBlocked(),
+  beforeOpen:()=>{sync();navigation.remember()},
+  openNote:file=>openTreeNote(file,'editor',{departureCaptured:true})
+})
+$('quick-trigger').onclick=()=>void quick.begin()
+$('history-back').onclick=()=>navigateHistory(-1)
+$('history-forward').onclick=()=>navigateHistory(1)
 initThemeSettings({$,preserve:navigation.preserveViewport,beforeOpen:()=>{
   if(transitionsBlocked()||composing)return false
   sync();hideProjectMenu();hideFormat();dismissManagementMenu();writingView.closeMenu()
@@ -94,7 +107,7 @@ function status(){
   $('status').dataset.dirty=String(Boolean(draft?.dirty))
   window.notes.dirty?.(Boolean(tabs.dirty().length||saving||imagePending))
   $('project').disabled=$('open').disabled=busy||saving||Boolean(imagePending)
-  paintTabs()
+  paintTabs();paintHistory()
   $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
   $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!draft.dirty
 }
@@ -111,7 +124,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open}
+function transitionsBlocked(){return busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open||quick.isOpen()}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -131,6 +144,7 @@ function paintTabs(){
     open.append(icon('file'),node('span','tab-name',name))
     if(suffix)open.append(node('span','tab-suffix',suffix))
     open.onclick=()=>openTreeNote(t.rel,true)
+    bindRowMenu(open,{type:'file',rel:t.rel,name},{tab:true})
     const close=node('button','tab-close');close.type='button';close.dataset.tabId=t.id
     close.setAttribute('aria-label','关闭 '+t.rel);close.title='关闭 '+t.rel
     if(dirty){close.dataset.dirty='true';close.append(node('span','dirty-dot'))}
@@ -206,6 +220,57 @@ function requestProject(p){
   if(rows.length)guardDrafts('当前项目有未保存的笔记',rows,'保留草稿并切换',go)
   else go()
 }
+function paintHistory(){
+  $('quick-trigger').disabled=!project||busy||saving||Boolean(imagePending)
+  for(const [id,delta] of [['history-back',-1],['history-forward',1]])
+    $(id).disabled=!project||busy||saving||Boolean(loading)||!noteNavigation.peek(project.id,delta)
+}
+function navigateHistory(delta){
+  if(!project||transitionsBlocked()||loading)return
+  const target=noteNavigation.peek(project.id,delta)
+  if(target)void loadNote(target.rel,{historyIndex:target.index,bookmark:target.bookmark})
+}
+function paintFavorites(){
+  const rows=noteNavigation.favorites(project?.id)
+  $('favorites').hidden=!rows.length;$('favorite-count').textContent=String(rows.length)
+  $('favorite-rows').replaceChildren(...rows.map(file=>{
+    const item={type:'file',rel:file,name:file.split('/').at(-1)}
+    const button=node('button','favorite-row');button.type='button'
+    button.setAttribute('aria-label','收藏：'+file);button.setAttribute('aria-current',String(file===rel))
+    button.title='收藏：'+file
+    const copy=node('span','favorite-copy')
+    copy.append(node('strong','',item.name),node('small','',parentOf(file)||'项目根目录'))
+    button.append(icon('star'),copy);button.onclick=()=>openTreeNote(file)
+    bindRowMenu(button,item,{tab:true})
+    return button
+  }))
+}
+async function revealItem(p,file,kind){
+  if(!p)return
+  try{await api('reveal',p.id,file,kind)}
+  catch(e){notice(errorText(e))}
+}
+async function locateInTree(p,file){
+  if(!p||p.id!==project?.id)return
+  writingView.setFocus(false)
+  selected=parentOf(file)
+  for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
+  await drawTree()
+  if(project?.id!==p.id)return
+  const row=[...$('tree-files').querySelectorAll('.row')].find(b=>b.title===file)
+  if(!row){notice('这篇笔记已找不到，请检查实际目录。');return}
+  row.scrollIntoView({block:'nearest'});row.focus({preventScroll:true})
+}
+async function copyNoteLink(p,file){
+  const link=p?.id===project?.id&&rel?makeNoteLink(rel,file):null
+  if(!link){notice('先打开要插入链接的笔记。');return}
+  try{await api('copyText',link);notice('已复制 Markdown 笔记链接')}
+  catch(e){notice(errorText(e))}
+}
+$('project-reveal').onclick=()=>{
+  const p=project;hideProjectMenu(true)
+  if(p)void revealItem(p,'','dir')
+}
 function treeButton(label,symbol,depth,current,click,open,target=false){
   const b=node('button','row');b.type='button';b.style.paddingLeft=(6+depth*15)+'px'
   b.setAttribute('aria-current',String(current))
@@ -216,9 +281,10 @@ function treeButton(label,symbol,depth,current,click,open,target=false){
   b.title=label;b.onclick=click;return b
 }
 async function drawTree(){
-  const epoch=++treeEpoch,p=project;paintProject()
+  const epoch=++treeEpoch,p=project;paintProject();paintFavorites();paintHistory()
+  $('project-reveal').hidden=!p
   const root=document.createDocumentFragment()
-  if(!p){$('tree').replaceChildren(node('div','empty','打开文件夹后，原有目录和笔记会显示在这里。'));return}
+  if(!p){$('tree-files').replaceChildren(node('div','empty','打开文件夹后，原有目录和笔记会显示在这里。'));return}
   async function walk(folder,depth) {
     let list
     try { list=await api('list',p.id,folder) }
@@ -237,18 +303,12 @@ async function drawTree(){
         },isOpen,selected===item.rel)
       }else row=treeButton(item.name,'file',depth,item.rel===rel,()=>openTreeNote(item.rel))
       row.title=item.rel
-      row.oncontextmenu=e=>{e.preventDefault();openManagementMenu(item,row,e.clientX,e.clientY)}
-      row.onkeydown=e=>{
-        if(e.key==='F2'){e.preventDefault();beginManagement('rename',item)}
-        else if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){
-          e.preventDefault();const rect=row.getBoundingClientRect();openManagementMenu(item,row,rect.left+22,rect.bottom)
-        }
-      }
+      bindRowMenu(row,item)
       root.append(row)
       if(item.type==='dir'&&expanded.has(item.rel))await walk(item.rel,depth+1)
     }
   }
-  await walk('',0);if(epoch===treeEpoch)$('tree').replaceChildren(root)
+  await walk('',0);if(epoch===treeEpoch)$('tree-files').replaceChildren(root)
 }
 $('project-head').onclick=()=>{
   if(transitionsBlocked()||!project)return
@@ -268,10 +328,10 @@ function paintLoad(){
 function cancelOpen(){
   openSequence.clear();clearTimeout(openTimer);loading=null;failedOpen=null;paintLoad()
 }
-function openTreeNote(file,focusTab=false){
+function openTreeNote(file,focusTab=false,options={}){
   if(transitionsBlocked()||loading?.rel===file)return
   if(!loading&&!failedOpen&&file===rel)return
-  void loadNote(file,{focusTab})
+  void loadNote(file,{...options,focusTab})
 }
 function closeTab(tab){
   if(!tab||transitionsBlocked()||!currentTabs().includes(tab))return
@@ -310,7 +370,7 @@ async function openProject(p){
 }
 async function loadNote(file,options={}){
   if(!project)return
-  sync();navigation.remember()
+  sync();if(!options.departureCaptured)navigation.remember()
   navigation.unmount({clear:true})
   const ticket=openSequence.begin(project.id,file)
   failedOpen=null;loading=ticket;clearTimeout(openTimer)
@@ -325,7 +385,8 @@ async function loadNote(file,options={}){
     if(result?.rel&&result.rel!==file){file=result.rel;prior=tabs.find(ticket.project,file)}
     const kept=prior?.draft.dirty
     clearTimeout(toastTimer);$('toast').hidden=true
-    const bookmark=prior?.mark??options.bookmark??null
+    const history=Number.isInteger(options.historyIndex)
+    const bookmark=history?(options.bookmark??prior?.mark??null):(prior?.mark??options.bookmark??null)
     const nextMode=prior?.draft.mode??(bookmark?(bookmark.view==='visual'?'visual':'split'):mode)
     const nextDraft=kept?prior.draft:new Draft(result)
     nextDraft.setMode(nextMode)
@@ -334,6 +395,7 @@ async function loadNote(file,options={}){
     for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
     await paintEditor(bookmark)
     if(current()){
+      noteNavigation.visit(ticket.project,file,options.historyIndex)
       void drawTree()
       if(options.focusTab==='editor'&&mounted)focusEditor(mounted)
       else if(options.focusTab)focusActiveTab()
@@ -555,17 +617,54 @@ function dismissManagementMenu(restore=false){
   if(restore&&menuAnchor?.isConnected)menuAnchor.focus()
   menuAnchor=null
 }
-function openManagementMenu(item,anchor,x,y){
+function bindRowMenu(anchor,item,options){
+  anchor.oncontextmenu=e=>{e.preventDefault();openManagementMenu(item,anchor,e.clientX,e.clientY,options)}
+  anchor.onkeydown=e=>{
+    if(e.key==='F2'&&!options?.tab){e.preventDefault();beginManagement('rename',item)}
+    else if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){
+      const rect=anchor.getBoundingClientRect()
+      e.preventDefault();openManagementMenu(item,anchor,rect.left+18,rect.bottom,options)
+    }
+  }
+}
+function openManagementMenu(item,anchor,x,y,{tab=false}={}){
   if(transitionsBlocked()||loading||failedOpen)return
   const menu=$('tree-menu');menuAnchor=anchor;menu.replaceChildren()
-  for(const [kind,label] of [['rename','重命名'],['move','移动到…']]){
-    const b=node('button','',label);b.type='button'
-    b.onclick=()=>beginManagement(kind,item);menu.append(b)
+  const p=project,head=node('div','item-menu-head'),subject=node('span','item-menu-subject')
+  const name=item.name||p.name,folder=parentOf(item.rel)
+  subject.append(node('strong','',name),node('small','',folder||p.name))
+  head.append(icon(item.type==='file'?'file':'folder','item-menu-badge'),subject)
+  menu.append(head)
+  let group
+  function section(label){
+    group=node('div','item-menu-group');group.append(node('div','item-menu-label',label));menu.append(group)
   }
+  function action(label,glyph,fn,key){
+    const b=node('button');b.type='button'
+    b.append(icon(glyph),node('span','',label))
+    if(key){
+      const hint=node('kbd','',key);hint.setAttribute('aria-hidden','true');b.setAttribute('aria-keyshortcuts',key);b.append(hint)
+    }
+    b.onclick=()=>{dismissManagementMenu(true);fn()};group.append(b)
+  }
+  if(!tab){
+    section('整理')
+    action('重命名','pen',()=>beginManagement('rename',item),'F2')
+    action('移动到…','folder',()=>beginManagement('move',item))
+  }
+  if(item.type==='file'){
+    section('笔记')
+    const saved=noteNavigation.containsFavorite(p.id,item.rel)
+    action(saved?'取消收藏':'收藏笔记','star',()=>{noteNavigation.toggleFavorite(p.id,item.rel);paintFavorites()})
+    action('在目录中定位','focus',()=>void locateInTree(p,item.rel))
+    if(rel)action('复制笔记链接','link',()=>void copyNoteLink(p,item.rel))
+  }
+  section('系统')
+  action('在文件管理器中显示','external',()=>void revealItem(p,item.rel,item.type))
   menu.hidden=false
   menu.style.left=Math.max(6,Math.min(x,innerWidth-menu.offsetWidth-6))+'px'
   menu.style.top=Math.max(6,Math.min(y,innerHeight-menu.offsetHeight-6))+'px'
-  menu.firstElementChild.focus()
+  menu.querySelector('button')?.focus({preventScroll:true})
 }
 function beginManagement(kind,item){
   dismissManagementMenu()
@@ -608,7 +707,7 @@ async function manageItem(kind,name){
   const old=item.rel
   const next=await api('relocate',project.id,old,item.type,kind==='move'?moveParent:parentOf(old),kind==='move'?item.name:name)
   if(old===next)return
-  reading.remap(project.id,old,next);tabs.remap(project.id,old,next)
+  reading.remap(project.id,old,next);tabs.remap(project.id,old,next);noteNavigation.remap(project.id,old,next)
   const lift=key=>within(key,old)?next+key.slice(old.length):key
   expanded=new Set([...expanded].map(lift))
   const affectsNote=rel&&within(rel,old)
@@ -626,11 +725,15 @@ async function manageItem(kind,name){
 }
 $('move-up').onclick=()=>void browseMove(parentOf(moveParent))
 $('tree-menu').addEventListener('keydown',e=>{
-  if(e.key==='Escape'){e.preventDefault();dismissManagementMenu(true)}
-  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
-    e.preventDefault();const menu=$('tree-menu')
-    ;(document.activeElement===menu.firstElementChild?menu.lastElementChild:menu.firstElementChild).focus()
-  }
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();dismissManagementMenu(true);return}
+  if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return
+  e.preventDefault()
+  const rows=[...$('tree-menu').querySelectorAll('button')],i=rows.indexOf(document.activeElement)
+  const next=e.key==='Home'?0:e.key==='End'?rows.length-1:(i+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length
+  rows[next]?.focus()
+})
+$('tree-menu').addEventListener('focusout',e=>{
+  if(!$('tree-menu').hidden&&e.relatedTarget&&!$('tree-menu').contains(e.relatedTarget))dismissManagementMenu()
 })
 document.addEventListener('pointerdown',e=>{if(!$('tree-menu').hidden&&!$('tree-menu').contains(e.target))dismissManagementMenu()})
 window.addEventListener('resize',()=>dismissManagementMenu())
@@ -787,6 +890,12 @@ window.addEventListener('compositionend',()=>{composing=false},true)
 window.addEventListener('blur',()=>{composing=false})
 window.addEventListener('keydown',e=>{
   if(composing||e.isComposing)return
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='p'){
+    e.preventDefault();e.stopImmediatePropagation()
+    if(!e.repeat)void quick.begin()
+    return
+  }
+  if(quick.isOpen())return
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='Comma'||e.key===',')){
     e.preventDefault();e.stopImmediatePropagation()
     if(!e.repeat&&!$('settings').open)$('settings-open').click()
@@ -837,14 +946,9 @@ document.addEventListener('click',e=>{
     ;[...$('editor').querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h=>h.textContent===title||h.textContent.toLowerCase().replace(/\s+/g,'-')===title)?.scrollIntoView()
     return
   }
-  const url=decodeSafe(raw.split('#')[0])
-  if(!url||/^[/\\]|[:?#\\]/.test(url)||!/\.md$/i.test(url)){notice('首版仅在应用内打开项目里的相对 Markdown 链接。');return}
-  const stack=parentOf(rel).split('/').filter(Boolean)
-  for(const part of url.split('/')){
-    if(part==='..'){if(!stack.length)return notice('链接超出当前项目。');stack.pop()}
-    else if(part&&part!=='.')stack.push(part)
-  }
-  openTreeNote(stack.join('/'))
+  const target=resolveNoteLink(rel,raw)
+  if(!target){notice('仅在应用内打开当前项目里的相对 Markdown 链接。');return}
+  openTreeNote(target)
 })
 function decodeSafe(s){try{return decodeURIComponent(s)}catch{return null}}
 window.addEventListener('focus',()=>{if(project&&!busy)void drawTree()})

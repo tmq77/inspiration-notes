@@ -1,7 +1,13 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>灵感</title></head><body>
 <div class="window" aria-label="灵感桌面应用">
   <aside class="sidebar" aria-label="项目目录">
-    <div class="brand"><span class="brandmark" id="brandmark" aria-hidden="true"></span>灵感</div>
+    <div class="brand"><span class="brandmark" id="brandmark" aria-hidden="true"></span><span class="brand-label">灵感</span>
+      <div class="brand-navigation" aria-label="笔记导航">
+        <button type="button" class="icon-btn" id="history-back" aria-label="返回上一份笔记" title="返回上一份笔记" data-icon="left" disabled></button>
+        <button type="button" class="icon-btn" id="history-forward" aria-label="前往下一份笔记" title="前往下一份笔记" data-icon="right" disabled></button>
+        <button type="button" class="icon-btn" id="quick-trigger" aria-label="快速打开笔记" title="快速打开笔记（Ctrl+P / ⌘P）" data-icon="search" disabled></button>
+      </div>
+    </div>
     <button type="button" class="project-heading" id="project-head" aria-label="选择项目根目录" title="选择项目根目录"><strong id="project-name"></strong><small id="project-root"></small></button>
     <div class="treebar">
       <h2>文件</h2>
@@ -10,10 +16,17 @@
         <button type="button" class="icon-btn" id="note" title="新建笔记" aria-label="新建笔记" data-icon="file-plus" disabled></button>
       </div>
     </div>
-    <div id="tree"></div>
+    <div id="tree">
+      <details id="favorites" class="favorites" open hidden>
+        <summary><span class="favorite-chevron" data-icon="right"></span><span data-icon="star"></span><strong>收藏</strong><span id="favorite-count"></span></summary>
+        <div id="favorite-rows"></div>
+      </details>
+      <div id="tree-files"></div>
+    </div>
     <div class="sidefoot">
       <div id="project-menu" class="project-popover" hidden>
         <div class="project-kicker">本地项目</div><div id="project-list"></div>
+        <button type="button" class="open-folder" id="project-reveal" data-icon="external">打开项目根目录</button>
         <button type="button" class="open-folder" id="open" data-icon="folder-open">打开文件夹…</button>
       </div>
       <button type="button" class="project" id="project" aria-label="切换项目" aria-expanded="false" aria-controls="project-menu"></button>
@@ -170,5 +183,15 @@
       <footer class="settings-footer"><button type="button" class="btn" id="theme-reset">恢复默认</button><span id="theme-live" role="status"></span><button type="button" class="btn" id="theme-cancel">取消</button><button type="submit" class="solid" id="theme-apply">应用主题</button></footer>
     </form>
   </div>
+</dialog>
+<dialog id="quick-open" class="quick-dialog" aria-labelledby="quick-title">
+  <div class="quick-head">
+    <div><p id="quick-project"></p><h2 id="quick-title">快速打开笔记</h2></div>
+    <button type="button" class="icon-btn" id="quick-close" aria-label="关闭快速打开" data-icon="close"></button>
+  </div>
+  <div class="quick-input"><span data-icon="search"></span><input id="quick-query" type="text" role="combobox" aria-label="文件名或路径" aria-haspopup="listbox" aria-controls="quick-results" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" maxlength="180" placeholder="输入文件名或路径…"></div>
+  <div id="quick-section" class="quick-section"></div>
+  <div id="quick-results" class="quick-results" role="listbox" aria-label="笔记结果"></div>
+  <div class="quick-footer"><output id="quick-status" aria-live="polite"></output><span><kbd>↑↓</kbd> 选择 <kbd>↵</kbd> 打开</span></div>
 </dialog>
 <script type="module" src="/src/renderer.mjs"></script></body></html>

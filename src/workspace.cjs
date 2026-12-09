@@ -86,6 +86,37 @@ class Workspace {
       .sort((a,b)=>Number(b.isDirectory())-Number(a.isDirectory()) || a.name.localeCompare(b.name,undefined,{numeric:true}))
       .map(e=>({name:e.name,type:e.isDirectory()?'dir':'file',rel:rel?rel+'/'+e.name:e.name}))
   }
+  async notePaths(id){
+    const root=await this.resolve(id,'','dir')
+    const todo=[''],paths=[]
+    const maxNotes=6000,maxEntries=40000
+    let scanned=0,truncated=false
+    scan: for(let i=0;i<todo.length;i++){
+      const rel=todo[i]
+      let dir
+      try{
+        const absolute=rel?await this.resolve(id,rel,'dir'):root
+        dir=await fs.opendir(absolute)
+      }catch(e){
+        if(!rel||!['ENOENT','ENOTDIR','EACCES','EPERM','INVALID'].includes(e.code))throw e
+        continue
+      }
+      for await(const entry of dir){
+        if(++scanned>maxEntries){truncated=true;break scan}
+        if(entry.isSymbolicLink()||entry.name.startsWith('.'))continue
+        try{validName(entry.name)}catch{continue}
+        const next=rel?rel+'/'+entry.name:entry.name
+        if(next.length>4096)continue
+        if(entry.isDirectory())todo.push(next)
+        else if(entry.isFile()&&/\.md$/i.test(entry.name)){
+          if(paths.length>=maxNotes){truncated=true;break scan}
+          paths.push(next)
+        }
+      }
+    }
+    paths.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))
+    return {paths,truncated}
+  }
   mkdir(id,parent,name) {
     return this.run(async()=>{
       name=validName(name)

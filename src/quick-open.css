@@ -1,0 +1,58 @@
+.brand-label{white-space:nowrap}
+.brand-navigation{display:flex;align-items:center;margin-left:auto;gap:1px}
+.brand-navigation .icon-btn{width:24px;height:27px}
+.brand-navigation .icon-btn:last-child{margin-left:3px}
+.brand-navigation .icon-btn .icon{width:15px;height:15px}
+@media(max-width:790px){.brand{gap:6px;padding-inline:11px}}
+.favorites{padding-bottom:7px;margin-bottom:5px;border-bottom:1px solid var(--line)}
+.favorites summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;border-radius:6px;padding:5px 6px;font-size:11px;color:var(--muted)}
+.favorites summary::-webkit-details-marker{display:none}
+.favorites summary:hover{background:var(--hover)}
+.favorites summary:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.favorites summary .icon{width:13px;height:13px}
+.favorite-chevron{display:flex}
+.favorites[open] .favorite-chevron{transform:rotate(90deg)}
+#favorite-count{margin-left:auto;padding-right:4px}
+#favorite-rows{max-height:min(175px,25dvh);overflow:auto}
+.favorite-row{width:100%;display:flex;align-items:center;min-height:36px;gap:7px;text-align:left;padding:3px 7px;color:var(--ink)}
+.favorite-row:is(:hover,[aria-current=true]){background:var(--active)}
+.favorite-row .icon{width:14px;height:14px;color:var(--accent)}
+.favorite-copy{min-width:0;display:block}
+.favorite-copy :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.favorite-copy strong{font-size:12px;font-weight:600}
+.favorite-copy small{font-size:10px;color:var(--muted)}
+#tree-menu{
+  width:min(220px,calc(100vw - 12px));padding:5px;max-height:min(70vh,410px);overflow:auto;
+  border-radius:11px;border-color:var(--line);background:var(--raised);box-shadow:0 10px 26px var(--shadow)
+}
+.item-menu-head{display:flex;align-items:center;gap:8px;padding:6px 7px 7px;border-radius:7px;background:var(--wash);min-width:0}
+.item-menu-head .item-menu-badge{width:21px;height:21px;color:var(--accent)}
+.item-menu-subject{min-width:0;display:block}
+.item-menu-subject :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-menu-subject strong{font-size:12px}
+.item-menu-subject small{font-size:10px;margin-top:2px;color:var(--muted)}
+.item-menu-group{padding-top:2px}
+.item-menu-group+.item-menu-group{border-top:1px solid var(--line);margin-top:3px}
+.item-menu-label{padding:3px 8px 1px;font-size:10px;font-weight:650;color:var(--muted)}
+#tree-menu button{display:flex;align-items:center;gap:8px;font-size:12px;min-height:29px;padding:4px 8px}
+#tree-menu button .icon{width:14px;height:14px;color:var(--muted)}
+#tree-menu button:is(:hover,:focus-visible) .icon{color:var(--accent)}
+#tree-menu button:focus-visible{outline-offset:-2px}
+#tree-menu button kbd{margin-left:auto;font:10px "Segoe UI",sans-serif;color:var(--muted)}
+.quick-dialog{width:min(580px,calc(100vw - 40px));padding:15px;max-height:calc(100dvh - 34px);overflow:auto}
+.quick-head{display:flex;justify-content:space-between;align-items:start;padding:2px 4px}
+.quick-head p{margin:0 0 2px;font-size:11px;font-weight:700;color:var(--accent)}
+.quick-head h2{margin:0 0 12px}
+.quick-input{display:flex;align-items:center;gap:8px;border:1px solid var(--control-edge);color:var(--accent);border-radius:8px;padding:0 9px;background:var(--wash)}
+.quick-input:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+.quick-input input{border:0!important;outline:0!important;background:transparent;margin:0;min-width:0;padding:9px 0}
+.quick-section{font-size:11px;font-weight:650;color:var(--muted);margin:10px 4px 4px}
+.quick-results{position:relative;max-height:min(350px,48dvh);overflow:auto;padding:2px}
+.quick-row{min-height:44px;display:flex;align-items:center;gap:9px;border:1px solid transparent;border-radius:6px;padding:4px 8px;cursor:pointer}
+.quick-row:hover{background:var(--wash)}
+.quick-row[aria-selected=true]{background:var(--active);border-color:var(--control-edge);color:var(--accent)}
+.quick-row-copy{display:block;min-width:0}
+.quick-row-copy :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quick-row-copy small{color:var(--muted);font-size:11px}
+.quick-footer{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 3px 0;margin-top:6px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+.quick-footer kbd{padding:2px 5px;border-radius:4px;background:var(--wash);border:1px solid var(--line)}

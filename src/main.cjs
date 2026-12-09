@@ -1,6 +1,7 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, shell, clipboard } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
+const { registerNavigationActions } = require('./reveal.cjs')
 const { Workspace } = require('./workspace.cjs')
 const { closeDecision } = require('./window-close.cjs')
 const windowIcon=nativeImage.createFromDataURL(require('./brand-window.cjs'))
@@ -23,7 +24,7 @@ function handle(channel, fn) {
     try { return {ok:true,value:await fn(...args)} }
     catch(e) {
       const msg={ENOENT:'文件或目录已不存在。',EACCES:'没有访问权限。',EPERM:'操作被系统拒绝，或文件正被占用。',EEXIST:'当前目录已存在同名文件或文件夹。',ENOTDIR:'所选路径不是目录。'}
-      return {ok:false,code:e.code,message:msg[e.code]||(['INVALID','LIMIT','ENCODING','CONFLICT','NOREPLACE','IMAGE'].includes(e.code)?e.message:'操作失败，原文件未被替换。')}
+      return {ok:false,code:e.code,message:msg[e.code]||(['INVALID','LIMIT','ENCODING','CONFLICT','NOREPLACE','IMAGE','REVEAL'].includes(e.code)?e.message:'操作失败，原文件未被替换。')}
     }
   })
 }
@@ -48,7 +49,7 @@ function makeWindow() {
   w.webContents.on('will-navigate',e=>e.preventDefault())
   w.webContents.on('will-attach-webview',e=>e.preventDefault())
   w.webContents.on('before-input-event',(_e,input)=>{
-    w.webContents.setIgnoreMenuShortcuts(Boolean((input.control||input.meta)&&!input.alt&&(['tab','w',','].includes(input.key?.toLowerCase())||input.code==='Comma')))
+    w.webContents.setIgnoreMenuShortcuts(Boolean((input.control||input.meta)&&!input.alt&&(['tab','w',',','p'].includes(input.key?.toLowerCase())||input.code==='Comma')))
   })
   w.on('close',e=>{
     if(allowed)return
@@ -85,6 +86,7 @@ else {
       const picked=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:'打开文件夹作为项目'})
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
+    registerNavigationActions(handle,{workspace,shell,clipboard})
     for(const method of ['list','mkdir','create','read','save','image','relocate'])handle(method,(...args)=>workspace[method](...args))
     ipcMain.on('notes:close-state',(e,token,value)=>{
       if(!authorized(e)||closeQuery?.token!==token||!closeQuery)return

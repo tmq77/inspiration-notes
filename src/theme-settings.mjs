@@ -1,5 +1,7 @@
 import { defaultTheme,palette,parseSeed,presets,ThemePreference } from './theme-model.mjs'
 
+import { createColorPanel,createFontMenu } from './settings-controls.mjs'
+import { paintSlider } from './colour-controls.mjs'
 import { defaultTypography,normalizeTypography,renderTypography,sameTypography,typographyFaces,typographyLimits } from './typography.mjs'
 
 export function initThemeSettings({$,beforeOpen}){
@@ -14,10 +16,20 @@ export function initThemeSettings({$,beforeOpen}){
   const {minSize,maxSize,minLeading,maxLeading}=typographyLimits
   size.min=minSize;size.max=maxSize;size.step=1
   leading.min=minLeading;leading.max=maxLeading;leading.step=0.01
-  for(const face of typographyFaces)font.add(new Option(face.name,face.id))
+  const fontMenu=createFontMenu({
+    wrap:$('type-font-wrap'),trigger:font,value:$('type-font-value'),list:$('type-font-options'),options:typographyFaces,
+    onChange:id=>applyTypography({...type,font:id})
+  })
+  const colourPanel=createColorPanel({
+    trigger:picker,panel:$('theme-palette'),swatch:$('theme-swatch'),chip:$('theme-chip'),
+    inputs:['hue','sat','light'].map(key=>$('theme-'+key)),
+    outputs:['hue','sat','light'].map(key=>$('theme-'+key+'-value')),
+    onChange:seed=>choose({id:'custom',seed},{fromPanel:true})
+  })
   function applyTypography(value){
     type=normalizeTypography(value)
-    font.value=type.font;size.value=type.size;leading.value=type.lineHeight
+    fontMenu.set(type.font);size.value=type.size;leading.value=type.lineHeight
+    paintSlider(size);paintSlider(leading)
     $('type-size-value').value=type.size+' px'
     $('type-leading-value').value=type.lineHeight.toFixed(2)
     $('type-caption').textContent=typographyFaces.find(f=>f.id===type.font).name
@@ -25,11 +37,11 @@ export function initThemeSettings({$,beforeOpen}){
     renderTypography(type,document.documentElement)
     status()
   }
-  function syncTypography(){applyTypography({font:font.value,size:size.valueAsNumber,lineHeight:leading.valueAsNumber})}
-  font.addEventListener('change',syncTypography)
+  function syncTypography(){applyTypography({font:type.font,size:size.valueAsNumber,lineHeight:leading.valueAsNumber})}
   size.addEventListener('input',syncTypography)
   leading.addEventListener('input',syncTypography)
   function presentSection(next){
+    fontMenu.close();colourPanel.close()
     section=next
     const isType=next==='type'
     $('settings-color').hidden=isType;$('settings-type').hidden=!isType
@@ -68,14 +80,14 @@ export function initThemeSettings({$,beforeOpen}){
     live.textContent=invalid&&section==='type'?'请先修正主题配色中的 HEX 值':changed?'正在预览 · 尚未应用':section==='type'?'当前排版已应用':'当前主题已应用'
     $('theme-caption').textContent=presets.find(p=>p.id===preview.id)?.name??'自定义'
   }
-  function choose(theme,{keepInput=false}={}){
+  function choose(theme,{keepInput=false,fromPanel=false}={}){
     preview={id:theme.id,seed:theme.seed}
     invalid=false;feedback.textContent=''
     if(!keepInput)hex.value=theme.seed
-    picker.value=theme.seed
+    if(!fromPanel)colourPanel.set(theme.seed)
     renderPalette(preview);status()
   }
-  function restore(){choose(prefs.current);applyTypography(prefs.typography)}
+  function restore(){fontMenu.close();colourPanel.close();choose(prefs.current);applyTypography(prefs.typography)}
   function settleCancel(){
     restore()
     dialog.close()
@@ -91,7 +103,6 @@ export function initThemeSettings({$,beforeOpen}){
   $('theme-reset').onclick=()=>section==='type'?applyTypography(defaultTypography):choose(defaultTheme)
   dialog.addEventListener('cancel',e=>{e.preventDefault();settleCancel()})
   dialog.addEventListener('close',()=>{if(!dialog.open){restore();$('settings-open').focus({preventScroll:true})}})
-  picker.addEventListener('input',()=>{const seed=parseSeed(picker.value);if(seed)choose({id:'custom',seed})})
   hex.addEventListener('input',()=>{
     const seed=parseSeed(hex.value)
     if(seed)choose({id:'custom',seed},{keepInput:true})

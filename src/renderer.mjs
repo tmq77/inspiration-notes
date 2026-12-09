@@ -18,6 +18,7 @@ import brandSvg from './brand.svg?raw'
 import './theme.css'
 import './settings.css'
 import './typography.css'
+import './paper-controls.css'
 import { initThemeSettings } from './theme-settings.mjs'
 
 const $=id=>document.getElementById(id)

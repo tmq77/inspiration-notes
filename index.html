@@ -110,8 +110,14 @@
             <div id="theme-presets" class="theme-presets" role="group" aria-label="预设主题"></div>
             <h3>自定义主色</h3>
             <div class="theme-custom">
-              <label class="theme-color-label"><input id="theme-picker" type="color" aria-label="打开调色盘"><span>调色盘</span></label>
+              <button type="button" id="theme-picker" class="paper-control color-trigger" aria-label="打开调色盘" aria-expanded="false" aria-controls="theme-palette"><span id="theme-swatch" aria-hidden="true"></span><span>调色盘</span><span class="control-chevron" data-icon="down"></span></button>
               <label class="theme-hex-label">HEX 色值<input id="theme-hex" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" aria-describedby="theme-error"></label>
+            </div>
+            <div id="theme-palette" class="color-panel" role="group" aria-label="主题调色盘" hidden>
+              <div class="color-panel-title"><strong>微调主色</strong><span id="theme-chip"></span></div>
+              <label class="color-row"><span>色相</span><input type="range" class="paper-slider hue-slider" id="theme-hue" min="0" max="360" aria-label="色相"><output for="theme-hue" id="theme-hue-value"></output></label>
+              <label class="color-row"><span>饱和度</span><input type="range" class="paper-slider" id="theme-sat" min="0" max="100" aria-label="饱和度"><output for="theme-sat" id="theme-sat-value"></output></label>
+              <label class="color-row"><span>亮度</span><input type="range" class="paper-slider" id="theme-light" min="0" max="100" aria-label="亮度"><output for="theme-light" id="theme-light-value"></output></label>
             </div>
             <p class="error" id="theme-error" aria-live="polite"></p>
           </section>
@@ -126,14 +132,20 @@
         <div id="settings-type" class="settings-columns" hidden>
           <section class="type-settings" aria-labelledby="type-title">
             <h3 id="type-title">笔记字体</h3>
-            <label class="type-field">字体<select id="type-font" aria-label="笔记字体"></select></label>
+            <div class="type-field" id="type-font-wrap">
+              <span class="type-label" id="type-font-label">字体</span>
+              <button type="button" class="paper-control font-trigger" id="type-font" role="combobox" aria-label="笔记字体" aria-expanded="false" aria-controls="type-font-options" aria-haspopup="listbox">
+                <span class="font-emblem" data-icon="format"></span><span id="type-font-value"></span><span class="control-chevron" data-icon="down"></span>
+              </button>
+              <ul class="paper-options" id="type-font-options" role="listbox" aria-label="笔记字体" hidden></ul>
+            </div>
             <label class="type-field">
               <span class="type-field-head"><span>正文字号</span><output id="type-size-value" for="type-size">15 px</output></span>
-              <input type="range" id="type-size" aria-label="正文字号">
+              <input type="range" class="paper-slider" id="type-size" aria-label="正文字号">
             </label>
             <label class="type-field">
               <span class="type-field-head"><span>正文行距</span><output id="type-leading-value" for="type-leading">1.83</output></span>
-              <input type="range" id="type-leading" aria-label="正文行距">
+              <input type="range" class="paper-slider" id="type-leading" aria-label="正文行距">
             </label>
             <p class="type-hint">适用于所见即所得和预览正文，Markdown 原文与代码仍用等宽字体。</p>
             <p class="error" id="type-error" aria-live="polite"></p>

@@ -21,14 +21,10 @@
 .settings-nav .settings-section[aria-current="page"]{background:var(--active);color:var(--accent)}
 .type-settings h3{margin-bottom:14px}
 .type-field{display:block;margin:0 0 17px;color:var(--ink);font-size:13px}
-.type-field select{
-  display:block;width:100%;min-height:36px;margin-top:5px;padding:6px 10px;border:1px solid var(--control-edge);
-  border-radius:7px;background:var(--raised);color:var(--ink);font:inherit
-}
-.type-field select:focus-visible,.type-field input:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.type-label{display:block;margin-bottom:5px}
 .type-field-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-weight:620}
 .type-field output{font-size:11px;color:var(--accent);font-variant-numeric:tabular-nums;font-weight:650}
-.type-field input[type="range"]{width:100%;padding:0;margin:7px 0 0;border:0;background:transparent;cursor:pointer}
+.type-field .paper-slider{margin-top:5px}
 .type-hint{line-height:1.55;margin:0 0 4px!important;font-size:12px!important}
 #type-error{margin:0}
 #type-sample{

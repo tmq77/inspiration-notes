@@ -167,3 +167,37 @@ export function applyTableAction(record,action){
     return true
   })
 }
+
+
+export function captureVisualPlot(record,owner,source){
+  if(record?.kind!=='visual'||!owner)return null
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx),{doc}=view.state
+    let pos=-1,node
+    doc.descendants((n,p)=>{
+      if(n.type.name==='code_block'){
+        if(n.attrs.language==='plot'&&n.textContent.trim()===source.trim()&&view.nodeDOM(p)===owner){pos=p;node=n}
+        return false
+      }
+    })
+    if(pos<0)return null
+    return value=>{
+      if(view.state.doc!==doc)return false
+      const tr=closeHistory(view.state.tr).replaceWith(pos+1,pos+node.nodeSize-1,view.state.schema.text(value))
+      view.dispatch(tr.scrollIntoView());return true
+    }
+  })
+}
+export function captureSourcePlot(record,from,to,normalized){
+  if(record?.kind!=='split'||record.manual||!Number.isInteger(from)||!Number.isInteger(to))return null
+  const {editor}=record,{doc}=editor.state
+  if(from<0||to>doc.lines||to-from<3||doc.toString()!==normalized)return null
+  const open=/^(`{3,}|~{3,})[ \t]*plot[ \t]*$/.exec(doc.line(from+1).text)
+  const close=doc.line(to).text.trimEnd()
+  if(!open||close.length<open[1].length||close!==open[1][0].repeat(close.length))return null
+  const start=doc.line(from+2).from,end=doc.line(to).from-1
+  return value=>{
+    if(editor.state.doc!==doc)return false
+    return applyCM(editor,{from:start,to:end,insert:value,anchor:start})
+  }
+}

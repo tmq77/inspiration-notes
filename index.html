@@ -51,6 +51,7 @@
           <button type="button" id="visual" data-icon="pen" aria-pressed="true" disabled>所见即所得</button>
           <button type="button" id="split" data-icon="split" aria-pressed="false" disabled>双栏</button>
         </div>
+        <button type="button" class="icon-btn" id="export-note" aria-label="导出笔记" title="导出笔记" data-icon="external" disabled></button>
         <button type="button" class="btn save-all-btn" id="save-all" aria-label="保存全部" title="保存当前项目的全部改动" data-icon="stack" disabled><span>保存全部</span></button>
         <button class="solid save" id="save" title="Ctrl+S / ⌘S" disabled>保存</button>
       </div>
@@ -112,16 +113,31 @@
 <dialog id="plot-dialog" class="plot-config-dialog" aria-labelledby="plot-title">
   <form id="plot-form" class="plot-form">
     <h2 id="plot-title">插入函数图</h2>
-    <p>每行一条 <code>y = 表达式</code>，最多 3 条。坐标轴范围可省略。</p>
-    <label for="plot-source">函数与坐标轴</label>
-    <textarea id="plot-source" rows="5" maxlength="2400" spellcheck="false"></textarea>
-    <div id="plot-sample"></div>
+    <p>填数字也能画图；懂公式的话，随时切换到源码。</p>
+    <div id="plot-wizard-host"></div>
+    <div id="plot-preview-side"><div id="plot-sample"></div>
+      <details id="plot-labels" hidden><summary>曲线名称（选填）</summary>
+        <label for="plot-label-0">曲线 1</label><input id="plot-label-0" maxlength="36" placeholder="例如：方案 A">
+        <label for="plot-label-1">曲线 2</label><input id="plot-label-1" maxlength="36" placeholder="例如：方案 B">
+        <label for="plot-label-2">曲线 3</label><input id="plot-label-2" maxlength="36">
+      </details>
+    </div>
     <p id="plot-form-error" class="error" role="status"></p>
     <div class="actions">
       <button id="plot-cancel" class="btn" type="button">取消</button>
       <button id="plot-insert" class="btn solid" type="submit">插入图块</button>
     </div>
   </form>
+</dialog>
+<dialog id="export-dialog" class="export-dialog" aria-labelledby="export-title">
+  <h2 id="export-title">导出当前笔记</h2>
+  <p id="export-note-name"></p>
+  <p id="export-state" role="status"></p>
+  <div class="export-options">
+    <button class="btn export-choice" id="export-pdf" type="button"><strong>导出 PDF</strong><small>A4 排版，适合打印和分享</small></button>
+    <button class="btn export-choice" id="export-html" type="button"><strong>导出 HTML</strong><small>一个文件，图片可离线查看</small></button>
+  </div>
+  <div class="actions"><button class="btn" id="export-cancel" type="button">取消</button></div>
 </dialog>
 <dialog id="draft-guard" aria-labelledby="draft-guard-title">
   <h2 id="draft-guard-title"></h2>

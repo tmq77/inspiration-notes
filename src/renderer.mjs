@@ -2,7 +2,7 @@ import { Crepe } from '@milkdown/crepe'
 import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
 import { prepareImages,stagedPayload } from './image-draft.mjs'
 import { cleanHref,formatActions,keyboardCommand,tableMarkdown } from './editing.mjs'
-import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
+import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,captureVisualPlot,captureSourcePlot,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
 import { OpenSequence,ReadingStore } from './navigation-model.mjs'
 import { createNavigation,findDecorations } from './navigation.mjs'
 import '@milkdown/crepe/theme/common/style.css'
@@ -16,7 +16,11 @@ import 'katex/dist/katex.min.css'
 import './technical-editing.css'
 import './plot.css'
 import {installPlotFence,plotPlaceholder,watchPlots,mountPlot} from './plot-view.mjs'
-import {parsePlot} from './plot-model.mjs'
+import {parsePlot,stripPlotLabels,withPlotLabels} from './plot-model.mjs'
+import {createPlotWizard} from './plot-wizard.mjs'
+import {getWizardAnchors} from './plot-wizard-model.mjs'
+import {buildExportDocument} from './note-export.mjs'
+import './export-dialog.css'
 import { markdown } from '@codemirror/lang-markdown'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
@@ -46,7 +50,12 @@ const $=id=>document.getElementById(id)
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 $('brandmark').innerHTML=brandSvg
 const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence)
-watchPlots($('editor'))
+watchPlots($('editor'),{
+  copyImage:window.notes.copyPlotImage?data=>api('copyPlotImage',data):null,
+  editPlot:editGraph,
+  canEdit:(shell,owner)=>Boolean(owner||shell.dataset.plotFrom!=null&&mounted?.kind==='split'&&!mounted.manual),
+  anchors:source=>getWizardAnchors(stripPlotLabels(source))
+})
 const rawScan=new MarkdownIt({html:true})
 const imageRule=md.renderer.rules.image
 md.renderer.rules.image=(tokens,i,...args)=>{
@@ -87,10 +96,11 @@ const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
 let mounted=null,lightEditor=false,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0,compareEpoch=0,copyParent=''
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
-let plotRecord=null,editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
+let plotRecord=null,exporting=false,editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
 const openSequence=new OpenSequence()
 const renderQueue=createPreviewQueue({paint:work=>{
   if(mounted!==work.record||draft!==work.record.draft||loading||!work.paper.isConnected)return
+  work.record.previewText=work.text
   previewInto(work.paper,work.text)
   const mark=work.record.previewMark
   work.record.previewMark=null
@@ -182,6 +192,7 @@ function status(){
   observeDraft(project?.id,rel,draft)
   paintTabs();paintHistory()
   $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
+  $('export-note').disabled=!window.notes.exportDocument||!draft||busy||saving||Boolean(loading||failedOpen||exporting)
   $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!draft.dirty
   $('save-all').disabled=!project||busy||saving||Boolean(loading||failedOpen||imagePending)||!tabs.dirty(project.id).length
 }
@@ -199,7 +210,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -514,11 +525,11 @@ function assetFor(p,file,url,d=draft){
   if(!p||!file)return Promise.resolve('')
   return api('image',p.id,file,url).catch(()=>'')
 }
-function renderSafeMarkdown(root,text,mathBudget=220){
-  root.innerHTML=DOMPurify.sanitize(md.render(text),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
+function renderSafeMarkdown(root,text,mathBudget=220,mathOutput='htmlAndMathml',plotPositions=false){
+  root.innerHTML=DOMPurify.sanitize(md.render(text,{plotPositions}),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
   for(const el of root.querySelectorAll('[data-note-math]')){
     const original=el.textContent
-    const html=mathBudget-->0?typesetMath(original,el.dataset.noteMath==='block'):null
+    const html=mathBudget-->0?typesetMath(original,el.dataset.noteMath==='block',mathOutput):null
     if(html)el.innerHTML=html
     else{
       el.classList.add('note-math-source')
@@ -539,7 +550,7 @@ function renderTemplatePreview(root,text){
 }
 function previewInto(root,text,mathBudget){
   const p=project,file=rel
-  renderSafeMarkdown(root,text,mathBudget)
+  renderSafeMarkdown(root,text,mathBudget,'htmlAndMathml',root.id==='preview'&&!mounted?.manual)
   for(const img of root.querySelectorAll('[data-note-image]')){
     img.removeAttribute('src')
     void assetFor(p,file,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
@@ -1035,6 +1046,38 @@ $('open').onclick=async()=>{
 $('folder').onclick=()=>{if(!transitionsBlocked())showDialog('folder')}
 $('note').onclick=()=>{if(!transitionsBlocked())showDialog('note')}
 $('save').onclick=()=>void save()
+const exportDialog=$('export-dialog')
+function exportState(text,working){
+  $('export-state').textContent=text
+  exportDialog.setAttribute('aria-busy',String(working))
+  for(const id of ['export-pdf','export-html','export-cancel'])$(id).disabled=working
+}
+$('export-note').onclick=()=>{
+  if(transitionsBlocked()||closingRequested||!draft)return
+  sync();hideFormat();dismissManagementMenu()
+  $('export-note-name').textContent=rel.split('/').at(-1)
+  exportState(draft.dirty?'会导出当前未保存的改动，不修改原 Markdown。':'导出全文，包括正文和可以读取的本地图片。',false)
+  exportDialog.showModal()
+}
+$('export-cancel').onclick=()=>{if(!exporting)exportDialog.close()}
+exportDialog.addEventListener('cancel',e=>{if(exporting)e.preventDefault()})
+async function exportNote(format){
+  if(exporting||!draft||!project||!exportDialog.open)return
+  sync()
+  const file=rel,p=project,title=file.split('/').at(-1).replace(/\.md$/i,'')
+  const text=draft.text,snapshot={images:new Map(draft.images)}
+  exporting=true;buttons();exportState('正在准备全文与本地附件…',true)
+  try{
+    const {html,missing}=await buildExportDocument({title,text,render:renderSafeMarkdown,asset:ref=>assetFor(p,file,ref,snapshot)})
+    exportState(missing?'有 '+missing+' 张图片无法嵌入，导出中会标记。正在等待选择保存位置…':'文件已准备好，正在等待选择保存位置…',true)
+    const result=await api('exportDocument',format,title,html)
+    if(result){exportDialog.close();notice('已导出 '+result.name+(missing?'（'+missing+' 张图片未嵌入）':'。'))}
+    else exportState('没有写入文件。可重新选择导出格式。',false)
+  }catch(e){exportState(errorText(e),false)}
+  finally{exporting=false;for(const id of ['export-pdf','export-html','export-cancel'])$(id).disabled=false;exportDialog.setAttribute('aria-busy','false');buttons()}
+}
+$('export-pdf').onclick=()=>void exportNote('pdf')
+$('export-html').onclick=()=>void exportNote('html')
 async function setEditorMode(m,focus=false){
   if((m==='split'?mounted?.kind==='split'&&mode==='split':mounted?.kind==='visual')||lightEditor||!draft||loading||failedOpen)return
   await run(async()=>{
@@ -1101,34 +1144,62 @@ for(const [id,label,key] of formatActions){
 }
 const plotButton=node('button','','插入函数图')
 plotButton.type='button'
+const labelFields=[0,1,2].map(i=>$('plot-label-'+i))
+function finalPlotSource(source){return withPlotLabels(source,labelFields.map(el=>el.value))}
+function updateWizardPreview(source,error){
+  let valid=false,count=0
+  if(source){
+    const named=finalPlotSource(source)
+    try{count=parsePlot(named).curves.length}catch{}
+    valid=mountPlot($('plot-sample'),named,{anchors:value=>getWizardAnchors(stripPlotLabels(value))})
+  }else $('plot-sample').replaceChildren()
+  $('plot-labels').hidden=!count
+  labelFields.forEach((el,i)=>{el.hidden=i>=count;el.previousElementSibling.hidden=el.hidden})
+  $('plot-insert').disabled=!valid
+  $('plot-form-error').textContent=error??''
+}
+const wizard=createPlotWizard({host:$('plot-wizard-host'),onChange:updateWizardPreview})
+for(const field of labelFields)field.addEventListener('input',()=>updateWizardPreview(wizard.value()))
+function showPlotDialog(record,apply,source){
+  plotRecord={record,apply}
+  $('plot-title').textContent=source==null?'插入函数图':'编辑函数图'
+  $('plot-insert').textContent=source==null?'插入图块':'应用图块'
+  let curves=[]
+  try{if(source!=null)curves=parsePlot(source).curves}catch{}
+  labelFields.forEach((field,i)=>{field.value=curves[i]?.caption??''})
+  $('plot-labels').open=labelFields.some(field=>field.value)
+  wizard.open(source==null?undefined:stripPlotLabels(source))
+  $('plot-dialog').showModal();wizard.focus()
+}
 plotButton.onclick=()=>{
   hideFormat()
   if(transitionsBlocked()||!mounted||loading||failedOpen)return
-  plotRecord=mounted
-  $('plot-source').value='x: [-4, 4]\ny: [-2, 8]\ny = x^2\ny = 2*x + 1'
-  updatePlotForm()
-  $('plot-dialog').showModal();$('plot-source').focus()
+  const record=mounted
+  showPlotDialog(record,value=>putPlotBlock(record,value))
 }
-function updatePlotForm(){
-  const text=$('plot-source').value
-  const valid=mountPlot($('plot-sample'),text)
-  $('plot-insert').disabled=!valid
-  $('plot-form-error').textContent=''
+function editGraph(shell,owner,source){
+  if(transitionsBlocked()||!mounted||loading||failedOpen)return
+  const record=mounted,apply=owner?captureVisualPlot(record,owner,source):
+    captureSourcePlot(record,Number(shell.dataset.plotFrom),Number(shell.dataset.plotTo),record.previewText)
+  if(!apply){notice('图块正在更新，请等预览刷新后重试。');return}
+  showPlotDialog(record,apply,source)
 }
-$('plot-source').oninput=updatePlotForm
 $('plot-cancel').onclick=()=>$('plot-dialog').close()
 $('plot-dialog').addEventListener('close',()=>{
-  const last=plotRecord;plotRecord=null
+  const last=plotRecord?.record;plotRecord=null
   if(last&&last===mounted)focusEditor(last)
 })
 $('plot-form').onsubmit=e=>{
   e.preventDefault()
-  if(!plotRecord||plotRecord!==mounted)return
+  const active=plotRecord
+  if(!active||active.record!==mounted)return
   try{
-    const source=$('plot-source').value.trim()
-    parsePlot(source)
-    if(!putPlotBlock(plotRecord,source))throw new Error('无法在当前位置插入函数图。')
-    $('plot-dialog').close();afterCommand(plotRecord)
+    const source=wizard.value()
+    if(typeof source!=='string')throw new Error('请先修正绘图参数。')
+    const named=finalPlotSource(source)
+    parsePlot(named)
+    if(!active.apply(named))throw new Error('无法在当前位置写入函数图。')
+    $('plot-dialog').close();afterCommand(active.record)
   }catch(e){$('plot-form-error').textContent=errorText(e)}
 }
 $('format-menu').append(plotButton)
@@ -1208,7 +1279,7 @@ window.addEventListener('keydown',e=>{
     else if(e.key.toLowerCase()==='w'&&!e.shiftKey)closeTab(rows[i])
     return
   }
-  if($('modal').open||$('edit-dialog').open||$('plot-dialog').open||$('draft-guard').open)return
+  if($('modal').open||$('edit-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open)return
   if(e.key==='Escape'&&writingView.focused&&$('find-bar').hidden&&$('format-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }
@@ -1248,7 +1319,7 @@ window.addEventListener('pagehide',()=>navigation.remember())
 window.notes.onCloseCheck?.(()=>{
   sync()
   if(templateManager.blocked()){templateManager.unlocked();return {blocked:true,dirty:[]}}
-  if(saving||busy||imagePending||composing||templatePicker.working())return {blocked:true,dirty:[]}
+  if(saving||busy||exporting||imagePending||composing||templatePicker.working())return {blocked:true,dirty:[]}
   closingRequested=true
   document.querySelector('.window').inert=true
   for(const modal of document.querySelectorAll('dialog'))modal.inert=true

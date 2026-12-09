@@ -1,0 +1,57 @@
+import {mountPlot} from './plot-view.mjs'
+import stylesheet from './note-export.css?raw'
+
+const imageData=/^data:image\/(?:png|jpeg|gif|webp|bmp|avif);base64,[a-z0-9+/=]+$/i
+const EMBED_LIMIT=44*1024*1024
+const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
+const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const security="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
+
+export async function buildExportDocument({title,text,render,asset}){
+  const root=document.createElement('article')
+  await pause()
+  // Always render the immutable full snapshot, not the visible preview or excerpt.
+  render(root,text,Infinity,'mathml')
+  for(const a of root.querySelectorAll('a[href]')){
+    if(!/^(?:https?:|mailto:|#)/i.test(a.getAttribute('href')))a.removeAttribute('href')
+  }
+  let missing=0,total=0
+  const embeds=new Map()
+  for(const img of root.querySelectorAll('img')){
+    const ref=img.dataset.noteImage??''
+    let data=embeds.get(ref)
+    if(data===undefined){
+      data=''
+      if(ref&&!/^(?:[a-z][a-z0-9+.-]*:|[/\\#])/i.test(ref)){
+        const result=await asset(ref)
+        if(typeof result==='string'&&imageData.test(result))data=result
+      }
+      embeds.set(ref,data)
+    }
+    img.removeAttribute('data-note-image')
+    if(data){
+      total+=data.length
+      if(total>EMBED_LIMIT)throw new Error('图片合计超出本次导出容量，未生成文件。')
+      img.setAttribute('src',data)
+    }else{
+      const placeholder=document.createElement('span')
+      placeholder.className='export-missing';placeholder.textContent='〔未嵌入图片：'+(img.alt||ref||'无说明')+'〕'
+      img.replaceWith(placeholder);missing++
+    }
+  }
+  const plots=root.querySelectorAll('[data-note-plot]')
+  for(const [i,shell] of [...plots].entries()){
+    if(i%8===0)await pause()
+    const source=shell.querySelector('pre')?.textContent??''
+    if(!mountPlot(shell,source,{staticPlot:true})){
+      const raw=document.createElement('pre');raw.textContent=source;shell.append(raw)
+    }
+    shell.removeAttribute('data-note-plot')
+  }
+  if(!root.firstElementChild||root.firstElementChild.tagName!=='H1'){
+    const heading=document.createElement('h1');heading.textContent=title
+    root.prepend(heading)
+  }
+  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
+  return {html,missing}
+}

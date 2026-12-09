@@ -1,4 +1,5 @@
 import {evaluateExpression,parsePlot,sampleCurve} from './plot-model.mjs'
+import {fitPlotRange} from './plot-fit.mjs'
 
 const ns='http://www.w3.org/2000/svg',W=640,H=320,L=56,R=616,T=23,B=275
 const colors=['var(--accent)','var(--plot-teal)','var(--plot-rust)']
@@ -22,13 +23,13 @@ function button(text,accessible=text){
   const n=html('button','btn plot-btn',text);n.type='button';n.setAttribute('aria-label',accessible);return n
 }
 const escape=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))
-export const plotPlaceholder=source=>{
+export const plotPlaceholder=(source,position)=>{
   const shown=source.length>2400?source.slice(0,2401):source
-  return '<div class="plot-shell" data-note-plot><pre>'+escape(shown)+'</pre></div>'
+  return '<div class="plot-shell" data-note-plot'+(position?' data-plot-from="'+position[0]+'" data-plot-to="'+position[1]+'"':'')+'><pre>'+escape(shown)+'</pre></div>'
 }
 export function installPlotFence(md){
   const prior=md.renderer.rules.fence
-  md.renderer.rules.fence=(tokens,i,...args)=>tokens[i].info.trim()==='plot'?plotPlaceholder(tokens[i].content):prior(tokens,i,...args)
+  md.renderer.rules.fence=(tokens,i,options,env,self)=>tokens[i].info.trim()==='plot'?plotPlaceholder(tokens[i].content,env?.plotPositions?tokens[i].map:null):prior(tokens,i,options,env,self)
 }
 function curveData(original,plot,x){
   const key=JSON.stringify([original,...x])
@@ -39,13 +40,17 @@ function curveData(original,plot,x){
   cache.set(key,data);if(cache.size>24)cache.delete(cache.keys().next().value)
   return data
 }
-export function mountPlot(host,source,{owner=null}={}){
+export function mountPlot(host,source,{owner=null,copyImage,editPlot,staticPlot=false,anchors}={}){
   let plot
   const card=html('figure','plot-card'),bar=html('div','plot-toolbar'),head=html('strong','','函数图'),controls=html('div','plot-controls')
   head.setAttribute('contenteditable','false')
   bar.append(head,controls);card.append(bar)
   card.setAttribute('contenteditable','false')
-  if(owner){
+  if(editPlot&&!staticPlot){
+    const open=button('编辑')
+    open.onclick=()=>editPlot(host,owner,source)
+    controls.append(open)
+  }else if(owner&&!staticPlot){
     const open=button(owner.classList.contains('plot-editing')?'收起源码':'编辑')
     open.onclick=()=>{
       const editing=owner.classList.toggle('plot-editing')
@@ -64,14 +69,18 @@ export function mountPlot(host,source,{owner=null}={}){
   }
   let rangeX=plot.x,rangeY=plot.y
   const zoomIn=button('＋','放大函数图'),zoomOut=button('−','缩小函数图'),reset=button('复位','复位函数图')
-  controls.append(zoomOut,zoomIn,reset)
+  const fit=button('适配','适配曲线')
+  const copy=copyImage?button('复制 PNG','复制函数图为 PNG'):null
+  if(!staticPlot){controls.append(zoomOut,zoomIn,fit,reset);if(copy)controls.append(copy)}
   const graph=svg('svg',{viewBox:'0 0 '+W+' '+H,role:'img','aria-label':'笛卡尔坐标函数曲线',class:'plot-svg'})
   const legend=html('figcaption','plot-legend'),readout=html('output','plot-readout','指向图中位置可查看函数值。')
-  plot.curves.forEach(({label},i)=>{
-    const item=html('span','plot-key','y = '+label)
+  plot.curves.forEach(({label,caption},i)=>{
+    const item=html('span','plot-key',caption||'y = '+label)
+    if(caption)item.title='y = '+label
     item.style.setProperty('--curve',colors[i]);legend.append(item)
   })
-  card.append(graph,legend,readout)
+  card.append(graph,legend)
+  if(!staticPlot)card.append(readout)
   const cid='note-plot-clip-'+(++nextId)
   const defs=svg('defs'),clip=svg('clipPath',{id:cid});clip.append(svg('rect',{x:L,y:T,width:R-L,height:B-T}));defs.append(clip)
   const grid=svg('g'),paths=svg('g',{'clip-path':'url(#'+cid+')'}),marker=svg('line',{class:'plot-marker',y1:T,y2:B,visibility:'hidden'})
@@ -111,6 +120,18 @@ export function mountPlot(host,source,{owner=null}={}){
   }
   zoomIn.onclick=()=>zoom(.7);zoomOut.onclick=()=>zoom(1/.7)
   reset.onclick=()=>{rangeX=plot.x;rangeY=plot.y;draw()}
+  fit.onclick=()=>{
+    const values=fitPlotRange(plot,rangeX,anchors?.(source)?.y)
+    if(values){rangeY=values;draw();readout.textContent='纵轴已适配曲线；原图配置未改。'}
+    else readout.textContent='当前横轴范围内没有有效的函数值。'
+  }
+  if(copy)copy.onclick=async()=>{
+    copy.disabled=true
+    try{await copyImage(await plotPng(graph,card,plot.curves));readout.textContent='已复制 PNG。'}
+    catch(e){readout.textContent=e?.message||'无法复制图像。'}
+    finally{copy.disabled=false}
+  }
+  if(staticPlot){host.replaceChildren(card);draw();return true}
   let frame=0
   graph.addEventListener('pointermove',e=>{
     cancelAnimationFrame(frame)
@@ -120,14 +141,45 @@ export function mountPlot(host,source,{owner=null}={}){
       if(x<L||x>R||y<T||y>B){marker.setAttribute('visibility','hidden');return}
       marker.setAttribute('x1',x);marker.setAttribute('x2',x);marker.setAttribute('visibility','visible')
       const at=rangeX[0]+(x-L)*(rangeX[1]-rangeX[0])/(R-L)
-      const values=plot.curves.map((c,i)=>{const v=evaluateExpression(c.ast,at);return '曲线 '+(i+1)+'：'+(Number.isFinite(v)?label(v):'未定义')})
+      const values=plot.curves.map((c,i)=>{const v=evaluateExpression(c.ast,at);return (c.caption||'曲线 '+(i+1))+'：'+(Number.isFinite(v)?label(v):'未定义')})
       readout.textContent='x = '+label(at)+' · '+values.join(' · ')
     })
   })
   graph.addEventListener('pointerleave',()=>{cancelAnimationFrame(frame);marker.setAttribute('visibility','hidden')})
   host.replaceChildren(card);draw();return true
 }
-export function watchPlots(root){
+async function plotPng(graph,card,curves){
+  const cloned=graph.cloneNode(true),a=graph.querySelectorAll('*'),b=cloned.querySelectorAll('*')
+  for(let i=0;i<a.length;i++){
+    const style=getComputedStyle(a[i]),n=b[i]
+    for(const k of ['stroke','stroke-width','stroke-linejoin','stroke-linecap','fill','font-size','font-family','visibility','stroke-dasharray']){
+      const value=style.getPropertyValue(k)
+      if(value)n.style.setProperty(k,value)
+    }
+  }
+  cloned.setAttribute('width',W);cloned.setAttribute('height',H)
+  const art=new Image()
+  art.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(cloned))
+  await art.decode()
+  const canvas=document.createElement('canvas'),width=W+36,height=H+55+curves.length*20
+  canvas.width=width*2;canvas.height=height*2
+  const ctx=canvas.getContext('2d')
+  if(!ctx)throw new Error('无法创建图片画布。')
+  ctx.scale(2,2);ctx.fillStyle=getComputedStyle(card).backgroundColor;ctx.fillRect(0,0,width,height)
+  ctx.fillStyle=getComputedStyle(card.querySelector('strong')).color;ctx.font='bold 16px sans-serif';ctx.fillText('函数图',18,26)
+  ctx.drawImage(art,18,33,W,H)
+  const keys=card.querySelectorAll('.plot-key')
+  ctx.font='13px sans-serif'
+  for(const [i,c] of curves.entries()){
+    const color=getComputedStyle(graph.querySelector('[data-curve="'+i+'"]')||graph).stroke
+    ctx.fillStyle=color!=='none'?color:getComputedStyle(card).color
+    ctx.fillRect(18,362+i*20,12,3)
+    ctx.fillStyle=getComputedStyle(keys[i]||card).color
+    ctx.fillText(c.caption||'y = '+c.label,37,367+i*20,W-20)
+  }
+  return canvas.toDataURL('image/png')
+}
+export function watchPlots(root,{copyImage,editPlot,canEdit,anchors}={}){
   const seen=new WeakSet(),pending=new Set()
   const io=new IntersectionObserver(entries=>{
     for(const entry of entries){
@@ -136,7 +188,7 @@ export function watchPlots(root){
       io.unobserve(shell);pending.delete(shell)
       if(!root.contains(shell))continue
       const owner=shell.closest('.milkdown-code-block')
-      mountPlot(shell,shell.querySelector('pre')?.textContent??'',{owner})
+      mountPlot(shell,shell.querySelector('pre')?.textContent??'',{owner,copyImage,editPlot:canEdit?.(shell,owner)?editPlot:null,anchors})
     }
   },{rootMargin:'65px'})
   function add(el){

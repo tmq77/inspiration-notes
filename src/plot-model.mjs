@@ -5,6 +5,7 @@ const number=/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i
 const err=message=>new Error(message)
 const invalid=()=>err('表达式无效。只支持数字、x、pi、e、括号、+ - * / ^ 和内置数学函数。')
 const maxBody=2400,maxAxis=1e6
+const LABELS='# inspiration-labels: '
 const finite=x=>Number.isFinite(x)
 export function parseExpression(value){
   if(typeof value!=='string'||!value.trim()||value.length>200)throw invalid()
@@ -108,10 +109,18 @@ function interval([op,a,b],lo,hi){
 export function parsePlot(source){
   if(typeof source!=='string'||source.length>maxBody)throw err('函数图配置过长。')
   const xDefault=[-10,10],yDefault=[-10,10],axes={},curves=[]
+  let captions
   for(const [index,line] of source.split(/\r?\n/).entries()){
     const raw=line.trim()
-    if(!raw)continue
+    if(!raw||raw.startsWith('# inspiration-wizard: '))continue
     try{
+      if(raw.startsWith(LABELS)){
+        let next
+        try{next=JSON.parse(raw.slice(LABELS.length))}catch{}
+        if(captions||!Array.isArray(next)||next.length>3||next.some(n=>typeof n!=='string'||n.length>36||/[\x00-\x1f]/.test(n)))throw err('曲线名称无效。')
+        captions=next
+        continue
+      }
       const axis=/^([xy])\s*:\s*\[([^,]+),([^\]]+)\]\s*$/i.exec(raw)
       if(axis){
         const id=axis[1].toLowerCase()
@@ -128,6 +137,7 @@ export function parsePlot(source){
     }catch(e){throw err('第 '+(index+1)+' 行：'+e.message)}
   }
   if(!curves.length)throw err('请至少输入一条 y = 表达式。')
+  curves.forEach((curve,i)=>{if(captions?.[i]?.trim())curve.caption=captions[i].trim()})
   return {x:axes.x??xDefault,y:axes.y??yDefault,curves}
 }
 export function sampleCurve(ast,[from,to],{steps=160}={}){
@@ -152,4 +162,14 @@ export function sampleCurve(ast,[from,to],{steps=160}={}){
   }
   finish()
   return curves
+}
+
+
+export function stripPlotLabels(source){
+  return source.split(/\r?\n/).filter(line=>!line.trimStart().startsWith(LABELS)).join('\n').trim()
+}
+export function withPlotLabels(source,labels){
+  const base=stripPlotLabels(source)
+  const names=labels.slice(0,3).map(value=>value.trim())
+  return names.some(Boolean)?base+'\n'+LABELS+JSON.stringify(names):base
 }

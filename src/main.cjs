@@ -5,6 +5,8 @@ const { DraftVault,registerDraftActions } = require('./draft-vault.cjs')
 const { registerNavigationActions } = require('./reveal.cjs')
 const { Workspace } = require('./workspace.cjs')
 const { closeDecision } = require('./window-close.cjs')
+const {registerExportActions}=require('./export-actions.cjs')
+const {printNote}=require('./print-note.cjs')
 const windowIcon=nativeImage.createFromDataURL(require('./brand-window.cjs'))
 const dist = path.join(__dirname,'../dist')
 const trusted = 'inspiration://notes/index.html'
@@ -98,6 +100,15 @@ else {
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
     registerNavigationActions(handle,{workspace,shell,clipboard})
+    registerExportActions(handle,{
+      choose:async options=>{const picked=await dialog.showSaveDialog(win,options);return picked.canceled?null:picked.filePath},
+      printPdf:printNote,
+      writeImage:data=>{
+        const image=nativeImage.createFromDataURL(data)
+        if(image.isEmpty())throw Object.assign(new Error('无法复制空白图片。'),{code:'INVALID'})
+        clipboard.writeImage(image)
+      }
+    })
     for(const method of ['list','mkdir','create','read','save','image','relocate','templateList','templateRead','templateSave','noteFromTemplate'])handle(method,(...args)=>workspace[method](...args))
     ipcMain.on('notes:close-state',(e,token,value)=>{
       if(!authorized(e)||closeQuery?.token!==token||!closeQuery)return

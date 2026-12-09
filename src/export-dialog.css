@@ -1,0 +1,20 @@
+.export-dialog{width:min(505px,calc(100vw - 34px))}
+#export-note-name{color:var(--accent);font-weight:700;overflow-wrap:anywhere}
+#export-state{min-height:28px;overflow-wrap:anywhere}
+.export-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.export-choice.btn{display:grid;align-content:start;justify-items:start;gap:3px;min-height:65px;padding:10px;background:var(--wash);text-align:left}
+.export-choice.btn:not(:disabled):hover{background:var(--active)}
+.export-choice small{color:var(--muted);font-size:11px}
+.plot-config-dialog{width:min(830px,calc(100vw - 34px))}
+.plot-config-dialog{width:min(1040px,calc(100vw - 38px))}
+.plot-form{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start;gap:0 15px}
+.plot-form>h2,.plot-form>p,.plot-form>.actions{grid-column:1 / -1}
+.plot-form>.actions{position:sticky;bottom:0;background:var(--raised);padding:7px 0 3px;z-index:1}
+.plot-form #plot-sample .plot-card{margin-top:0}
+@media(max-width:800px){
+  .plot-form{grid-template-columns:minmax(0,1fr)}
+  .plot-form #plot-sample .plot-card{margin-top:10px}
+}
+#plot-labels{padding:6px 4px;color:var(--accent);font-size:12px}
+#plot-labels label{display:block;margin-top:6px}
+#plot-labels input{margin:2px 0;padding:4px 6px}

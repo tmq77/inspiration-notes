@@ -230,6 +230,41 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
     onMark(mark)
     if(!draft.dirty)reading.set(project.id,mark)
   }
+  function preserveViewport(change,{source=true}={}){
+    const ctx=context()
+    if(!ctx.draft||ctx.loading||bound?.restoring){change();return}
+    const kind=ctx.mounted?.kind==='split'?'preview':'visual'
+    const pane=scroller(kind)
+    let anchor,ratio,location
+    if(pane&&pane.scrollTop>0){
+      const top=pane.getBoundingClientRect().top,edge=top+(kind==='preview'?34:0)+24
+      // Text blocks lie in reading order, so locate the visible block without
+      // measuring every paragraph on each resize or slider tick.
+      const blocks=bounds(kind)
+      let lo=0,hi=blocks.length
+      while(lo<hi){
+        const mid=(lo+hi)>>1
+        if(blocks[mid].getBoundingClientRect().bottom>edge)hi=mid;else lo=mid+1
+      }
+      anchor=blocks[lo]
+      if(anchor){
+        const box=anchor.getBoundingClientRect()
+        ratio=box.height?Math.max(0,Math.min(1,(edge-box.top)/box.height)):0
+        location=box.top+box.height*ratio-top
+      }
+    }
+    const view=source&&ctx.mounted?.kind==='split'?ctx.mounted.editor:null
+    const snapshot=view&&view.scrollDOM.scrollTop>0?view.scrollSnapshot():null
+    const before=view?.state.doc
+    change()
+    const after=context()
+    if(after.draft!==ctx.draft||after.mounted!==ctx.mounted||after.rel!==ctx.rel||after.project!==ctx.project)return
+    if(anchor?.isConnected&&pane?.contains(anchor)){
+      const box=anchor.getBoundingClientRect()
+      pane.scrollTop+=box.top+box.height*ratio-pane.getBoundingClientRect().top-location
+    }
+    if(snapshot&&view.state.doc===before)view.dispatch({effects:snapshot})
+  }
   function mount(mark=null,{preserve=false}={}){
     listeners?.abort();listeners=new AbortController()
     const {mounted,draft,project,rel}=context()
@@ -266,5 +301,5 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
     listeners?.abort();bound=null;clearTimeout(scrollTimer);clearTimeout(searchTimer)
     if(clear)closeFind({erase:true});else forgetMark()
   }
-  return {openFind,documentChanged,mount,unmount,remember}
+  return {openFind,documentChanged,mount,unmount,remember,preserveViewport}
 }

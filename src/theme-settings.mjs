@@ -2,9 +2,9 @@ import { defaultTheme,palette,parseSeed,presets,ThemePreference } from './theme-
 
 import { createColorPanel,createFontMenu } from './settings-controls.mjs'
 import { paintSlider } from './colour-controls.mjs'
-import { defaultTypography,normalizeTypography,renderTypography,sameTypography,typographyFaces,typographyLimits } from './typography.mjs'
+import { defaultTypography,normalizeTypography,renderTypography,sameTypography,typographyFaces,typographyLimits,TypographyPreview } from './typography.mjs'
 
-export function initThemeSettings({$,beforeOpen}){
+export function initThemeSettings({$,beforeOpen,preserve=fn=>fn()}){
   let storage
   try{storage=window.localStorage}catch{}
   const prefs=new ThemePreference(storage)
@@ -12,7 +12,24 @@ export function initThemeSettings({$,beforeOpen}){
   const apply=$('theme-apply'),feedback=$('theme-error'),live=$('theme-live')
   const font=$('type-font'),size=$('type-size'),leading=$('type-leading'),typeError=$('type-error')
   const colourNav=$('settings-color-nav'),typeNav=$('settings-type-nav')
+  const sectionKey='inspiration.settings-page.v1'
   let preview=prefs.current,type=prefs.typography,invalid=false,section='colour'
+  try{if(storage?.getItem(sectionKey)==='type')section='type'}catch{}
+  const fonts=new TypographyPreview({
+    load:async id=>{
+      const family=id==='yuan'?'Inspiration Yuan':'Inspiration Song'
+      const faces=await document.fonts.load('400 16px "'+family+'"','灵感笔记')
+      return faces.some(face=>face.status==='loaded')
+    },
+    paint:(value,phase)=>{
+      preserve(()=>renderTypography(value,document.documentElement),{source:false})
+      const msg=phase==='loading'?'字体加载中 · 暂用系统字体':phase==='error'?'字体加载失败 · 已回退到系统字体':''
+      for(const id of ['type-load','font-feedback']){
+        const el=$(id)
+        el.textContent=msg;el.hidden=!msg
+      }
+    }
+  })
   const {minSize,maxSize,minLeading,maxLeading}=typographyLimits
   size.min=minSize;size.max=maxSize;size.step=1
   leading.min=minLeading;leading.max=maxLeading;leading.step=0.01
@@ -34,7 +51,7 @@ export function initThemeSettings({$,beforeOpen}){
     $('type-leading-value').value=type.lineHeight.toFixed(2)
     $('type-caption').textContent=typographyFaces.find(f=>f.id===type.font).name
     typeError.textContent=''
-    renderTypography(type,document.documentElement)
+    fonts.set(type)
     status()
   }
   function syncTypography(){applyTypography({font:type.font,size:size.valueAsNumber,lineHeight:leading.valueAsNumber})}
@@ -54,8 +71,12 @@ export function initThemeSettings({$,beforeOpen}){
     dialog.querySelector('.settings-scroll').scrollTop=0
     status()
   }
-  colourNav.onclick=()=>presentSection('colour')
-  typeNav.onclick=()=>presentSection('type')
+  function switchSection(next){
+    presentSection(next)
+    try{storage?.setItem(sectionKey,next)}catch{}
+  }
+  colourNav.onclick=()=>switchSection('colour')
+  typeNav.onclick=()=>switchSection('type')
   function renderPalette(theme){
     const root=document.documentElement
     for(const [role,value] of Object.entries(palette(theme.seed)))root.style.setProperty('--'+role,value)
@@ -102,7 +123,7 @@ export function initThemeSettings({$,beforeOpen}){
   $('theme-cancel').onclick=settleCancel
   $('theme-reset').onclick=()=>section==='type'?applyTypography(defaultTypography):choose(defaultTheme)
   dialog.addEventListener('cancel',e=>{e.preventDefault();settleCancel()})
-  dialog.addEventListener('close',()=>{if(!dialog.open){restore();$('settings-open').focus({preventScroll:true})}})
+  dialog.addEventListener('close',()=>{if(!dialog.open){restore();($('settings-open').getClientRects().length?$('settings-open'):$('focus-toggle')).focus({preventScroll:true})}})
   hex.addEventListener('input',()=>{
     const seed=parseSeed(hex.value)
     if(seed)choose({id:'custom',seed},{keepInput:true})
@@ -117,5 +138,5 @@ export function initThemeSettings({$,beforeOpen}){
     catch{(section==='type'?typeError:feedback).textContent='外观设置未能保存，请重试。';return}
     dialog.close()
   })
-  restore()
+  restore();presentSection(section)
 }

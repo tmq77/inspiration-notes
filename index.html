@@ -17,7 +17,7 @@
         <button type="button" class="open-folder" id="open" data-icon="folder-open">打开文件夹…</button>
       </div>
       <button type="button" class="project" id="project" aria-label="切换项目" aria-expanded="false" aria-controls="project-menu"></button>
-      <button type="button" class="icon-btn settings-gear" id="settings-open" aria-label="设置" title="设置" aria-haspopup="dialog" data-icon="gear"></button>
+      <button type="button" class="icon-btn settings-gear" id="settings-open" aria-label="设置" title="设置（Ctrl+, / ⌘+,）" aria-haspopup="dialog" data-icon="gear"></button>
     </div>
   </aside>
   <main>
@@ -27,6 +27,11 @@
       <div class="doc-actions" id="doc-actions" hidden>
         <button type="button" id="outline-toggle" class="btn" aria-expanded="false" aria-controls="outline" data-icon="outline">大纲</button>
         <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu" data-icon="format">格式</button>
+        <div class="width-control">
+          <button type="button" id="width-trigger" class="btn" aria-label="正文宽度" aria-expanded="false" aria-controls="width-menu" data-icon="width"><span id="width-value">标准</span></button>
+          <div id="width-menu" class="width-menu" role="group" aria-label="正文宽度选项" hidden></div>
+        </div>
+        <button type="button" id="focus-toggle" class="btn" aria-label="专注" aria-pressed="false" data-icon="focus"><span id="focus-label">专注</span></button>
         <div class="modes" role="group" aria-label="编辑模式">
           <button type="button" id="visual" data-icon="pen" aria-pressed="true" disabled>所见即所得</button>
           <button type="button" id="split" data-icon="split" aria-pressed="false" disabled>双栏</button>
@@ -65,7 +70,7 @@
         </section>
       </div>
     </div>
-    <footer><span id="path"></span><span id="status" aria-live="polite"></span></footer>
+    <footer><span id="path"></span><span id="font-feedback" role="status" hidden></span><span id="status" aria-live="polite"></span></footer>
   </main>
 </div>
 <div id="format-menu" class="tree-menu format-menu" role="group" aria-label="Markdown 格式" hidden></div>
@@ -148,6 +153,7 @@
               <input type="range" class="paper-slider" id="type-leading" aria-label="正文行距">
             </label>
             <p class="type-hint">适用于所见即所得和预览正文，Markdown 原文与代码仍用等宽字体。</p>
+            <p id="type-load" class="type-hint" role="status" hidden></p>
             <p class="error" id="type-error" aria-live="polite"></p>
           </section>
           <section class="theme-preview type-preview" aria-labelledby="type-preview-title">

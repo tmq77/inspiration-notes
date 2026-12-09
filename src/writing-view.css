@@ -1,0 +1,31 @@
+/* View preferences change geometry without replacing the current editor. */
+.window{--paper-max:770px}
+.window[data-paper-width="narrow"]{--paper-max:530px}
+.window[data-paper-width="wide"]{--paper-max:1120px}
+.window .paper{width:100%;max-width:var(--paper-max)}
+.window[data-paper-width="narrow"] .paper{padding-inline:clamp(19px,4vw,39px)}
+.window[data-paper-width="wide"] .paper{padding-inline:clamp(18px,3vw,41px)}
+.window[data-focus-mode="true"]{grid-template-columns:minmax(0,1fr)}
+.window[data-focus-mode="true"] :is(.sidebar,#outline,#outline-toggle){display:none}
+.window[data-focus-mode="true"] .editor-stage{grid-template-columns:minmax(0,1fr)}
+#focus-toggle[aria-pressed=true]{background:var(--active);color:var(--accent);border-color:var(--control-edge)}
+.width-control{position:relative;min-width:0}
+#width-trigger{display:flex;align-items:center;gap:4px}
+#width-trigger .icon{width:13px;height:13px}
+.width-menu{
+  position:absolute;z-index:16;right:0;top:calc(100% + 6px);min-width:115px;padding:4px;border:1px solid var(--line);
+  border-radius:8px;background:var(--raised);box-shadow:0 7px 20px var(--shadow)
+}
+.width-menu button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 8px;min-height:29px;text-align:left;font-size:12px}
+.width-menu button:is(:hover,:focus-visible,[aria-pressed=true]){background:var(--active);color:var(--accent)}
+.width-menu button .icon{visibility:hidden;width:13px;height:13px}
+.width-menu button[aria-pressed=true] .icon{visibility:visible}
+.editor.split{grid-template-columns:minmax(0,var(--split-left,50fr)) 9px minmax(0,var(--split-right,50fr))}
+.editor.split .pane.source{border-right:0}
+.split-handle{position:relative;min-width:0;border-inline:1px solid var(--line);background:var(--wash);cursor:col-resize;touch-action:none}
+.split-handle::after{content:"";position:absolute;width:3px;height:29px;top:calc(50% - 14px);left:calc(50% - 1.5px);border-radius:7px;background:var(--control-edge)}
+.split-handle:is(:hover,:focus-visible),.editor[data-resizing="true"] .split-handle{background:var(--active)}
+.split-handle:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.editor[data-resizing="true"]{cursor:col-resize;user-select:none}
+#font-feedback{font-size:11px;color:var(--muted);white-space:nowrap}
+@media(max-width:865px){#width-trigger{gap:0}#width-trigger .icon{display:none}.doc-actions{gap:5px}.doc-actions .btn{padding-inline:8px}}

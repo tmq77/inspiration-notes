@@ -21,3 +21,37 @@ export function renderTypography(value,root){
   root.style.setProperty('--note-size',type.size+'px')
   root.style.setProperty('--note-leading',String(type.lineHeight))
 }
+
+// Only apply a bundled face after local loading succeeds. While it loads, size
+// and leading still work, and a newer font choice invalidates the earlier result.
+export class TypographyPreview{
+  #load
+  #paint
+  #current=null
+  #token=null
+  #loaded=new Set(['system'])
+  #phase='ready'
+  constructor({load,paint}){this.#load=load;this.#paint=paint}
+  #render(){
+    const style=this.#phase==='ready'?this.#current:{...this.#current,font:'system'}
+    this.#paint(style,this.#phase)
+  }
+  set(value){
+    const next=normalizeTypography(value),previous=this.#current
+    if(previous&&sameTypography(next,previous))return
+    this.#current=next
+    if(previous?.font===next.font){this.#render();return}
+    this.#token=null
+    if(this.#loaded.has(next.font)){this.#phase='ready';this.#render();return}
+    const token={font:next.font}
+    this.#token=token;this.#phase='loading';this.#render()
+    let job
+    try{job=this.#load(next.font)}catch(e){job=Promise.reject(e)}
+    Promise.resolve(job).then(ok=>this.#finish(token,Boolean(ok)),()=>this.#finish(token,false))
+  }
+  #finish(token,ok){
+    if(ok)this.#loaded.add(token.font)
+    if(this.#token!==token)return
+    this.#token=null;this.#phase=ok?'ready':'error';this.#render()
+  }
+}

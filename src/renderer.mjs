@@ -19,6 +19,8 @@ import './theme.css'
 import './settings.css'
 import './typography.css'
 import './paper-controls.css'
+import './writing-view.css'
+import { createWritingView } from './writing-view.mjs'
 import { initThemeSettings } from './theme-settings.mjs'
 
 const $=id=>document.getElementById(id)
@@ -58,13 +60,14 @@ const openSequence=new OpenSequence()
 const tabs=new TabBook(),trees=new Map()
 let tabSignature='',guardAction=null
 const reading=new ReadingStore((()=>{try{return window.localStorage}catch{return null}})())
-initThemeSettings({$,beforeOpen:()=>{
-  if(transitionsBlocked()||composing)return false
-  sync();hideProjectMenu();hideFormat();dismissManagementMenu()
-}})
 const navigation=createNavigation({$,reading,parse:text=>md.parse(text,{}),
   context:()=>({project,rel,draft,mounted,loading}),
   onMark:mark=>{const tab=tabs.find(project?.id,mark.rel);if(tab?.draft===draft)tab.mark=mark}})
+const writingView=createWritingView({$,root:document,preserve:navigation.preserveViewport})
+initThemeSettings({$,preserve:navigation.preserveViewport,beforeOpen:()=>{
+  if(transitionsBlocked()||composing)return false
+  sync();hideProjectMenu();hideFormat();dismissManagementMenu();writingView.closeMenu()
+}})
 function errorText(e){return e?.message||'操作未完成。'}
 async function api(name,...args){
   const r=await window.notes[name](...args)
@@ -474,14 +477,20 @@ async function paintEditor(bookmark=null){
   $('doc-name').textContent=rel?rel.split('/').at(-1):project?.name||'工作区'
   $('crumb').textContent=rel?[project.name,...parentOf(rel).split('/').filter(Boolean)].join('  /  '):''
   $('doc-actions').hidden=!draft;buttons()
-  if(!draft){root.append(emptyEditor());navigation.mount();return}
+  if(!draft){writingView.setFocus(false);root.append(emptyEditor());navigation.mount();return}
   const d=draft,p=project,file=rel
   if(mode==='split'){
     root.classList.add('split')
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
+    left.id='source-pane'
+    const handle=node('div','split-handle');handle.tabIndex=0
+    handle.setAttribute('role','separator');handle.setAttribute('aria-label','调整双栏比例')
+    handle.setAttribute('aria-controls',left.id);handle.setAttribute('aria-orientation','vertical')
+    handle.title='拖动调整双栏比例，双击恢复对半'
     left.append(paneTitle('Markdown 原文','code'),source)
-    right.append(paneTitle('实时预览','preview'),paper);root.append(left,right)
+    right.append(paneTitle('实时预览','preview'),paper);root.append(left,handle,right)
+    writingView.connectSplit(root,handle)
     previewInto(paper,d.text)
     const editor=new EditorView({parent:source,doc:d.text,extensions:[
       basicSetup,markdown(),findDecorations,EditorView.lineWrapping,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
@@ -778,6 +787,11 @@ window.addEventListener('compositionend',()=>{composing=false},true)
 window.addEventListener('blur',()=>{composing=false})
 window.addEventListener('keydown',e=>{
   if(composing||e.isComposing)return
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='Comma'||e.key===',')){
+    e.preventDefault();e.stopImmediatePropagation()
+    if(!e.repeat&&!$('settings').open)$('settings-open').click()
+    return
+  }
   if($('settings').open){
     if((e.ctrlKey||e.metaKey)&&['Tab','w','s','n','f'].includes(e.key==='Tab'?'Tab':e.key.toLowerCase()))e.preventDefault()
     return
@@ -794,6 +808,9 @@ window.addEventListener('keydown',e=>{
     return
   }
   if($('modal').open||$('edit-dialog').open||$('draft-guard').open)return
+  if(e.key==='Escape'&&writingView.focused&&$('find-bar').hidden&&$('format-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
+    e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
+  }
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'&&mounted&&!loading&&!failedOpen){
     e.preventDefault();e.stopImmediatePropagation();navigation.openFind();return
   }

@@ -17,6 +17,7 @@
       </div>
     </div>
     <div id="tree">
+      <button type="button" id="recovery-open" class="recovery-open" aria-label="草稿恢复" data-icon="shield" hidden>草稿恢复 <span id="recovery-count"></span></button>
       <details id="favorites" class="favorites" open hidden>
         <summary><span class="favorite-chevron" data-icon="right"></span><span data-icon="star"></span><strong>收藏</strong><span id="favorite-count"></span></summary>
         <div id="favorite-rows"></div>
@@ -49,6 +50,7 @@
           <button type="button" id="visual" data-icon="pen" aria-pressed="true" disabled>所见即所得</button>
           <button type="button" id="split" data-icon="split" aria-pressed="false" disabled>双栏</button>
         </div>
+        <button type="button" class="btn save-all-btn" id="save-all" aria-label="保存全部" title="保存当前项目的全部改动" data-icon="stack" disabled><span>保存全部</span></button>
         <button class="solid save" id="save" title="Ctrl+S / ⌘S" disabled>保存</button>
       </div>
     </header>
@@ -88,7 +90,9 @@
 </div>
 <div id="format-menu" class="tree-menu format-menu" role="group" aria-label="Markdown 格式" hidden></div>
 <div id="tree-menu" class="tree-menu" role="group" aria-label="文件操作" hidden></div>
-<dialog id="modal" aria-labelledby="modalTitle"><form id="form"><h2 id="modalTitle"></h2><p id="modalInfo"></p><div id="choices" class="choices"></div><div id="move-picker" class="move-picker" hidden><div class="move-nav"><button type="button" class="btn" id="move-up">上一级</button><strong id="move-path"></strong></div><div id="move-folders" class="move-folders"></div></div><label id="fieldLabel" for="field"></label><input id="field" autocomplete="off"><div id="error" class="error" aria-live="polite"></div><div class="actions"><button type="button" class="btn" id="cancel">取消</button><button id="confirm" type="submit" class="btn solid">确定</button></div></form></dialog><div id="toast" class="toast" role="status" hidden></div>
+<dialog id="modal" aria-labelledby="modalTitle"><form id="form"><h2 id="modalTitle"></h2><p id="modalInfo"></p><div id="choices" class="choices"></div><div id="compare" class="conflict-compare" hidden>
+  <section><h3>磁盘版本</h3><pre id="compare-disk"></pre></section><section><h3>我的草稿</h3><pre id="compare-mine"></pre></section>
+</div><div id="move-picker" class="move-picker" hidden><div class="move-nav"><button type="button" class="btn" id="move-up">上一级</button><strong id="move-path"></strong></div><div id="move-folders" class="move-folders"></div></div><label id="fieldLabel" for="field"></label><input id="field" autocomplete="off"><div id="error" class="error" aria-live="polite"></div><div class="actions"><button type="button" class="btn" id="cancel">取消</button><button id="confirm" type="submit" class="btn solid">确定</button></div></form></dialog><div id="toast" class="toast" role="status" hidden></div>
 <dialog id="edit-dialog" aria-labelledby="edit-title">
   <form id="edit-form">
     <h2 id="edit-title"></h2>
@@ -193,5 +197,19 @@
   <div id="quick-section" class="quick-section"></div>
   <div id="quick-results" class="quick-results" role="listbox" aria-label="笔记结果"></div>
   <div class="quick-footer"><output id="quick-status" aria-live="polite"></output><span><kbd>↑↓</kbd> 选择 <kbd>↵</kbd> 打开</span></div>
+</dialog>
+<dialog id="recovery-dialog" class="rescue-dialog" aria-labelledby="recovery-title">
+  <div class="rescue-kicker">写作保险箱</div>
+  <h2 id="recovery-title">恢复未保存的草稿</h2>
+  <p>备份还在本机。恢复只打开草稿，不会覆盖原文件。</p>
+  <div id="recovery-list" class="recovery-list"></div>
+  <div id="recovery-error" class="error" role="status"></div>
+  <div class="actions"><button type="button" class="btn" id="recovery-later">稍后处理</button></div>
+</dialog>
+<dialog id="save-summary" class="rescue-dialog" aria-labelledby="save-summary-title">
+  <div class="rescue-kicker">当前项目</div>
+  <h2 id="save-summary-title">保存全部结果</h2>
+  <p id="save-summary-count"></p><div id="save-summary-list" class="recovery-list"></div>
+  <div class="actions"><button type="button" class="solid" id="save-summary-close">返回编辑</button></div>
 </dialog>
 <script type="module" src="/src/renderer.mjs"></script></body></html>

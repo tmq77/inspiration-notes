@@ -1,0 +1,122 @@
+const {chromium}=require('playwright')
+const {createServer}=require('node:http')
+const {Workspace}=require('../src/workspace.cjs')
+const {DraftVault,registerDraftActions}=require('../src/draft-vault.cjs')
+const fs=require('node:fs/promises')
+const path=require('node:path')
+const os=require('node:os')
+const assert=require('node:assert/strict')
+
+;(async()=>{
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'inspiration-recovery-'))
+  const dist=path.join(__dirname,'../dist')
+  const server=createServer(async(req,res)=>{
+    const file=path.resolve(dist,req.url==='/'?'index.html':'.'+req.url)
+    if(!file.startsWith(dist+path.sep)){res.writeHead(404).end();return}
+    try{
+      const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript'}
+      const bytes=await fs.readFile(file);res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(bytes)
+    }catch{res.writeHead(404).end()}
+  })
+  let browser
+  try{
+    const roots=['生活手账','工作笔记'].map(name=>path.join(tmp,name))
+    for(const dir of roots)await fs.mkdir(dir)
+    for(const folder of ['日记','会议'])await fs.mkdir(path.join(roots[0],folder))
+    const first=path.join(roots[0],'日记','今天.md'), second=path.join(roots[0],'会议','今天.md')
+    const notes=prefix=>Array.from({length:24},(_,i)=>prefix+' '+(i+1)+'。窗外还亮着，慢慢坐一会。').join('\n\n')
+    await fs.writeFile(first,'# 河边的傍晚\n\n散步时，想起要记录今天的云。\n\n'+notes('沿路的小事')+'\n\n## 今天留下一件小事\n\n走过河边时停了一会儿。\n\n'+notes('给明天留的空白')+'\n')
+    await fs.writeFile(second,'# 产品评审\n\n确认草稿独立保存。\n')
+    await fs.writeFile(path.join(roots[1],'工作索引.md'),'# 工作索引')
+    await fs.writeFile(path.join(roots[1],'今天.md'),'# 外部项目同名')
+    await fs.writeFile(path.join(roots[0],'日记','项目周报.md'),'# 项目周报')
+    const ws=new Workspace(path.join(tmp,'settings.json'))
+    const A=await ws.add(roots[0]);await ws.add(roots[1]);
+    const vault=new DraftVault(path.join(tmp,'private-drafts'),id=>ws.projects().some(p=>p.id===id)),handlers=new Map()
+    registerDraftActions((name,fn)=>handlers.set(name,fn),vault)
+    await new Promise(r=>server.listen(0,'127.0.0.1',r))
+    browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-gpu']}:{})
+    const page=await browser.newPage({viewport:{width:1250,height:800},reducedMotion:'reduce'})
+    page.setDefaultTimeout(9000)
+    const errors=[];page.on('pageerror',e=>errors.push(e.message))
+    await page.exposeFunction('notesSmoke',async(method,args)=>{
+      try{
+        return {ok:true,value:await (handlers.get(method)?handlers.get(method)(...args):ws[method](...args))}
+      }catch(e){return {ok:false,code:e.code,message:e.message}}
+    })
+    await page.addInitScript(()=>{
+      window.notes=Object.fromEntries(['projects','open','list','mkdir','create','read','save','image','relocate','notePaths','reveal','copyText','draftList','draftGet','draftPut','draftRemove'].map(key=>[key,(...args)=>window.notesSmoke(key,args)]))
+      window.notes.dirty=value=>{window.guard=value}
+      window.notes.onCloseCheck=(check,resume)=>{window.checkClose=async()=>{const state=await check();resume();return state}}
+    })
+    await page.goto('http://127.0.0.1:'+server.address().port)
+    const file=name=>page.getByRole('button',{name,exact:true})
+    const waitTab=name=>page.locator('#doc-name').getByText(name,{exact:true}).waitFor()
+    const assetFolder=path.join(roots[0],'日记','assets')
+    const originalA=await fs.readFile(first,'utf8'),originalB=await fs.readFile(second,'utf8')
+    await file('日记').click()
+    await page.locator('#tree-files [title="日记/今天.md"]').click();await waitTab('今天.md')
+    await page.locator('#split').click()
+    await page.locator('.cm-content').fill('# A 的闪退草稿\n\n没来得及按保存。')
+    await page.keyboard.press('Control+End')
+    await page.evaluate(()=>{
+      const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/mOQAAAAASUVORK5CYII='
+      const transfer=new DataTransfer();transfer.items.add(new File([Uint8Array.from(atob(png),x=>x.charCodeAt(0))],'图.png',{type:'image/png'}))
+      document.querySelector('.cm-content').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,clipboardData:transfer}))
+    })
+    await page.locator('#preview img[src^="data:image"]').waitFor()
+    await file('会议').click();await page.locator('#tree-files [title="会议/今天.md"]').click()
+    await page.locator('#preview h1').getByText('产品评审').waitFor()
+    await page.locator('.cm-content').fill('# B 的未保存草稿')
+    await fs.writeFile(second,'# 同事改过的磁盘版本')
+    async function until(fn){for(let i=0;i<30;i++){if(await fn())return;await new Promise(r=>setTimeout(r,100))}assert.fail('timed out waiting for draft vault')}
+    await until(async()=>(await vault.list()).length===2)
+    const closeState=await page.evaluate(()=>window.checkClose())
+    assert.equal(closeState.backupReady,true)
+    assert.deepEqual(closeState.records.map(x=>x.rel).sort(),['会议/今天.md','日记/今天.md'])
+    const saved=await vault.get(A.id,'日记/今天.md')
+    assert.equal(saved.images.length,1)
+    assert.equal(await fs.readFile(first,'utf8'),originalA)
+    assert.equal(await fs.readFile(second,'utf8'),'# 同事改过的磁盘版本')
+    await assert.rejects(fs.access(assetFolder),{code:'ENOENT'})
+    // Immediate renderer replacement simulates loss of in-memory tab state.
+    await page.reload()
+    const recover=page.getByRole('dialog',{name:'恢复未保存的草稿'})
+    await recover.waitFor({timeout:3000})
+    assert.equal(await recover.locator('.recovery-row').count(),2)
+    if(process.env.NOTES_SCREENSHOTS)await page.screenshot({path:process.env.NOTES_SCREENSHOTS+'/01-recovery.png'})
+    await recover.getByRole('button',{name:'恢复 日记/今天.md',exact:true}).click()
+    await page.locator('#preview h1').getByText('A 的闪退草稿').waitFor()
+    await page.locator('#preview img[src^="data:image"]').waitFor()
+    await file('草稿恢复').click()
+    await recover.getByRole('button',{name:'恢复 会议/今天.md',exact:true}).click()
+    await page.locator('#preview h1').getByText('B 的未保存草稿').waitFor()
+    assert.doesNotMatch(await fs.readFile(first,'utf8'),/闪退/)
+    await file('保存全部').click()
+    const summary=page.getByRole('dialog',{name:'保存全部结果'})
+    await summary.getByText('已保存 1 篇，另有 1 篇未保存。').waitFor()
+    assert.match(await fs.readFile(first,'utf8'),/A 的闪退草稿/)
+    assert.equal((await fs.readdir(assetFolder)).length,1)
+    assert.equal(await fs.readFile(second,'utf8'),'# 同事改过的磁盘版本')
+    await until(async()=>(await vault.list()).length===1)
+    await summary.getByRole('button',{name:'查看冲突 会议/今天.md'}).click()
+    await page.getByRole('dialog',{name:'原文件已变更'}).waitFor()
+    await page.locator('#compare-disk').getByText('# 同事改过的磁盘版本').waitFor()
+    await page.locator('#compare-mine').getByText('# B 的未保存草稿').waitFor()
+    if(process.env.NOTES_SCREENSHOTS)await page.screenshot({path:process.env.NOTES_SCREENSHOTS+'/02-conflict.png'})
+    await file('另存为副本').click()
+    await page.locator('#field').fill('评审草稿副本.md')
+    await page.locator('#confirm').click()
+    await waitTab('评审草稿副本.md')
+    assert.equal(await fs.readFile(path.join(roots[0],'会议','评审草稿副本.md'),'utf8'),'# B 的未保存草稿')
+    await page.getByRole('button',{name:'关闭 会议/今天.md',exact:true}).click()
+    await file('放弃并关闭').click()
+    await until(async()=>(await vault.list()).length===0)
+    assert.notEqual(await fs.readFile(second,'utf8'),originalB)
+    assert.equal(await fs.readFile(second,'utf8'),'# 同事改过的磁盘版本')
+    assert.deepEqual(errors,[])
+    console.log('PASS: reload recovery with staged image, no autosave, partial Save All, disk comparison, safe copy and discard.')
+  }finally{
+    await browser?.close();server.close();await fs.rm(tmp,{recursive:true,force:true})
+  }
+})().catch(e=>{console.error(e);process.exitCode=1})

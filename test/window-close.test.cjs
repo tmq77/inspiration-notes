@@ -18,3 +18,15 @@ test('a pending save or missing renderer reply never bypasses the close guard',a
    assert.equal(close,false)
  }
 })
+
+test('native exit can keep recovery drafts or explicitly discard only the closing records',async()=>{
+ const records=[{project:'a',rel:'日记/今天.md'}]
+ const answer=response=>async options=>{assert.deepEqual(options.buttons,['返回编辑','保留草稿并退出','放弃并退出']);return {response}}
+ let called=null
+ const state=()=>({blocked:false,dirty:['今天.md'],backupReady:true,records})
+ const discard=async r=>{called=r;return true}
+ assert.equal(await closeDecision(state,answer(1),discard),true)
+ assert.equal(called,null)
+ assert.equal(await closeDecision(state,answer(2),discard),true)
+ assert.deepEqual(called,records)
+})

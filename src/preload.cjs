@@ -2,6 +2,8 @@ const {contextBridge,ipcRenderer}=require('electron')
 const ask=(name,...args)=>ipcRenderer.invoke('notes:'+name,...args)
 contextBridge.exposeInMainWorld('notes',Object.freeze({
   projects:()=>ask('projects'),open:()=>ask('open'),
+  draftList:()=>ask('draftList'),draftGet:(id,rel)=>ask('draftGet',id,rel),
+  draftPut:(id,rel,value)=>ask('draftPut',id,rel,value),draftRemove:(id,rel)=>ask('draftRemove',id,rel),
   notePaths:id=>ask('notePaths',id),reveal:(id,rel,kind)=>ask('reveal',id,rel,kind),copyText:text=>ask('copyText',text),
   list:(id,rel)=>ask('list',id,rel),read:(id,rel)=>ask('read',id,rel),
   mkdir:(id,rel,name)=>ask('mkdir',id,rel,name),create:(id,rel,name)=>ask('create',id,rel,name),
@@ -9,7 +11,9 @@ contextBridge.exposeInMainWorld('notes',Object.freeze({
   save:(id,rel,version,text,images)=>ask('save',id,rel,version,text,images),
   image:(id,note,url)=>ask('image',id,note,url),
   onCloseCheck:(check,resume)=>{
-    ipcRenderer.on('notes:check-close',(_e,token)=>ipcRenderer.send('notes:close-state',token,check()))
+    ipcRenderer.on('notes:check-close',(_e,token)=>{
+      Promise.resolve().then(check).then(value=>ipcRenderer.send('notes:close-state',token,value),()=>ipcRenderer.send('notes:close-state',token,null))
+    })
     ipcRenderer.on('notes:resume-close',()=>resume())
   }
 }))

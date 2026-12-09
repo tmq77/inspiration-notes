@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, shell, clipboard } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
+const { DraftVault,registerDraftActions } = require('./draft-vault.cjs')
 const { registerNavigationActions } = require('./reveal.cjs')
 const { Workspace } = require('./workspace.cjs')
 const { closeDecision } = require('./window-close.cjs')
@@ -16,7 +17,7 @@ function serveLocal() {
     return net.fetch(pathToFileURL(path.join(dist,url.pathname.slice(1))).href)
   })
 }
-let win, workspace, closeQuery, closeSeq=0, quitting=false
+let win, workspace, vault, closeQuery, closeSeq=0, quitting=false
 const authorized = e => e.sender===win?.webContents && e.senderFrame?.url===trusted && e.senderFrame?.parent===null
 function handle(channel, fn) {
   ipcMain.handle('notes:'+channel,async (e,...args)=>{
@@ -31,7 +32,7 @@ function handle(channel, fn) {
 function queryClose(w){
   return new Promise(resolve=>{
     const token=++closeSeq
-    const timer=setTimeout(()=>finish(null),1800)
+    const timer=setTimeout(()=>finish(null),10000)
     function finish(state){
       clearTimeout(timer)
       if(closeQuery?.token===token)closeQuery=null
@@ -62,7 +63,15 @@ function makeWindow() {
         .catch(()=>{quitting=false}).finally(()=>{confirming=false})
       return
     }
-    void closeDecision(()=>queryClose(w),options=>dialog.showMessageBox(w,options)).then(ok=>{
+    void closeDecision(()=>queryClose(w),options=>dialog.showMessageBox(w,options),async records=>{
+      try{
+        for(const r of records)await vault.remove(r.project,r.rel)
+        return true
+      }catch{
+        await dialog.showMessageBox(w,{type:'warning',message:'无法删除草稿备份，窗口仍保持打开。',buttons:['返回编辑']})
+        return false
+      }
+    }).then(ok=>{
       if(ok&&!w.isDestroyed()){allowed=true;if(quitting)app.quit();else w.close()}
       else quitting=false
     }).catch(()=>{quitting=false}).finally(()=>{
@@ -81,6 +90,8 @@ else {
     serveLocal()
     workspace=new Workspace(path.join(app.getPath('userData'),'projects.json'))
     await workspace.load()
+    vault=new DraftVault(path.join(app.getPath('userData'),'draft-recovery-v1'),id=>workspace.projects().some(p=>p.id===id))
+    registerDraftActions(handle,vault)
     handle('projects',()=>workspace.projects())
     handle('open',async()=>{
       const picked=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:'打开文件夹作为项目'})
@@ -90,7 +101,8 @@ else {
     for(const method of ['list','mkdir','create','read','save','image','relocate'])handle(method,(...args)=>workspace[method](...args))
     ipcMain.on('notes:close-state',(e,token,value)=>{
       if(!authorized(e)||closeQuery?.token!==token||!closeQuery)return
-      const valid=value&&typeof value.blocked==='boolean'&&Array.isArray(value.dirty)&&value.dirty.every(x=>typeof x==='string')
+      const valid=value&&typeof value.blocked==='boolean'&&Array.isArray(value.dirty)&&value.dirty.every(x=>typeof x==='string')&&
+        (!value.records||Array.isArray(value.records)&&value.records.length<=300&&value.records.every(r=>typeof r?.project==='string'&&typeof r?.rel==='string'))
       closeQuery.finish(valid?value:null)
     })
     app.on('before-quit',()=>{quitting=true})

@@ -61,10 +61,10 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
   const main=()=> $('editor-stage')
   const paneRoot=kind=>kind==='visual'?($('editor').querySelector(selectors.visual)||$('editor').querySelector('.paper')):$('editor').querySelector(selectors.preview)
   const scroller=kind=>kind==='source'?(context().mounted?.kind==='split'?context().mounted.editor.scrollDOM:null):paneRoot(kind)?.closest('.pane')
-  const actualKind=kind=>context().mounted?.kind==='split'?(kind==='preview'&&!context().mounted?.light?'preview':'source'):'visual'
+  const actualKind=kind=>context().mounted?.kind==='split'?(kind==='preview'&&!context().mounted?.manual?'preview':'source'):'visual'
   const bounds=kind=>[...(paneRoot(kind)?.children||[])].filter(el=>!el.classList.contains('prosemirror-virtual-cursor')&&!el.classList.contains('milkdown-diff-placeholder'))
   function activeOutline(){
-    if(context().mounted?.light)return []
+    if(context().mounted?.manual)return []
     const text=context().draft?.text||''
     if(text!==cacheText){cacheText=text;items=outlineOf(parse(text))}
     return items
@@ -270,12 +270,12 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
     listeners?.abort();listeners=new AbortController()
     const {mounted,draft,project,rel}=context()
     bound={mounted,draft,restoring:Boolean(mark&&mark.rel===rel)}
-    lastPane=mounted?.kind==='split'&&!mounted.light&&mark?.view==='preview'?'preview':mounted?.kind==='split'?'source':'visual'
-    if(mounted?.light)setOutline(false)
+    lastPane=mounted?.kind==='split'&&!mounted.manual&&mark?.view==='preview'?'preview':mounted?.kind==='split'?'source':'visual'
+    if(mounted?.manual)setOutline(false)
     else if(!$('outline').hidden)paintOutline()
     if(!draft){setOutline(false);closeFind({erase:true});return}
     if(!mounted){closeFind();if(!paneRoot('visual'))return}
-    const possible=mounted?.light?['source']:mounted?.kind==='split'?['source','preview']:['visual']
+    const possible=mounted?.manual?['source']:mounted?.kind==='split'?['source','preview']:['visual']
     for(const kind of possible){
       const p=scroller(kind)
       p?.addEventListener('scroll',()=>{

@@ -83,7 +83,7 @@ const assert=require('node:assert/strict')
       await source.waitFor()
       const openMs=performance.now()-start
       if(name==='100KB.md'){assert.equal(await page.locator('#editor.large-editor').count(),0);continue}
-      await page.getByText('大文档模式',{exact:true}).waitFor()
+      assert.equal(await page.locator('#editor.large-editor').count(),name==='5120KB.md'?1:0)
       assert.equal(await page.locator('#preview p').count(),0)
       await source.focus()
       const durations=await page.evaluate(async()=>{
@@ -123,11 +123,12 @@ const assert=require('node:assert/strict')
       assert.equal(result,'b'.repeat(20)+files.find(f=>f.name===name).text)
     }
     await select('超长一行.md')
-    await page.getByText('大文档模式',{exact:true}).waitFor()
+    assert.equal(await page.locator('#editor.large-editor').count(),0)
     await button('预览光标附近').click()
     assert.ok((await page.locator('#preview').textContent()).length<=36015)
     await select('密集公式.md')
-    await page.getByText('大文档模式',{exact:true}).waitFor()
+    await button('预览光标附近').waitFor()
+    assert.equal(await page.locator('#editor.large-editor').count(),0)
     assert.equal(await page.locator('#preview .katex').count(),0)
     await select('坏公式.md')
     await page.locator('#preview .note-math-source').getByText('\\thisDoesNotExist{x}',{exact:true}).waitFor()

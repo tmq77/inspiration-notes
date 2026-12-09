@@ -2,7 +2,7 @@ import { Crepe } from '@milkdown/crepe'
 import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
 import { prepareImages,stagedPayload } from './image-draft.mjs'
 import { cleanHref,formatActions,keyboardCommand,tableMarkdown } from './editing.mjs'
-import { focusEditor,linkSelection,putLink,putTable,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
+import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
 import { OpenSequence,ReadingStore } from './navigation-model.mjs'
 import { createNavigation,findDecorations } from './navigation.mjs'
 import '@milkdown/crepe/theme/common/style.css'
@@ -11,9 +11,12 @@ import { basicSetup, EditorView } from 'codemirror'
 import {drawSelection,keymap,lineNumbers} from '@codemirror/view'
 import {defaultKeymap,history,historyKeymap} from '@codemirror/commands'
 import {markdownMath,typesetMath,mathOptions} from './math-markdown.mjs'
-import {createPreviewQueue,previewExcerpt,shouldUseLightEditor} from './large-editor.mjs'
+import {createPreviewQueue,previewExcerpt,shouldUseLightEditor,shouldDeferPreview} from './large-editor.mjs'
 import 'katex/dist/katex.min.css'
 import './technical-editing.css'
+import './plot.css'
+import {installPlotFence,plotPlaceholder,watchPlots,mountPlot} from './plot-view.mjs'
+import {parsePlot} from './plot-model.mjs'
 import { markdown } from '@codemirror/lang-markdown'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
@@ -42,7 +45,8 @@ import { initThemeSettings } from './theme-settings.mjs'
 const $=id=>document.getElementById(id)
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 $('brandmark').innerHTML=brandSvg
-const md=new MarkdownIt({html:false}).use(markdownMath)
+const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence)
+watchPlots($('editor'))
 const rawScan=new MarkdownIt({html:true})
 const imageRule=md.renderer.rules.image
 md.renderer.rules.image=(tokens,i,...args)=>{
@@ -83,7 +87,7 @@ const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
 let mounted=null,lightEditor=false,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0,compareEpoch=0,copyParent=''
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
-let editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
+let plotRecord=null,editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
 const openSequence=new OpenSequence()
 const renderQueue=createPreviewQueue({paint:work=>{
   if(mounted!==work.record||draft!==work.record.draft||loading||!work.paper.isConnected)return
@@ -185,8 +189,8 @@ function buttons(){
   $('project').disabled=busy||saving||Boolean(imagePending);$('open').disabled=$('project').disabled
   for(const k of ['folder','note','template-open'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
   $('format').disabled=!draft||busy||Boolean(loading||failedOpen)
-  $('outline-toggle').disabled=!draft||lightEditor||busy||Boolean(loading||failedOpen)
-  for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen||lightEditor);$(k).setAttribute('aria-pressed',String(k===(lightEditor?'split':mode)))}
+  $('outline-toggle').disabled=!draft||lightEditor||Boolean(mounted?.manual)||busy||Boolean(loading||failedOpen)
+  for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen||lightEditor);$(k).setAttribute('aria-pressed',String(k===(mounted?.kind==='split'||lightEditor?'split':mode)))}
   status()
 }
 async function run(fn){
@@ -195,7 +199,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -644,7 +648,7 @@ function emptyEditor(){
 function paneTitle(label,symbol){
   const n=node('div','paneTitle');n.append(icon(symbol),node('span','',label));return n
 }
-async function paintEditor(bookmark=null){
+async function paintEditor(bookmark=null,{forceVisual=false}={}){
   const epoch=++editorEpoch
   navigation.unmount()
   await destroyEditor()
@@ -656,7 +660,8 @@ async function paintEditor(bookmark=null){
   $('doc-actions').hidden=!draft;buttons()
   if(!draft){writingView.setFocus(false);root.append(emptyEditor());navigation.mount();return}
   const d=draft,p=project,file=rel
-  if(mode==='split'||lightEditor){
+  const heavy=lightEditor||shouldDeferPreview(d.text)
+  if(mode==='split'||lightEditor||heavy&&!forceVisual){
     root.classList.add('split');root.classList.toggle('large-editor',lightEditor)
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
@@ -668,31 +673,33 @@ async function paintEditor(bookmark=null){
     const light=lightEditor,sourceLabel=paneTitle('Markdown 原文','code')
     if(light)sourceLabel.append(node('span','light-editor-tag','大文档模式'))
     left.append(sourceLabel,source)
-    right.append(paneTitle(light?'按需预览':'实时预览','preview'),paper);root.append(left,handle,right)
+    right.append(paneTitle(heavy?'按需预览':'实时预览','preview'),paper);root.append(left,handle,right)
     writingView.connectSplit(root,handle)
     let previewStatus
-    const base=light?[lineNumbers(),drawSelection(),history(),keymap.of([...defaultKeymap,...historyKeymap])]:[basicSetup,markdown(),EditorView.lineWrapping]
+    const base=heavy?[lineNumbers(),drawSelection(),history(),keymap.of([...defaultKeymap,...historyKeymap])]:[basicSetup,markdown(),EditorView.lineWrapping]
     const editor=new EditorView({parent:source,doc:d.text,extensions:[
       ...base,findDecorations,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
       EditorView.updateListener.of(update=>{
         if(!update.docChanged||mounted!==record)return
         d.edit(update.state.doc.toString())
-        if(!light){
-          if(d.text.length>=240000){
-            renderQueue.cancel()
-            right.removeAttribute('aria-busy')
-            record.previewMark=null
-            paper.textContent='文本已超过实时预览预算。保存后重新打开，可使用大文档的按需预览。'
-          }else renderQueue.schedule({record,paper,text:d.text})
-        }else if(previewStatus?.dataset.preview==='ready'){
+        if(!record.manual&&update.state.doc.length>=240000)manualPreview()
+        if(!record.manual)renderQueue.schedule({record,paper,text:d.text})
+        else if(previewStatus?.dataset.preview==='ready'){
           previewStatus.textContent='原文已更新，点击按钮重新预览。';previewStatus.dataset.preview='stale'
         }
         navigation.documentChanged();status()
       })
     ]})
-    const record={kind:'split',editor,draft:d,light,previewMark:light?null:bookmark}
+    const record={kind:'split',editor,draft:d,light,manual:false,previewMark:heavy?null:bookmark}
     mounted=record
-    if(light){
+    function manualPreview(){
+      if(record.manual)return
+      record.manual=true
+      record.previewMark=null
+      renderQueue.cancel()
+      right.removeAttribute('aria-busy')
+      right.firstElementChild.replaceWith(paneTitle('按需预览','preview'))
+      paper.replaceChildren()
       const tools=node('div','large-preview-tools'),b=node('button','btn','预览光标附近')
       b.type='button'
       previewStatus=node('p','large-preview-status','先编辑原文，需要时再预览当前段落附近，不影响整篇保存。')
@@ -707,12 +714,16 @@ async function paintEditor(bookmark=null){
         right.scrollTop=0
       }
       tools.append(b,previewStatus);right.insertBefore(tools,paper)
-      navigation.mount(bookmark)
-    }else{
+      navigation.mount(bookmark?.view==='preview'?null:bookmark)
+      buttons()
+    }
+    if(heavy)manualPreview()
+    else{
       right.setAttribute('aria-busy','true')
       paper.append(node('p','preview-pending','正在准备预览…'))
       navigation.mount(bookmark?.view==='preview'?null:bookmark)
       renderQueue.schedule({record,paper,text:d.text},44)
+      buttons()
     }
     return
   }
@@ -721,7 +732,8 @@ async function paintEditor(bookmark=null){
   const F=Crepe.Feature
   const config={root:paper,defaultValue:d.text,preserveSource:true,
     features:{[F.AI]:false,[F.Latex]:true},
-    featureConfigs:{[F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageBlock]:{
+    featureConfigs:{[F.CodeMirror]:{renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):null},
+      [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageBlock]:{
       proxyDomURL:url=>assetFor(p,file,url,d),
       onUpload:async file=>{
         if(draft!==d||imagePending||saving)throw new Error('请稍后再插入图片。')
@@ -1024,9 +1036,9 @@ $('folder').onclick=()=>{if(!transitionsBlocked())showDialog('folder')}
 $('note').onclick=()=>{if(!transitionsBlocked())showDialog('note')}
 $('save').onclick=()=>void save()
 async function setEditorMode(m,focus=false){
-  if(mode===m||lightEditor||!draft||loading||failedOpen)return
+  if((m==='split'?mounted?.kind==='split'&&mode==='split':mounted?.kind==='visual')||lightEditor||!draft||loading||failedOpen)return
   await run(async()=>{
-    sync();navigation.remember();const mark=tabs.find(project.id,rel)?.mark??null;mode=m;draft.setMode(m);await paintEditor(mark)
+    sync();navigation.remember();const mark=tabs.find(project.id,rel)?.mark??null;mode=m;draft.setMode(m);await paintEditor(mark,{forceVisual:m==='visual'})
     if(focus&&mounted)focusEditor(mounted)
   })
 }
@@ -1087,6 +1099,39 @@ for(const [id,label,key] of formatActions){
   b.onclick=()=>{hideFormat();runEditorAction(id)}
   $('format-menu').append(b)
 }
+const plotButton=node('button','','插入函数图')
+plotButton.type='button'
+plotButton.onclick=()=>{
+  hideFormat()
+  if(transitionsBlocked()||!mounted||loading||failedOpen)return
+  plotRecord=mounted
+  $('plot-source').value='x: [-4, 4]\ny: [-2, 8]\ny = x^2\ny = 2*x + 1'
+  updatePlotForm()
+  $('plot-dialog').showModal();$('plot-source').focus()
+}
+function updatePlotForm(){
+  const text=$('plot-source').value
+  const valid=mountPlot($('plot-sample'),text)
+  $('plot-insert').disabled=!valid
+  $('plot-form-error').textContent=''
+}
+$('plot-source').oninput=updatePlotForm
+$('plot-cancel').onclick=()=>$('plot-dialog').close()
+$('plot-dialog').addEventListener('close',()=>{
+  const last=plotRecord;plotRecord=null
+  if(last&&last===mounted)focusEditor(last)
+})
+$('plot-form').onsubmit=e=>{
+  e.preventDefault()
+  if(!plotRecord||plotRecord!==mounted)return
+  try{
+    const source=$('plot-source').value.trim()
+    parsePlot(source)
+    if(!putPlotBlock(plotRecord,source))throw new Error('无法在当前位置插入函数图。')
+    $('plot-dialog').close();afterCommand(plotRecord)
+  }catch(e){$('plot-form-error').textContent=errorText(e)}
+}
+$('format-menu').append(plotButton)
 const tablesGroup=node('div','format-table-group')
 tablesGroup.setAttribute('role','group');tablesGroup.setAttribute('aria-label','表格操作')
 tablesGroup.append(node('div','format-table-title','表格操作'))
@@ -1163,7 +1208,7 @@ window.addEventListener('keydown',e=>{
     else if(e.key.toLowerCase()==='w'&&!e.shiftKey)closeTab(rows[i])
     return
   }
-  if($('modal').open||$('edit-dialog').open||$('draft-guard').open)return
+  if($('modal').open||$('edit-dialog').open||$('plot-dialog').open||$('draft-guard').open)return
   if(e.key==='Escape'&&writingView.focused&&$('find-bar').hidden&&$('format-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }
@@ -1179,7 +1224,7 @@ window.addEventListener('keydown',e=>{
   if(e.repeat&&!['undo','redo'].includes(id))return
   if(id==='save')void save()
   else if(id==='new')$('note').click()
-  else if(id==='mode')void setEditorMode(mode==='visual'?'split':'visual',true)
+  else if(id==='mode')void setEditorMode(mounted?.kind==='split'?'visual':'split',true)
   else runEditorAction(id)
 },true)
 document.addEventListener('click',e=>{

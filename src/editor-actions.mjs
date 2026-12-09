@@ -105,6 +105,23 @@ export function putTable(record,text){
 }
 
 
+export function putPlotBlock(record,source){
+  const text='```plot\n'+source+'\n```'
+  if(record.kind==='split'){
+    const {to}=cmSelection(record.editor)
+    return applyCM(record.editor,sourceBlock(record.editor.state.doc.toString(),to,text))
+  }
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx),state=view.state
+    const code=ctx.get(parserCtx)(text)?.firstChild
+    if(code?.type.name!=='code_block'||code.attrs.language!=='plot')return false
+    const {$to}=state.selection
+    const at=$to.depth?$to.after(1):$to.pos
+    const tr=closeHistory(state.tr).insert(at,code)
+    view.dispatch(tr.scrollIntoView());return true
+  })
+}
+
 export const tableActions=Object.freeze([
   ['row-add','在下方插入行'],['column-add','在右侧插入列'],
   ['row-delete','删除当前行'],['column-delete','删除当前列'],

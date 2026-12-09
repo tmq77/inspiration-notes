@@ -1,0 +1,26 @@
+:root{--plot-teal:#187573;--plot-rust:#a34d2d}
+.plot-shell{min-width:0}
+.plot-shell>pre{max-height:14rem;overflow:auto}
+.plot-card{margin:15px 0;padding:11px 13px 9px;border:1px solid var(--line);border-radius:11px;background:var(--raised);font:12px/1.5 "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif}
+.plot-toolbar{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;color:var(--accent)}
+.plot-controls{display:flex;align-items:center;gap:4px}
+.plot-btn.btn{min-height:25px;padding:3px 7px;font-size:11px}
+.plot-svg{display:block;width:100%;height:auto;min-height:90px;color:var(--muted);background:var(--paper);border-radius:7px;margin:7px 0 5px}
+.plot-svg text{font-size:11px;fill:currentColor;font-variant-numeric:tabular-nums}
+.plot-grid{stroke:var(--line);stroke-width:1}
+.plot-axis,.plot-marker{stroke:var(--control-edge);stroke-width:1.2}
+.plot-marker{stroke-dasharray:3 3}
+.plot-curve{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.plot-legend{display:flex;gap:5px 12px;flex-wrap:wrap}
+.plot-key{overflow-wrap:anywhere;white-space:normal}
+.plot-key::before{content:"";display:inline-block;width:9px;height:3px;border-radius:3px;margin-right:5px;vertical-align:middle;background:var(--curve)}
+.plot-readout{display:block;min-height:18px;color:var(--muted);font-size:11px;margin-top:5px;overflow-wrap:anywhere}
+.plot-error,.plot-budget{color:var(--muted);margin:5px 0!important;overflow-wrap:anywhere}
+.notes-plot-code:not(.plot-editing) .codemirror-host,.notes-plot-code .preview-toggle-button,.notes-plot-code .preview-label,.notes-plot-code .preview-divider{display:none}
+.notes-plot-code:not(.plot-editing) .tools{display:none!important}
+.plot-form textarea{resize:vertical;width:100%;min-height:92px;max-height:230px;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--source);color:var(--ink);font:13px/1.6 var(--note-mono)}
+.plot-config-dialog{width:min(625px,calc(100vw - 34px))}
+.plot-form .plot-card{margin:10px 0}
+.plot-form textarea:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.plot-config-dialog{max-height:calc(100dvh - 28px);overflow:auto}
+#plot-form-error:empty{display:none}

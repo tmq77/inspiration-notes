@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import MarkdownIt from 'markdown-it'
 import {markdownMath,typesetMath} from '../src/math-markdown.mjs'
-import {shouldUseLightEditor,previewExcerpt,createPreviewQueue} from '../src/large-editor.mjs'
+import {shouldDeferPreview,previewExcerpt,createPreviewQueue} from '../src/large-editor.mjs'
 
 test('standard math delimiters produce separate inline and block math tokens',()=>{
   const md=new MarkdownIt().use(markdownMath)
@@ -23,12 +23,12 @@ test('KaTeX preserves readable error fallback and does not enable trusted comman
   assert.equal(typesetMath(String.raw`\thisDoesNotExist{x}`),null)
   assert.equal(typesetMath(String.raw`\href{https://example.org}{x}`),null)
 })
-test('large editor detects long documents and single lines before rendering',()=>{
-  assert.equal(shouldUseLightEditor('# 手账\n'+'文字记录\n'.repeat(600)),false)
-  assert.equal(shouldUseLightEditor('好'.repeat(160000)),true)
-  assert.equal(shouldUseLightEditor('x'.repeat(15000)),true)
-  assert.equal(shouldUseLightEditor('小行\n'.repeat(7000)),true)
-  assert.equal(shouldUseLightEditor('公式 $a+b$\n\n'.repeat(500)),true)
+test('preview guard detects complex documents independently of large mode',()=>{
+  assert.equal(shouldDeferPreview('# 手账\n'+'文字记录\n'.repeat(600)),false)
+  assert.equal(shouldDeferPreview('好'.repeat(160000)),true)
+  assert.equal(shouldDeferPreview('x'.repeat(15000)),true)
+  assert.equal(shouldDeferPreview('小行\n'.repeat(7000)),true)
+  assert.equal(shouldDeferPreview('公式 $a+b$\n\n'.repeat(500)),true)
 })
 test('manual preview is a bounded excerpt around the caret, not a truncation of the document',()=>{
   const lines=Array.from({length:2000},(_,i)=>'line '+i)

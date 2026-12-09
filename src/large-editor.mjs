@@ -1,4 +1,10 @@
+export const LARGE_NOTE_BYTES=5*1024*1024
+const utf8=new TextEncoder()
 export function shouldUseLightEditor(text){
+  if(text.length<=Math.floor(LARGE_NOTE_BYTES/3))return false
+  return text.length>LARGE_NOTE_BYTES||utf8.encode(text).byteLength>LARGE_NOTE_BYTES
+}
+export function shouldDeferPreview(text){
   if(text.length>=240000)return true
   let lines=1,start=0,dollars=0
   for(let i=0;i<text.length;i++){
@@ -7,7 +13,7 @@ export function shouldUseLightEditor(text){
     if(text.charCodeAt(i)===10){if(++lines>6000)return true;start=i+1}
   }
   // Byte-heavy CJK notes can cross the budget with fewer UTF-16 code units.
-  return text.length>=80000&&new TextEncoder().encode(text).byteLength>=260*1024
+  return text.length>=80000&&utf8.encode(text).byteLength>=260*1024
 }
 export function previewExcerpt(doc,line,column=0){
   const from=Math.max(1,line-59),to=Math.min(doc.lines,line+120),max=36000

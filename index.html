@@ -109,6 +109,20 @@
     <div class="actions"><button type="button" class="btn" id="edit-cancel">取消</button><button type="submit" class="solid" id="edit-apply">插入</button></div>
   </form>
 </dialog>
+<dialog id="plot-dialog" class="plot-config-dialog" aria-labelledby="plot-title">
+  <form id="plot-form" class="plot-form">
+    <h2 id="plot-title">插入函数图</h2>
+    <p>每行一条 <code>y = 表达式</code>，最多 3 条。坐标轴范围可省略。</p>
+    <label for="plot-source">函数与坐标轴</label>
+    <textarea id="plot-source" rows="5" maxlength="2400" spellcheck="false"></textarea>
+    <div id="plot-sample"></div>
+    <p id="plot-form-error" class="error" role="status"></p>
+    <div class="actions">
+      <button id="plot-cancel" class="btn" type="button">取消</button>
+      <button id="plot-insert" class="btn solid" type="submit">插入图块</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="draft-guard" aria-labelledby="draft-guard-title">
   <h2 id="draft-guard-title"></h2>
   <ul id="draft-guard-files"></ul>

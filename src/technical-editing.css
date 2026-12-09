@@ -1,0 +1,13 @@
+.note-math-inline{display:inline-block;max-width:100%;vertical-align:baseline}
+.note-math-block{max-width:100%;margin:14px 0;overflow:auto}
+.note-math-source{font-family:var(--note-mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+.note-math-block.note-math-source{padding:8px 11px;border:1px dashed var(--line);border-radius:6px;background:var(--wash)}
+.light-editor-tag{margin-inline-start:auto;color:var(--accent);background:var(--active);padding:1px 6px;border-radius:999px}
+.large-preview-tools{display:grid;justify-items:start;gap:5px;padding:12px 15px;background:var(--paper);border-bottom:1px solid var(--line)}
+.large-preview-tools p,.preview-pending{color:var(--muted);font-size:12px;margin:0}
+.large-editor #preview:empty{display:none}
+.paper :is(th,td)[data-note-align=left]{text-align:left}
+.paper :is(th,td)[data-note-align=center]{text-align:center}
+.paper :is(th,td)[data-note-align=right]{text-align:right}
+.format-table-group{border-top:1px solid var(--line);padding-top:4px;margin-top:4px}
+.format-table-title{padding:3px 8px;font-size:11px;color:var(--muted);font-weight:650}

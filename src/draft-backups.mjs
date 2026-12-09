@@ -3,7 +3,7 @@ const imageTypes={png:'image/png',jpg:'image/jpeg',gif:'image/gif',webp:'image/w
 export function serializeBackup(d,refs){
   return {
     base:d.base,text:d.text,version:d.version,mode:d.mode,
-    images:[...d.images.values()].filter(a=>refs.has(a.src)).map(a=>({name:a.name,data:a.preview.slice(a.preview.indexOf(',')+1)}))
+    images:[...d.images.values()].filter(a=>refs?.has(a.src)).map(a=>({name:a.name,data:a.preview.slice(a.preview.indexOf(',')+1)}))
   }
 }
 export function fromBackup(saved){

@@ -4,9 +4,10 @@ import {
   createCodeBlockCommand,toggleBlockquoteCommand,toggleBulletListCommand,toggleEmphasisCommand,
   toggleOrderedListCommand,toggleStrongCommand,wrapInHeadingCommand
 } from '@milkdown/kit/preset/commonmark'
-import { toggleTaskListCommand } from '@milkdown/kit/preset/gfm'
+import {toggleTaskListCommand,addRowAfterCommand,addColAfterCommand} from '@milkdown/kit/preset/gfm'
 import { undo as pmUndo,redo as pmRedo,closeHistory } from '@milkdown/kit/prose/history'
 import { Selection } from '@milkdown/kit/prose/state'
+import {deleteColumn,deleteRow,isInTable,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
 import { editSource,sourceBlock,sourceLink,linkText } from './editing.mjs'
 
 const actions={bold:toggleStrongCommand,italic:toggleEmphasisCommand,code:createCodeBlockCommand,
@@ -100,5 +101,52 @@ export function putTable(record,text){
     if(!tr.docChanged)return false
     tr.setSelection(Selection.near(tr.doc.resolve(at+1),1))
     view.dispatch(tr.scrollIntoView());return true
+  })
+}
+
+
+export const tableActions=Object.freeze([
+  ['row-add','在下方插入行'],['column-add','在右侧插入列'],
+  ['row-delete','删除当前行'],['column-delete','删除当前列'],
+  ['left','当前列左对齐'],['center','当前列居中'],['right','当前列右对齐']
+])
+function tableContext(state){
+  if(!isInTable(state))return null
+  const cell=selectionCell(state),table=cell.node(-1),start=cell.start(-1),map=TableMap.get(table)
+  return {map,table,start,...map.findCell(cell.pos-start)}
+}
+export function tableMenuState(record){
+  if(record?.kind!=='visual')return null
+  return record.editor.editor.action(ctx=>{
+    const scoped=tableContext(ctx.get(editorViewCtx).state)
+    if(!scoped)return null
+    return {rowDelete:scoped.top>0&&scoped.map.height>2,columnDelete:scoped.map.width>1}
+  })
+}
+export function applyTableAction(record,action){
+  if(record?.kind!=='visual')return false
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx),state=view.state,scoped=tableContext(state)
+    if(!scoped)return false
+    const commands=ctx.get(commandsCtx)
+    if(action==='row-add')return commands.call(addRowAfterCommand.key)
+    if(action==='column-add')return commands.call(addColAfterCommand.key)
+    if(action==='row-delete'||action==='column-delete'){
+      const selected=state.selection
+      // A multi-cell selection that touches the header cannot remove it.
+      if(action==='row-delete'){
+        const rangeLeft=selected.$anchorCell&&scoped.map.findCell(selected.$anchorCell.pos-scoped.start).top
+        const rangeRight=selected.$headCell&&scoped.map.findCell(selected.$headCell.pos-scoped.start).top
+        const removed=rangeLeft==null?1:Math.abs(rangeLeft-rangeRight)+1
+        if(scoped.top===0||rangeLeft===0||rangeRight===0||scoped.map.height-removed<2)return false
+      }else if(scoped.map.width<=1)return false
+      const remove=action==='row-delete'?deleteRow:deleteColumn
+      return remove(state,tr=>view.dispatch(closeHistory(tr)))
+    }
+    if(!['left','center','right'].includes(action))return false
+    const position=scoped.map.map[scoped.left],header=scoped.table.nodeAt(position)
+    if(!header||header.attrs.alignment===action)return false
+    view.dispatch(closeHistory(state.tr).setNodeMarkup(scoped.start+position,undefined,{...header.attrs,alignment:action}))
+    return true
   })
 }

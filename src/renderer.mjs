@@ -2,12 +2,18 @@ import { Crepe } from '@milkdown/crepe'
 import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
 import { prepareImages,stagedPayload } from './image-draft.mjs'
 import { cleanHref,formatActions,keyboardCommand,tableMarkdown } from './editing.mjs'
-import { focusEditor,linkSelection,putLink,putTable,runEdit } from './editor-actions.mjs'
+import { focusEditor,linkSelection,putLink,putTable,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
 import { OpenSequence,ReadingStore } from './navigation-model.mjs'
 import { createNavigation,findDecorations } from './navigation.mjs'
 import '@milkdown/crepe/theme/common/style.css'
 import '@milkdown/crepe/theme/frame.css'
 import { basicSetup, EditorView } from 'codemirror'
+import {drawSelection,keymap,lineNumbers} from '@codemirror/view'
+import {defaultKeymap,history,historyKeymap} from '@codemirror/commands'
+import {markdownMath,typesetMath,mathOptions} from './math-markdown.mjs'
+import {createPreviewQueue,previewExcerpt,shouldUseLightEditor} from './large-editor.mjs'
+import 'katex/dist/katex.min.css'
+import './technical-editing.css'
 import { markdown } from '@codemirror/lang-markdown'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
@@ -36,12 +42,24 @@ import { initThemeSettings } from './theme-settings.mjs'
 const $=id=>document.getElementById(id)
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 $('brandmark').innerHTML=brandSvg
-const md=new MarkdownIt({html:false})
+const md=new MarkdownIt({html:false}).use(markdownMath)
 const rawScan=new MarkdownIt({html:true})
 const imageRule=md.renderer.rules.image
 md.renderer.rules.image=(tokens,i,...args)=>{
   const token=tokens[i];token.attrSet('data-note-image',token.attrGet('src')||'');token.attrSet('src','')
   return imageRule(tokens,i,...args)
+}
+for(const type of ['th_open','td_open']){
+  md.renderer.rules[type]=(tokens,i,options,_env,self)=>{
+    const t=tokens[i]
+    const style=t.attrGet('style')
+    const align=/^text-align:\s*(left|center|right)$/.exec(style??'')
+    if(align){
+      t.attrs=t.attrs.filter(([key])=>key!=='style')
+      t.attrSet('data-note-align',align[1])
+    }
+    return self.renderToken(tokens,i,options)
+  }
 }
 md.core.ruler.after('inline','notes_tasks',state=>{
   for(let i=2;i<state.tokens.length;i++){
@@ -63,10 +81,18 @@ const parentOf=rel=>rel.includes('/')?rel.slice(0,rel.lastIndexOf('/')):''
 const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('/',p.root.includes('\\')?'\\':'/'):
   (p.root.includes('\\')?'\\':'/')+rel.replaceAll('/',p.root.includes('\\')?'\\':'/'):''):''
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
-let mounted=null,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0,compareEpoch=0,copyParent=''
+let mounted=null,lightEditor=false,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0,compareEpoch=0,copyParent=''
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
 let editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
 const openSequence=new OpenSequence()
+const renderQueue=createPreviewQueue({paint:work=>{
+  if(mounted!==work.record||draft!==work.record.draft||loading||!work.paper.isConnected)return
+  previewInto(work.paper,work.text)
+  const mark=work.record.previewMark
+  work.record.previewMark=null
+  if(mark?.view==='preview')navigation.mount(mark,{preserve:true})
+  work.paper.parentElement?.removeAttribute('aria-busy')
+}})
 const tabs=new TabBook(),trees=new Map()
 let tabSignature='',guardAction=null
 const storage=(()=>{try{return window.localStorage}catch{return null}})()
@@ -103,7 +129,7 @@ const hasVault=typeof window.notes.draftPut==='function'&&typeof window.notes.dr
 const backups=new DraftBackups({
   write:(id,file,value)=>hasVault?api('draftPut',id,file,value):true,
   remove:(id,file)=>hasVault?api('draftRemove',id,file):true,
-  snapshot:d=>serializeBackup(d,imageRefs(d.text)),
+  snapshot:d=>serializeBackup(d,d.images.size?imageRefs(d.text):null),
   onError:e=>notice('草稿备份未完成：'+errorText(e))
 })
 const recovery=createRecoveryPanel({
@@ -158,8 +184,9 @@ function status(){
 function buttons(){
   $('project').disabled=busy||saving||Boolean(imagePending);$('open').disabled=$('project').disabled
   for(const k of ['folder','note','template-open'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
-  for(const k of ['format','outline-toggle'])$(k).disabled=!draft||busy||Boolean(loading||failedOpen)
-  for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen);$(k).setAttribute('aria-pressed',String(k===mode))}
+  $('format').disabled=!draft||busy||Boolean(loading||failedOpen)
+  $('outline-toggle').disabled=!draft||lightEditor||busy||Boolean(loading||failedOpen)
+  for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen||lightEditor);$(k).setAttribute('aria-pressed',String(k===(lightEditor?'split':mode)))}
   status()
 }
 async function run(fn){
@@ -370,7 +397,7 @@ function paintLoad(){
   buttons()
 }
 function cancelOpen(){
-  openSequence.clear();clearTimeout(openTimer);loading=null;failedOpen=null;paintLoad()
+  renderQueue.cancel();openSequence.clear();clearTimeout(openTimer);loading=null;failedOpen=null;paintLoad()
 }
 function openTreeNote(file,focusTab=false,options={}){
   if(transitionsBlocked()||loading?.rel===file)return
@@ -427,7 +454,7 @@ async function loadNote(file,options={}){
   if(!project)return
   const record=!options.recovered?recovery.find(project.id,file):null
   if(record&&!tabs.find(project.id,file)?.draft.dirty){recovery.open(record);return}
-  sync();if(!options.departureCaptured)navigation.remember()
+  renderQueue.cancel();sync();if(!options.departureCaptured)navigation.remember()
   navigation.unmount({clear:true})
   const ticket=openSequence.begin(project.id,file)
   failedOpen=null;loading=ticket;clearTimeout(openTimer)
@@ -483,8 +510,17 @@ function assetFor(p,file,url,d=draft){
   if(!p||!file)return Promise.resolve('')
   return api('image',p.id,file,url).catch(()=>'')
 }
-function renderSafeMarkdown(root,text){
+function renderSafeMarkdown(root,text,mathBudget=220){
   root.innerHTML=DOMPurify.sanitize(md.render(text),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
+  for(const el of root.querySelectorAll('[data-note-math]')){
+    const original=el.textContent
+    const html=mathBudget-->0?typesetMath(original,el.dataset.noteMath==='block'):null
+    if(html)el.innerHTML=html
+    else{
+      el.classList.add('note-math-source')
+      el.title='公式原文'
+    }
+  }
 }
 function renderTemplatePreview(root,text){
   renderSafeMarkdown(root,text)
@@ -497,9 +533,9 @@ function renderTemplatePreview(root,text){
   if(!text)root.append(node('p','template-empty','空白笔记，创建后可继续编辑。'))
   return hasRelative
 }
-function previewInto(root,text){
+function previewInto(root,text,mathBudget){
   const p=project,file=rel
-  renderSafeMarkdown(root,text)
+  renderSafeMarkdown(root,text,mathBudget)
   for(const img of root.querySelectorAll('[data-note-image]')){
     img.removeAttribute('src')
     void assetFor(p,file,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
@@ -516,7 +552,7 @@ function imageRefs(text){
   visit(md.parse(text,{}));return urls
 }
 function pendingAssets(d,text){
-  return stagedPayload(d.images,imageRefs(text))
+  return d.images.size?stagedPayload(d.images,imageRefs(text)):[]
 }
 function fileTransfer(e){return e.clipboardData||e.dataTransfer}
 function droppedFiles(e){return [...(fileTransfer(e)?.files||[])]}
@@ -586,7 +622,7 @@ function unsupported(text){
     || tokens.some(t=>t.type==='html_block'||t.children?.some(c=>c.type==='html_inline'))
 }
 async function destroyEditor(){
-  const old=mounted;mounted=null
+  renderQueue.cancel();const old=mounted;mounted=null
   if(old?.kind==='visual')await old.editor.destroy().catch(()=>{})
   else if(old?.kind==='split')old.editor.destroy()
 }
@@ -614,13 +650,14 @@ async function paintEditor(bookmark=null){
   await destroyEditor()
   if(epoch!==editorEpoch)return
   const root=$('editor');root.replaceChildren();root.className='editor'
+  lightEditor=Boolean(draft&&shouldUseLightEditor(draft.text))
   $('doc-name').textContent=rel?rel.split('/').at(-1):project?.name||'工作区'
   $('crumb').textContent=rel?[project.name,...parentOf(rel).split('/').filter(Boolean)].join('  /  '):''
   $('doc-actions').hidden=!draft;buttons()
   if(!draft){writingView.setFocus(false);root.append(emptyEditor());navigation.mount();return}
   const d=draft,p=project,file=rel
-  if(mode==='split'){
-    root.classList.add('split')
+  if(mode==='split'||lightEditor){
+    root.classList.add('split');root.classList.toggle('large-editor',lightEditor)
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
     left.id='source-pane'
@@ -628,22 +665,63 @@ async function paintEditor(bookmark=null){
     handle.setAttribute('role','separator');handle.setAttribute('aria-label','调整双栏比例')
     handle.setAttribute('aria-controls',left.id);handle.setAttribute('aria-orientation','vertical')
     handle.title='拖动调整双栏比例，双击恢复对半'
-    left.append(paneTitle('Markdown 原文','code'),source)
-    right.append(paneTitle('实时预览','preview'),paper);root.append(left,handle,right)
+    const light=lightEditor,sourceLabel=paneTitle('Markdown 原文','code')
+    if(light)sourceLabel.append(node('span','light-editor-tag','大文档模式'))
+    left.append(sourceLabel,source)
+    right.append(paneTitle(light?'按需预览':'实时预览','preview'),paper);root.append(left,handle,right)
     writingView.connectSplit(root,handle)
-    previewInto(paper,d.text)
+    let previewStatus
+    const base=light?[lineNumbers(),drawSelection(),history(),keymap.of([...defaultKeymap,...historyKeymap])]:[basicSetup,markdown(),EditorView.lineWrapping]
     const editor=new EditorView({parent:source,doc:d.text,extensions:[
-      basicSetup,markdown(),findDecorations,EditorView.lineWrapping,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
-      EditorView.updateListener.of(update=>{if(update.docChanged){d.edit(update.state.doc.toString());previewInto(paper,d.text);navigation.documentChanged();status()}})
+      ...base,findDecorations,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
+      EditorView.updateListener.of(update=>{
+        if(!update.docChanged||mounted!==record)return
+        d.edit(update.state.doc.toString())
+        if(!light){
+          if(d.text.length>=240000){
+            renderQueue.cancel()
+            right.removeAttribute('aria-busy')
+            record.previewMark=null
+            paper.textContent='文本已超过实时预览预算。保存后重新打开，可使用大文档的按需预览。'
+          }else renderQueue.schedule({record,paper,text:d.text})
+        }else if(previewStatus?.dataset.preview==='ready'){
+          previewStatus.textContent='原文已更新，点击按钮重新预览。';previewStatus.dataset.preview='stale'
+        }
+        navigation.documentChanged();status()
+      })
     ]})
-    mounted={kind:'split',editor,draft:d};navigation.mount(bookmark);return
+    const record={kind:'split',editor,draft:d,light,previewMark:light?null:bookmark}
+    mounted=record
+    if(light){
+      const tools=node('div','large-preview-tools'),b=node('button','btn','预览光标附近')
+      b.type='button'
+      previewStatus=node('p','large-preview-status','先编辑原文，需要时再预览当前段落附近，不影响整篇保存。')
+      previewStatus.setAttribute('role','status')
+      b.onclick=()=>{
+        if(mounted!==record)return
+        const {doc,selection}=editor.state,line=doc.lineAt(selection.main.head)
+        const scope=previewExcerpt(doc,line.number,selection.main.head-line.from)
+        previewInto(paper,scope.text,36)
+        previewStatus.textContent=(scope.clipped?'局部预览 · ':'全文预览 · ')+'第 '+scope.from+'–'+scope.to+' 行'
+        previewStatus.dataset.preview='ready'
+        right.scrollTop=0
+      }
+      tools.append(b,previewStatus);right.insertBefore(tools,paper)
+      navigation.mount(bookmark)
+    }else{
+      right.setAttribute('aria-busy','true')
+      paper.append(node('p','preview-pending','正在准备预览…'))
+      navigation.mount(bookmark?.view==='preview'?null:bookmark)
+      renderQueue.schedule({record,paper,text:d.text},44)
+    }
+    return
   }
   const pane=node('section','pane'),paper=node('article','paper');root.append(pane);pane.append(paper)
   if(unsupported(d.text)){visualFallback(pane,'此笔记含不适合直接可视化编辑的语法。双栏模式可保留原文。');navigation.mount(bookmark);return}
   const F=Crepe.Feature
   const config={root:paper,defaultValue:d.text,preserveSource:true,
-    features:{[F.AI]:false,[F.Latex]:false},
-    featureConfigs:{[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageBlock]:{
+    features:{[F.AI]:false,[F.Latex]:true},
+    featureConfigs:{[F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageBlock]:{
       proxyDomURL:url=>assetFor(p,file,url,d),
       onUpload:async file=>{
         if(draft!==d||imagePending||saving)throw new Error('请稍后再插入图片。')
@@ -946,7 +1024,7 @@ $('folder').onclick=()=>{if(!transitionsBlocked())showDialog('folder')}
 $('note').onclick=()=>{if(!transitionsBlocked())showDialog('note')}
 $('save').onclick=()=>void save()
 async function setEditorMode(m,focus=false){
-  if(mode===m||!draft||loading||failedOpen)return
+  if(mode===m||lightEditor||!draft||loading||failedOpen)return
   await run(async()=>{
     sync();navigation.remember();const mark=tabs.find(project.id,rel)?.mark??null;mode=m;draft.setMode(m);await paintEditor(mark)
     if(focus&&mounted)focusEditor(mounted)
@@ -1009,9 +1087,27 @@ for(const [id,label,key] of formatActions){
   b.onclick=()=>{hideFormat();runEditorAction(id)}
   $('format-menu').append(b)
 }
+const tablesGroup=node('div','format-table-group')
+tablesGroup.setAttribute('role','group');tablesGroup.setAttribute('aria-label','表格操作')
+tablesGroup.append(node('div','format-table-title','表格操作'))
+for(const [action,label] of tableActions){
+  const b=node('button','',label);b.type='button';b.dataset.action=action
+  b.onclick=()=>{
+    hideFormat()
+    try{if(applyTableAction(mounted,action))afterCommand(mounted);else if(mounted)focusEditor(mounted)}
+    catch(e){notice(errorText(e))}
+  }
+  tablesGroup.append(b)
+}
+$('format-menu').append(tablesGroup)
 $('format').onclick=()=>{
   if(!$('format-menu').hidden){hideFormat();return}
   if(!mounted){notice('请切换到可编辑的模式。');return}
+  const table=tableMenuState(mounted)
+  tablesGroup.hidden=!table
+  for(const b of tablesGroup.querySelectorAll('button')){
+    b.disabled=b.dataset.action==='row-delete'?!table?.rowDelete:b.dataset.action==='column-delete'?!table?.columnDelete:false
+  }
   const rect=$('format').getBoundingClientRect(),panel=$('format-menu')
   panel.hidden=false
   panel.style.left=Math.max(6,Math.min(rect.left,innerWidth-panel.offsetWidth-6))+'px'
@@ -1025,8 +1121,9 @@ $('format-menu').addEventListener('keydown',e=>{
   if(e.key==='Escape'){hideFormat();if(mounted)focusEditor(mounted)}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
     e.preventDefault()
-    const menu=$('format-menu'),next=e.key==='ArrowDown'
-    ;(next?e.target.nextElementSibling||menu.firstElementChild:e.target.previousElementSibling||menu.lastElementChild).focus()
+    const choices=[...$('format-menu').querySelectorAll('button:not(:disabled)')].filter(b=>!b.closest('[hidden]'))
+    const index=choices.indexOf(e.target),move=e.key==='ArrowDown'?1:-1
+    choices[(index+move+choices.length)%choices.length]?.focus()
   }
 })
 window.addEventListener('resize',hideFormat)

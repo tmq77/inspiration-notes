@@ -124,8 +124,17 @@ class Workspace {
     })
   }
   async read(id,rel) {
-    isNote(rel); const data=await readSmall(await this.resolve(id,rel,'file'),MAX_NOTE)
-    return {text:decode(data).replace(/\r\n?/g,'\n'),version:version(data)}
+    isNote(rel)
+    const file=await this.resolve(id,rel,'file')
+    let canonical=rel
+    if(process.platform==='win32'){
+      const actual=await fs.realpath(file)
+      if(key(actual)!==key(file))throw invalid()
+      canonical=path.relative(this.roots.find(p=>p.id===id).root,actual).split(path.sep).join('/')
+      parts(canonical);isNote(canonical)
+    }
+    const data=await readSmall(file,MAX_NOTE)
+    return {rel:canonical,text:decode(data).replace(/\r\n?/g,'\n'),version:version(data)}
   }
   save(id,rel,base,text,staged=[]) {
     return this.run(async()=>{

@@ -7,5 +7,8 @@ contextBridge.exposeInMainWorld('notes',Object.freeze({
   relocate:(id,rel,kind,parent,name)=>ask('relocate',id,rel,kind,parent,name),
   save:(id,rel,version,text,images)=>ask('save',id,rel,version,text,images),
   image:(id,note,url)=>ask('image',id,note,url),
-  dirty:value=>ipcRenderer.send('notes:dirty',value===true)
+  onCloseCheck:(check,resume)=>{
+    ipcRenderer.on('notes:check-close',(_e,token)=>ipcRenderer.send('notes:close-state',token,check()))
+    ipcRenderer.on('notes:resume-close',()=>resume())
+  }
 }))

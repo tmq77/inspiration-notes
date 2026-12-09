@@ -55,7 +55,7 @@ function scrollCM(view,line,margin=10){
   view.dispatch({effects:EditorView.scrollIntoView(at,{y:'start',yMargin:margin})})
 }
 
-export function createNavigation({context,parse,reading,$}){
+export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
   let cacheText=null,items=[],bound=null,listeners=null,lastPane=null,searchTimer=null,scrollTimer=null,markOn=null
   let hits=[],current=-1,capped=false,queryEpoch=0
   const main=()=> $('editor-stage')
@@ -200,7 +200,7 @@ export function createNavigation({context,parse,reading,$}){
   function remember(){
     clearTimeout(scrollTimer)
     const {project,rel,draft,mounted,loading}=context()
-    if(!project||!rel||!draft||draft.dirty||loading||bound?.restoring)return
+    if(!project||!rel||!draft||loading||bound?.restoring)return
     const kind=actualKind(lastPane)
     if(!mounted&&!paneRoot('visual'))return
     const p=scroller(kind)
@@ -226,7 +226,9 @@ export function createNavigation({context,parse,reading,$}){
         if(el&&el.getBoundingClientRect().top<=top+30)section=h.section
       }
     }
-    reading.set(project.id,{rel,version:draft.version,view:kind,index,section,offset})
+    const mark={rel,version:draft.version,view:kind,index,section,offset}
+    onMark(mark)
+    if(!draft.dirty)reading.set(project.id,mark)
   }
   function mount(mark=null,{preserve=false}={}){
     listeners?.abort();listeners=new AbortController()
@@ -248,7 +250,7 @@ export function createNavigation({context,parse,reading,$}){
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(bound!==token||context().draft!==draft)return
         const hs=activeOutline(),kind=actualKind(mark.view)
-        const target=restoreTarget(mark,kind===mark.view&&!draft.dirty?draft.version:null,hs)
+        const target=restoreTarget(mark,kind===mark.view?draft.version:null,hs)
         if(target.heading!==undefined)jumpOutline(hs[target.heading],kind)
         else if(kind==='source')scrollCM(mounted.editor,target.index,8)
         else jumpElement(scroller(kind),bounds(kind)[target.index],target.offset,kind==='preview'?40:8)

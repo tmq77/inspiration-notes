@@ -13,10 +13,13 @@ import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
 import { Draft } from './draft.mjs'
 import { icon } from './icons.mjs'
+import { TabBook,tabCaption } from './tabs.mjs'
+import brandSvg from './brand.svg?raw'
 import './theme.css'
 
 const $=id=>document.getElementById(id)
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
+$('brandmark').innerHTML=brandSvg
 const md=new MarkdownIt({html:false})
 const rawScan=new MarkdownIt({html:true})
 const imageRule=md.renderer.rules.image
@@ -48,9 +51,12 @@ let mounted=null,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
 let editDialog=null,composing=false,loading=null,failedOpen=null,openTimer=null
 const openSequence=new OpenSequence()
+const tabs=new TabBook(),trees=new Map()
+let tabSignature='',guardAction=null
 const reading=new ReadingStore((()=>{try{return window.localStorage}catch{return null}})())
 const navigation=createNavigation({$,reading,parse:text=>md.parse(text,{}),
-  context:()=>({project,rel,draft,mounted,loading})})
+  context:()=>({project,rel,draft,mounted,loading}),
+  onMark:mark=>{const tab=tabs.find(project?.id,mark.rel);if(tab?.draft===draft)tab.mark=mark}})
 function errorText(e){return e?.message||'操作未完成。'}
 async function api(name,...args){
   const r=await window.notes[name](...args)
@@ -75,38 +81,119 @@ function sync(){
 function status(){
   $('status').textContent=saving?'正在保存…':draft?.dirty?'● 未保存':draft?'✓ 已保存':'未打开笔记'
   $('status').dataset.dirty=String(Boolean(draft?.dirty))
-  window.notes.dirty(Boolean(draft?.dirty||saving))
+  window.notes.dirty?.(Boolean(tabs.dirty().length||saving||imagePending))
+  $('project').disabled=$('open').disabled=busy||saving||Boolean(imagePending)
+  paintTabs()
   $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
   $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!draft.dirty
 }
 function buttons(){
-  $('project').disabled=busy;$('open').disabled=busy
+  $('project').disabled=busy||saving||Boolean(imagePending);$('open').disabled=$('project').disabled
   for(const k of ['folder','note'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
   for(const k of ['format','outline-toggle'])$(k).disabled=!draft||busy||Boolean(loading||failedOpen)
   for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen);$(k).setAttribute('aria-pressed',String(k===mode))}
   status()
 }
 async function run(fn){
-  if(busy||saving)return
+  if(busy||saving||imagePending)return
   busy=true;buttons()
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function confirmDiscard(){
-  sync()
-  return !draft?.dirty||window.confirm('这篇笔记还有未保存的改动。要放弃改动并继续吗？')
+function transitionsBlocked(){return busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open}
+function currentTabs(){return tabs.list(project?.id)}
+function paintTabs(){
+  const rows=currentTabs(),container=$('tabs')
+  const signature=JSON.stringify([project?.id,rel,rows.map(t=>[t.id,t.rel,t.draft.dirty])])
+  if(tabSignature===signature)return
+  tabSignature=signature
+  const focus=document.activeElement?.closest('[data-tab-id]')
+  const focusId=focus?.dataset.tabId,focusClass=focus?.className
+  container.hidden=!rows.length
+  container.replaceChildren(...rows.map(t=>{
+    const name=t.rel.split('/').at(-1),suffix=tabCaption(t,rows)
+    const active=t.rel===rel,dirty=t.draft.dirty
+    const holder=node('div','paper-tab');holder.dataset.active=String(active)
+    const open=node('button','tab-open');open.type='button';open.title=t.rel;open.dataset.tabId=t.id
+    if(active)open.setAttribute('aria-current','page')
+    open.setAttribute('aria-label','打开笔记：'+t.rel+(dirty?'，未保存':''))
+    open.append(icon('file'),node('span','tab-name',name))
+    if(suffix)open.append(node('span','tab-suffix',suffix))
+    open.onclick=()=>openTreeNote(t.rel,true)
+    const close=node('button','tab-close');close.type='button';close.dataset.tabId=t.id
+    close.setAttribute('aria-label','关闭 '+t.rel);close.title='关闭 '+t.rel
+    if(dirty){close.dataset.dirty='true';close.append(node('span','dirty-dot'))}
+    close.append(icon('close'))
+    close.onclick=()=>closeTab(t)
+    holder.append(open,close);return holder
+  }))
+  if(focusId)Array.from(container.querySelectorAll('[data-tab-id]')).find(b=>b.dataset.tabId===focusId&&b.className===focusClass)?.focus({preventScroll:true})
+  if(rows.length){
+    const item=container.querySelector('[aria-current="page"]')?.parentElement
+    if(item){
+      if(item.offsetLeft<container.scrollLeft)container.scrollLeft=item.offsetLeft
+      else if(item.offsetLeft+item.offsetWidth>container.scrollLeft+container.clientWidth)container.scrollLeft=item.offsetLeft+item.offsetWidth-container.clientWidth
+    }
+  }
 }
+function guardDrafts(title,rows,button,action){
+  $('draft-guard-title').textContent=title
+  $('draft-guard-files').replaceChildren(...rows.map(t=>node('li','',t.rel)))
+  $('draft-confirm').textContent=button;guardAction=action
+  $('draft-guard').showModal();$('draft-cancel').focus()
+}
+$('draft-cancel').onclick=()=>$('draft-guard').close()
+$('draft-confirm').onclick=()=>{const fn=guardAction;guardAction=null;$('draft-guard').close();fn?.()}
+$('draft-guard').addEventListener('close',()=>{if(!$('draft-guard').open)guardAction=null})
 function paintProject(){
   const b=$('project');b.replaceChildren()
-  const n=project?.name||'未打开项目'
-  const desc=node('span');desc.append(node('strong','',n),node('small','',project?.root||'选择一个本地文件夹'))
-  b.append(node('span','badge',n.slice(0,1).toUpperCase()),desc,icon('down'))
+  const n=project?.name||'未打开项目',desc=node('span')
+  $('project-head').disabled=!project||busy
+  $('project-name').textContent=n;$('project-root').textContent=project?.root||'选一个本地文件夹开始'
+  $('project-root').title=project?.root||''
+  desc.append(node('strong','','切换项目'),node('small','',n))
+  b.append(node('span','badge',project?n.slice(0,1).toUpperCase():''),desc,icon('up'))
+  if(!project)b.querySelector('.badge').append(icon('root'))
   b.setAttribute('aria-label',project?'切换项目：'+project.name:'切换项目')
   b.title=project?.root||'切换项目'
   const location=displayPath(project,selected)
   for(const [key,label] of [['folder','新建文件夹'],['note','新建笔记']]){
     $(key).title=location?label+'：'+location:label
   }
+}
+function hideProjectMenu(focus=false){
+  $('project-menu').hidden=true;$('project').setAttribute('aria-expanded','false')
+  if(focus)$('project').focus()
+}
+function showProjectMenu(){
+  const choices=$('project-list')
+  choices.replaceChildren(...projects.map(p=>{
+    const b=node('button','project-choice');b.type='button';b.title=p.root
+    const label=node('span');label.append(node('strong','',p.name),node('small','',p.root))
+    b.append(node('span','badge',p.name.slice(0,1).toUpperCase()),label)
+    if(p.id===project?.id){b.setAttribute('aria-current','true');b.append(icon('check'))}
+    b.onclick=()=>{hideProjectMenu(true);requestProject(p)}
+    return b
+  }))
+  $('project-menu').hidden=false;$('project').setAttribute('aria-expanded','true')
+  ;(choices.querySelector('[aria-current="true"]')||choices.firstElementChild||$('open')).focus()
+}
+$('project').onclick=()=>{if($('project-menu').hidden)showProjectMenu();else hideProjectMenu()}
+document.addEventListener('pointerdown',e=>{if(!$('project-menu').hidden&&!$('project-menu').contains(e.target)&&!$('project').contains(e.target))hideProjectMenu()})
+$('project-menu').addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();hideProjectMenu(true);return}
+  if(!['ArrowUp','ArrowDown'].includes(e.key))return
+  e.preventDefault()
+  const list=[...$('project-menu').querySelectorAll('button')],i=list.indexOf(document.activeElement)
+  list[(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus()
+})
+function requestProject(p){
+  if(!p||p.id===project?.id||transitionsBlocked())return
+  sync()
+  const rows=project?tabs.dirty(project.id):[]
+  const go=()=>void run(()=>openProject(p))
+  if(rows.length)guardDrafts('当前项目有未保存的笔记',rows,'保留草稿并切换',go)
+  else go()
 }
 function treeButton(label,symbol,depth,current,click,open,target=false){
   const b=node('button','row');b.type='button';b.style.paddingLeft=(6+depth*15)+'px'
@@ -121,9 +208,6 @@ async function drawTree(){
   const epoch=++treeEpoch,p=project;paintProject()
   const root=document.createDocumentFragment()
   if(!p){$('tree').replaceChildren(node('div','empty','打开文件夹后，原有目录和笔记会显示在这里。'));return}
-  root.append(treeButton(p.name,'root',0,false,()=>{
-    if(!busy){selected='';void drawTree()}
-  },undefined,selected===''))
   async function walk(folder,depth) {
     let list
     try { list=await api('list',p.id,folder) }
@@ -141,6 +225,7 @@ async function drawTree(){
           void drawTree()
         },isOpen,selected===item.rel)
       }else row=treeButton(item.name,'file',depth,item.rel===rel,()=>openTreeNote(item.rel))
+      row.title=item.rel
       row.oncontextmenu=e=>{e.preventDefault();openManagementMenu(item,row,e.clientX,e.clientY)}
       row.onkeydown=e=>{
         if(e.key==='F2'){e.preventDefault();beginManagement('rename',item)}
@@ -152,7 +237,11 @@ async function drawTree(){
       if(item.type==='dir'&&expanded.has(item.rel))await walk(item.rel,depth+1)
     }
   }
-  await walk('',1);if(epoch===treeEpoch)$('tree').replaceChildren(root)
+  await walk('',0);if(epoch===treeEpoch)$('tree').replaceChildren(root)
+}
+$('project-head').onclick=()=>{
+  if(transitionsBlocked()||!project)return
+  selected='';void drawTree()
 }
 function paintLoad(){
   const standby=Boolean(loading||failedOpen)
@@ -168,27 +257,49 @@ function paintLoad(){
 function cancelOpen(){
   openSequence.clear();clearTimeout(openTimer);loading=null;failedOpen=null;paintLoad()
 }
-function openTreeNote(file){
-  if(busy||saving||$('modal').open||$('edit-dialog').open||loading?.rel===file)return
+function openTreeNote(file,focusTab=false){
+  if(transitionsBlocked()||loading?.rel===file)return
   if(!loading&&!failedOpen&&file===rel)return
-  if(!loading&&!confirmDiscard())return
-  void loadNote(file)
+  void loadNote(file,{focusTab})
 }
+function closeTab(tab){
+  if(!tab||transitionsBlocked()||!currentTabs().includes(tab))return
+  sync()
+  const remove=()=>{
+    const p=project.id,isActive=tab.rel===rel
+    if(!isActive){
+      if(loading?.rel===tab.rel||failedOpen?.file===tab.rel)cancelOpen()
+      tabs.close(p,tab);status();focusActiveTab();return
+    }
+    cancelOpen();navigation.unmount({clear:true})
+    tabs.close(p,tab);draft=null;rel=''
+    const next=tabs.active(p)
+    if(next)void loadNote(next.rel,{focusTab:true})
+    else{reading.set(p,null);void paintEditor();void drawTree();$('note').focus()}
+  }
+  if(tab.draft.dirty)guardDrafts('这篇笔记还有未保存的改动',[tab],'放弃并关闭',remove)
+  else remove()
+}
+function focusActiveTab(){ $('tabs').querySelector('[aria-current="page"]')?.focus({preventScroll:true}) }
 $('note-retry').onclick=()=>{const retry=failedOpen;if(retry)void loadNote(retry.file,retry.options)}
 $('note-return').onclick=()=>{cancelOpen();if(mounted)focusEditor(mounted)}
 async function openProject(p){
   if(!p||p.id===project?.id)return
-  navigation.remember();cancelOpen()
+  sync();navigation.remember();cancelOpen()
+  if(project)trees.set(project.id,{selected,expanded})
   navigation.unmount({clear:true})
-  project=p;selected='';rel='';draft=null;expanded=new Set([''])
+  project=p;rel='';draft=null;mode='visual'
+  selected=trees.get(p.id)?.selected??''
+  expanded=trees.get(p.id)?.expanded??new Set([''])
   try{localStorage.setItem('activeProject',p.id)}catch{}
   await paintEditor();void drawTree()
-  const bookmark=reading.get(p.id)
-  if(bookmark)void loadNote(bookmark.rel,{bookmark,quietMissing:true})
+  const prior=tabs.active(p.id)
+  const bookmark=prior?.mark??(!tabs.hasSession(p.id)?reading.get(p.id):null)
+  if(prior||bookmark)void loadNote(prior?.rel??bookmark.rel,{bookmark,quietMissing:true})
 }
 async function loadNote(file,options={}){
   if(!project)return
-  navigation.remember()
+  sync();navigation.remember()
   navigation.unmount({clear:true})
   const ticket=openSequence.begin(project.id,file)
   failedOpen=null;loading=ticket;clearTimeout(openTimer)
@@ -196,20 +307,33 @@ async function loadNote(file,options={}){
   paintLoad()
   if($('note-loading').hidden)openTimer=setTimeout(()=>{if(openSequence.isCurrent(ticket))$('note-loading').hidden=false},150)
   const current=()=>openSequence.isCurrent(ticket)&&project?.id===ticket.project
+  let prior=tabs.find(ticket.project,file)
   try{
-    const result=await api('read',ticket.project,file)
+    const result=prior?.draft.dirty?null:await api('read',ticket.project,file)
     if(!current())return
+    if(result?.rel&&result.rel!==file){file=result.rel;prior=tabs.find(ticket.project,file)}
+    const kept=prior?.draft.dirty
     clearTimeout(toastTimer);$('toast').hidden=true
-    const bookmark=options.bookmark
-    if(bookmark)mode=bookmark.view==='visual'?'visual':'split'
-    rel=file;selected=parentOf(file);draft=new Draft(result);draft.setMode(mode)
+    const bookmark=prior?.mark??options.bookmark??null
+    const nextMode=prior?.draft.mode??(bookmark?(bookmark.view==='visual'?'visual':'split'):mode)
+    const nextDraft=kept?prior.draft:new Draft(result)
+    nextDraft.setMode(nextMode)
+    tabs.open(ticket.project,file,nextDraft)
+    rel=file;selected=parentOf(file);draft=nextDraft;mode=nextMode
     for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
     await paintEditor(bookmark)
-    if(current())void drawTree()
+    if(current()){
+      void drawTree()
+      if(options.focusTab==='editor'&&mounted)focusEditor(mounted)
+      else if(options.focusTab)focusActiveTab()
+    }
   }catch(e){
     if(!current())return
     if(options.quietMissing&&['ENOENT','ENOTDIR','INVALID'].includes(e.code)){
+      if(prior)tabs.close(ticket.project,prior)
       reading.set(ticket.project,null);notice('上次打开的笔记已找不到，已返回项目目录。')
+      const next=tabs.active(ticket.project)
+      if(next){void loadNote(next.rel,{quietMissing:true});return}
     }else failedOpen={file,message:errorText(e),options}
     if(mounted&&draft)navigation.mount(null,{preserve:true})
   }finally{
@@ -398,15 +522,15 @@ async function paintEditor(bookmark=null){
 async function save(){
   if(busy||saving||loading||failedOpen||!draft||!project||imagePending===draft)return
   sync();if(!draft.dirty)return
-  const d=draft,snapshot=d.text
-  saving=true;status()
+  const d=draft,snapshot=d.text,projectId=project.id,file=rel
+  saving=true;buttons()
   try{
     const pending=pendingAssets(d,snapshot)
-    const result=await api('save',project.id,rel,d.version,snapshot,pending)
+    const result=await api('save',projectId,file,d.version,snapshot,pending)
     for(const a of pending)d.images.delete('assets/'+a.name)
     d.saved(snapshot,result.version);navigation.remember();notice('已保存到原文件。')
   }catch(e){notice(errorText(e));if(e.code==='CONFLICT')showDialog('conflict')}
-  finally{saving=false;status()}
+  finally{saving=false;buttons()}
 }
 const within=(candidate,base)=>candidate===base||candidate.startsWith(base+'/')
 function dismissManagementMenu(restore=false){
@@ -415,7 +539,7 @@ function dismissManagementMenu(restore=false){
   menuAnchor=null
 }
 function openManagementMenu(item,anchor,x,y){
-  if(busy||saving||loading||failedOpen||$('modal').open)return
+  if(transitionsBlocked()||loading||failedOpen)return
   const menu=$('tree-menu');menuAnchor=anchor;menu.replaceChildren()
   for(const [kind,label] of [['rename','重命名'],['move','移动到…']]){
     const b=node('button','',label);b.type='button'
@@ -428,9 +552,9 @@ function openManagementMenu(item,anchor,x,y){
 }
 function beginManagement(kind,item){
   dismissManagementMenu()
-  if(busy||saving||loading||failedOpen||$('modal').open)return
+  if(transitionsBlocked()||loading||failedOpen)return
   sync()
-  if(draft?.dirty&&within(rel,item.rel)){notice('先保存当前笔记，再整理它的位置。');return}
+  if(tabs.affected(project.id,item.rel).some(t=>t.draft.dirty)){notice('这个位置还有未保存的笔记，请先保存再移动或重命名。');return}
   clearTimeout(toastTimer);$('toast').hidden=true
   management={...item,projectId:project.id}
   moveParent=''
@@ -462,10 +586,12 @@ async function browseMove(folder){
 async function manageItem(kind,name){
   const item=management
   if(!item||item.projectId!==project?.id)return
+  sync();navigation.remember()
+  if(tabs.affected(project.id,item.rel).some(t=>t.draft.dirty))throw new Error('这个位置还有未保存的笔记，请先保存再整理。')
   const old=item.rel
   const next=await api('relocate',project.id,old,item.type,kind==='move'?moveParent:parentOf(old),kind==='move'?item.name:name)
   if(old===next)return
-  reading.remap(project.id,old,next)
+  reading.remap(project.id,old,next);tabs.remap(project.id,old,next)
   const lift=key=>within(key,old)?next+key.slice(old.length):key
   expanded=new Set([...expanded].map(lift))
   const affectsNote=rel&&within(rel,old)
@@ -473,9 +599,10 @@ async function manageItem(kind,name){
   selected=item.type==='dir'?next:parentOf(next)
   for(let part=selected;part;part=parentOf(part))expanded.add(part)
   if(affectsNote){
-    try {draft=new Draft(await api('read',project.id,rel));draft.setMode(mode)}
+    const tab=tabs.find(project.id,rel)
+    try {draft=new Draft(await api('read',project.id,rel));draft.setMode(mode);if(tab)tab.draft=draft}
     catch(e){notice('已调整位置，但暂时无法重新读取笔记：'+errorText(e))}
-    await paintEditor(reading.get(project.id))
+    await paintEditor(tab?.mark??reading.get(project.id))
   }
   await drawTree()
   notice(kind==='move'?'已移动到 '+displayPath(project,parentOf(next)):'已重命名为 '+next.split('/').at(-1))
@@ -493,39 +620,33 @@ window.addEventListener('resize',()=>dismissManagementMenu())
 
 function showDialog(kind){
   dialogKind=kind;$('field').value='';$('error').textContent='';$('choices').replaceChildren()
-  const choose=kind==='projects',conflict=kind==='conflict',move=kind==='move',rename=kind==='rename'
+  const conflict=kind==='conflict',move=kind==='move',rename=kind==='rename'
   $('move-picker').hidden=!move
-  $('confirm').hidden=choose||conflict
+  $('confirm').hidden=conflict
   $('confirm').textContent=move?'移动到这里':rename?'重命名':'确定'
   $('confirm').disabled=move
-  $('field').hidden=choose||conflict||move;$('fieldLabel').hidden=choose||conflict||move
-  $('modalTitle').textContent={projects:'切换项目',folder:'新建文件夹',note:'新建 Markdown 笔记',conflict:'原文件已变更',rename:'重命名',move:'移动到…'}[kind]
-  $('modalInfo').textContent=choose?'每个项目对应一个本地文件夹。':conflict?'原文件没有被覆盖。可以继续编辑，或把当前草稿另存为副本。':move?'移动原文件或文件夹。相对图片或链接可能失效，灵感不会自动改写笔记。':rename?'其他笔记若引用了旧名称，链接可能失效。':'新建位置：'+displayPath(project,selected)
+  $('field').hidden=conflict||move;$('fieldLabel').hidden=conflict||move
+  $('modalTitle').textContent={folder:'新建文件夹',note:'新建 Markdown 笔记',conflict:'原文件已变更',rename:'重命名',move:'移动到…'}[kind]
+  $('modalInfo').textContent=conflict?'原文件没有被覆盖。可以继续编辑，或把当前草稿另存为副本。':move?'移动原文件或文件夹。相对图片或链接可能失效，灵感不会自动改写笔记。':rename?'其他笔记若引用了旧名称，链接可能失效。':'新建位置：'+displayPath(project,selected)
   $('fieldLabel').textContent=rename?'新名称':kind==='folder'?'文件夹名称':'笔记名称'
   if(rename)$('field').value=management.name
   $('field').placeholder=kind==='folder'?'例如 随手记':'例如 今天.md'
-  if(choose)for(const p of projects){
-    const b=node('button','btn',p.root+(p.id===project?.id?'（当前）':''));b.type='button'
-    b.onclick=()=>{if(p.id===project?.id||confirmDiscard()){$('modal').close();void run(()=>openProject(p))}}
-    $('choices').append(b)
-  }
   if(conflict){const b=node('button','btn','另存为副本');b.type='button';b.onclick=()=>{
     $('modal').close();showDialog('note')
     dialogKind='copy';$('modalTitle').textContent='另存为副本';$('field').value=rel.split('/').at(-1).replace(/\.md$/i,'')+'-副本.md'
   };$('choices').append(b)}
   $('modal').showModal()
   if(move)void browseMove('')
-  else if(!choose&&!conflict){$('field').focus();if(rename)$('field').select()}
+  else if(!conflict){$('field').focus();if(rename)$('field').select()}
 }
 $('form').onsubmit=async ev=>{
-  ev.preventDefault();if(busy||saving||!project)return
+  ev.preventDefault();if(busy||saving||imagePending||!project)return
   const k=dialogKind
   const isManage=k==='rename'||k==='move'
   if(k!=='folder'&&k!=='note'&&k!=='copy'&&!isManage)return
   const name=$('field').value.trim()
   if(k==='move'&&!moveReady)return
   if(k!=='move'&&!name){$('error').textContent='请输入名称。';return}
-  if(k==='note'&&!confirmDiscard())return
   busy=true;buttons();$('confirm').disabled=true
   try{
     if(isManage){
@@ -549,20 +670,20 @@ $('form').onsubmit=async ev=>{
 $('cancel').onclick=()=>{if(!busy)$('modal').close()}
 $('modal').addEventListener('cancel',e=>{if(busy)e.preventDefault()})
 $('modal').addEventListener('close',()=>{moveEpoch++;management=null})
-$('project').onclick=()=>showDialog('projects')
-$('open').onclick=()=>void run(async()=>{
-  const p=await api('open')
-  if(!p)return
-  projects=await api('projects')
-  if(p.id===project?.id||confirmDiscard())await openProject(p)
-})
-$('folder').onclick=()=>showDialog('folder')
-$('note').onclick=()=>showDialog('note')
+$('open').onclick=async()=>{
+  if(transitionsBlocked())return
+  hideProjectMenu(true)
+  let picked
+  await run(async()=>{picked=await api('open');if(picked)projects=await api('projects')})
+  if(picked)requestProject(picked)
+}
+$('folder').onclick=()=>{if(!transitionsBlocked())showDialog('folder')}
+$('note').onclick=()=>{if(!transitionsBlocked())showDialog('note')}
 $('save').onclick=()=>void save()
 async function setEditorMode(m,focus=false){
   if(mode===m||!draft||loading||failedOpen)return
   await run(async()=>{
-    sync();navigation.remember();const mark=reading.get(project.id);mode=m;draft.setMode(m);await paintEditor(mark)
+    sync();navigation.remember();const mark=tabs.find(project.id,rel)?.mark??null;mode=m;draft.setMode(m);await paintEditor(mark)
     if(focus&&mounted)focusEditor(mounted)
   })
 }
@@ -648,7 +769,19 @@ window.addEventListener('compositionstart',()=>{composing=true},true)
 window.addEventListener('compositionend',()=>{composing=false},true)
 window.addEventListener('blur',()=>{composing=false})
 window.addEventListener('keydown',e=>{
-  if(composing||e.isComposing||$('modal').open||$('edit-dialog').open)return
+  if(composing||e.isComposing)return
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key==='Tab'||e.key.toLowerCase()==='w')){
+    e.preventDefault();e.stopImmediatePropagation()
+    if(e.repeat||transitionsBlocked()||$('project-menu').hidden===false)return
+    const rows=currentTabs(),i=rows.findIndex(t=>t.rel===rel)
+    if(e.key==='Tab'&&rows.length>1){
+      const next=i<0?(e.shiftKey?rows.length-1:0):(i+(e.shiftKey?-1:1)+rows.length)%rows.length
+      openTreeNote(rows[next].rel,'editor')
+    }
+    else if(e.key.toLowerCase()==='w'&&!e.shiftKey)closeTab(rows[i])
+    return
+  }
+  if($('modal').open||$('edit-dialog').open||$('draft-guard').open)return
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'&&mounted&&!loading&&!failedOpen){
     e.preventDefault();e.stopImmediatePropagation();navigation.openFind();return
   }
@@ -687,6 +820,14 @@ document.addEventListener('click',e=>{
 function decodeSafe(s){try{return decodeURIComponent(s)}catch{return null}}
 window.addEventListener('focus',()=>{if(project&&!busy)void drawTree()})
 window.addEventListener('pagehide',()=>navigation.remember())
+window.notes.onCloseCheck?.(()=>{
+  sync()
+  if(saving||busy||imagePending||composing)return {blocked:true,dirty:[]}
+  document.querySelector('.window').inert=true
+  return {blocked:false,dirty:tabs.dirty().map(tab=>{
+    const p=projects.find(x=>x.id===tab.project);return displayPath(p,tab.rel)||tab.rel
+  })}
+},()=>{document.querySelector('.window').inert=false})
 void run(async()=>{
   projects=await api('projects')
   let last

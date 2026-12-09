@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+  <defs><linearGradient id="linggan-ink" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#493881"/><stop offset="1" stop-color="#7a62b7"/></linearGradient></defs>
+  <rect x="1" y="1" width="46" height="46" rx="12" fill="url(#linggan-ink)"/>
+  <path d="M15 9h12l8 8v18a4 4 0 0 1-4 4H15a4 4 0 0 1-4-4V13a4 4 0 0 1 4-4Z" fill="#fffaf1"/>
+  <path d="M27 9v6a2 2 0 0 0 2 2h6Z" fill="#c5b6ed"/>
+  <path d="M23 18c.8 4.8 2.2 6.2 7 7-4.8.8-6.2 2.2-7 7-.8-4.8-2.2-6.2-7-7 4.8-.8 6.2-2.2 7-7Z" fill="#69519e"/>
+</svg>

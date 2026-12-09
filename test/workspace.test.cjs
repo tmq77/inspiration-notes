@@ -12,6 +12,11 @@ test('opens original files in separate projects, preserving BOM and CRLF',async 
  await ws.mkdir(one.id,'','随手记');await ws.create(one.id,'随手记','今天')
  const p=path.join(a,'随手记','今天.md');await fs.writeFile(p,'\ufeff# 旧笔记\r\n')
  const note=await ws.read(one.id,'随手记/今天.md');assert.equal(note.text,'# 旧笔记\n')
+ assert.equal(note.rel,'随手记/今天.md')
+ if(process.platform==='win32'){
+   await ws.create(one.id,'随手记','Journal')
+   assert.equal((await ws.read(one.id,'随手记/journal.MD')).rel,'随手记/Journal.md')
+ }
  assert.deepEqual(await ws.list(two.id,''),[])
  await ws.save(one.id,'随手记/今天.md',note.version,'# 新笔记\n')
  assert.equal(await fs.readFile(p,'utf8'),'\ufeff# 新笔记\r\n')

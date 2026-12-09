@@ -1,7 +1,9 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { Workspace } = require('./workspace.cjs')
+const { closeDecision } = require('./window-close.cjs')
+const windowIcon=nativeImage.createFromDataURL(require('./brand-window.cjs'))
 const dist = path.join(__dirname,'../dist')
 const trusted = 'inspiration://notes/index.html'
 protocol.registerSchemesAsPrivileged([{scheme:'inspiration',privileges:{standard:true,secure:true,supportFetchAPI:true}}])
@@ -13,7 +15,7 @@ function serveLocal() {
     return net.fetch(pathToFileURL(path.join(dist,url.pathname.slice(1))).href)
   })
 }
-let win, workspace, dirty=false, confirming=false
+let win, workspace, closeQuery, closeSeq=0, quitting=false
 const authorized = e => e.sender===win?.webContents && e.senderFrame?.url===trusted && e.senderFrame?.parent===null
 function handle(channel, fn) {
   ipcMain.handle('notes:'+channel,async (e,...args)=>{
@@ -25,20 +27,47 @@ function handle(channel, fn) {
     }
   })
 }
+function queryClose(w){
+  return new Promise(resolve=>{
+    const token=++closeSeq
+    const timer=setTimeout(()=>finish(null),1800)
+    function finish(state){
+      clearTimeout(timer)
+      if(closeQuery?.token===token)closeQuery=null
+      resolve(state)
+    }
+    closeQuery={token,finish}
+    w.webContents.send('notes:check-close',token)
+  })
+}
 function makeWindow() {
-  dirty=false
-  const w=win=new BrowserWindow({title:'灵感',width:1260,height:820,minWidth:760,minHeight:540,backgroundColor:'#f6f8fc',
+  let confirming=false,allowed=false
+  const w=win=new BrowserWindow({title:'灵感',width:1260,height:820,minWidth:760,minHeight:540,backgroundColor:'#fffefa',icon:windowIcon,
     autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}})
   w.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   w.webContents.on('will-navigate',e=>e.preventDefault())
   w.webContents.on('will-attach-webview',e=>e.preventDefault())
+  w.webContents.on('before-input-event',(_e,input)=>{
+    w.webContents.setIgnoreMenuShortcuts(Boolean((input.control||input.meta)&&!input.alt&&['tab','w'].includes(input.key?.toLowerCase())))
+  })
   w.on('close',e=>{
-    if(!dirty)return
+    if(allowed)return
     e.preventDefault()
     if(confirming)return
     confirming=true
-    void dialog.showMessageBox(w,{type:'warning',message:'还有未保存的改动。确定退出？',buttons:['返回编辑','放弃并退出'],defaultId:0,cancelId:0})
-      .then(({response})=>{if(response===1&&!w.isDestroyed()){dirty=false;w.close()}}).finally(()=>{confirming=false})
+    if(w.webContents.isCrashed()){
+      void dialog.showMessageBox(w,{type:'warning',message:'编辑界面已停止响应，未保存的改动可能丢失。',buttons:['取消','关闭窗口'],defaultId:0,cancelId:0})
+        .then(({response})=>{if(response===1&&!w.isDestroyed()){allowed=true;if(quitting)app.quit();else w.close()}else quitting=false})
+        .catch(()=>{quitting=false}).finally(()=>{confirming=false})
+      return
+    }
+    void closeDecision(()=>queryClose(w),options=>dialog.showMessageBox(w,options)).then(ok=>{
+      if(ok&&!w.isDestroyed()){allowed=true;if(quitting)app.quit();else w.close()}
+      else quitting=false
+    }).catch(()=>{quitting=false}).finally(()=>{
+      confirming=false
+      if(!allowed&&!w.isDestroyed())w.webContents.send('notes:resume-close')
+    })
   })
   w.on('closed',()=>{if(win===w)win=null})
   void w.loadURL(trusted)
@@ -57,7 +86,12 @@ else {
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
     for(const method of ['list','mkdir','create','read','save','image','relocate'])handle(method,(...args)=>workspace[method](...args))
-    ipcMain.on('notes:dirty',(e,b)=>{if(authorized(e))dirty=b===true})
+    ipcMain.on('notes:close-state',(e,token,value)=>{
+      if(!authorized(e)||closeQuery?.token!==token||!closeQuery)return
+      const valid=value&&typeof value.blocked==='boolean'&&Array.isArray(value.dirty)&&value.dirty.every(x=>typeof x==='string')
+      closeQuery.finish(valid?value:null)
+    })
+    app.on('before-quit',()=>{quitting=true})
     makeWindow()
     app.on('activate',()=>{if(!win)makeWindow()})
   }).catch(()=>{dialog.showErrorBox('灵感无法启动','无法读取本地配置。请检查应用数据目录权限。');app.quit()})

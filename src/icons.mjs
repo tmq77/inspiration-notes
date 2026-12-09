@@ -1,13 +1,18 @@
 const paths = {
   spark:'M12 2.5 14.6 9.4 21.5 12l-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6L12 2.5Z',
-  file:'M6 3h8l4 4v14H6z M14 3v5h4 M9 12h6 M9 16h6',
+  file:'M7 3.5h6.2L18.5 9v10a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5ZM13 3.8V9h5.2m-9.1 4.2h5.8m-5.8 3.4h5.8',
   'file-plus':'M6 3h8l4 4v14H6z M14 3v5h4 M9 14h6 M12 11v6',
-  folder:'M3 6h7l2 2h9v11H3z',
+  folder:'M3 7a1.6 1.6 0 0 1 1.6-1.6H9l2.4 2.5h8A1.6 1.6 0 0 1 21 9.5V18a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 18z',
   'folder-open':'M3 18V6h7l2 2h8v3 M3 18l3-7h16l-3 7H3z',
   'folder-plus':'M3 6h7l2 2h9v11H3z M9 14h6 M12 11v6',
   root:'M4 7h16v11H4z M7 11h5',
   right:'m9 6 6 6-6 6',
   down:'m6 9 6 6 6-6',
+  up:'m6 15 6-6 6 6',
+  close:'m7 7 10 10M17 7 7 17',
+  check:'m5 12 4 4 10-9',
+  outline:'M9 6h10M9 12h10M9 18h10M5 6h.1M5 12h.1M5 18h.1',
+  format:'M4 6h16m-8 0v13m-3 0h6M4 6v3m16-3v3',
   pen:'m4 17 10.5-10.5 3 3L7 20H4v-3z m12-12 1.5-1.5a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L19 8z',
   split:'M3 5h18v14H3z M12 5v14',
   code:'m8 7-5 5 5 5 M16 7l5 5-5 5 M14 5l-4 14',
@@ -19,6 +24,7 @@ export function icon(name,extra='') {
   svg.setAttribute('viewBox','0 0 24 24')
   svg.setAttribute('class',extra?'icon '+extra:'icon')
   svg.setAttribute('aria-hidden','true')
+  svg.setAttribute('focusable','false')
   const p=document.createElementNS(ns,'path')
   p.setAttribute('d',paths[name])
   svg.append(p)

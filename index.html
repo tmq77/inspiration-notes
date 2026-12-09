@@ -1,8 +1,8 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>灵感</title></head><body>
 <div class="window" aria-label="灵感桌面应用">
   <aside class="sidebar" aria-label="项目目录">
-    <div class="brand"><span class="brandmark" data-icon="spark"></span>灵感</div>
-    <button class="project" id="project" aria-label="切换项目" aria-haspopup="dialog"></button>
+    <div class="brand"><span class="brandmark" id="brandmark" aria-hidden="true"></span>灵感</div>
+    <button type="button" class="project-heading" id="project-head" aria-label="选择项目根目录" title="选择项目根目录"><strong id="project-name"></strong><small id="project-root"></small></button>
     <div class="treebar">
       <h2>文件</h2>
       <div class="treeactions">
@@ -11,14 +11,21 @@
       </div>
     </div>
     <div id="tree"></div>
-    <div class="sidefoot"><button type="button" class="open-folder" id="open" data-icon="folder-open">打开文件夹</button></div>
+    <div class="sidefoot">
+      <div id="project-menu" class="project-popover" hidden>
+        <div class="project-kicker">本地项目</div><div id="project-list"></div>
+        <button type="button" class="open-folder" id="open" data-icon="folder-open">打开文件夹…</button>
+      </div>
+      <button type="button" class="project" id="project" aria-label="切换项目" aria-expanded="false" aria-controls="project-menu"></button>
+    </div>
   </aside>
   <main>
+    <nav id="tabs" class="paper-tabs" aria-label="打开的笔记" hidden></nav>
     <header class="docbar">
       <div class="doc-title"><span class="doc-icon" data-icon="file"></span><div class="doc-meta"><div id="doc-name">工作区</div><div class="crumb" id="crumb"></div></div></div>
       <div class="doc-actions" id="doc-actions" hidden>
-        <button type="button" id="outline-toggle" class="btn" aria-expanded="false" aria-controls="outline">大纲</button>
-        <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu">格式</button>
+        <button type="button" id="outline-toggle" class="btn" aria-expanded="false" aria-controls="outline" data-icon="outline">大纲</button>
+        <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu" data-icon="format">格式</button>
         <div class="modes" role="group" aria-label="编辑模式">
           <button type="button" id="visual" data-icon="pen" aria-pressed="true" disabled>所见即所得</button>
           <button type="button" id="split" data-icon="split" aria-pressed="false" disabled>双栏</button>
@@ -29,14 +36,14 @@
     <div id="editor-stage" class="editor-stage" aria-busy="false">
       <div class="editor" id="editor"></div>
       <aside id="outline" class="outline-panel" aria-label="文档大纲" hidden>
-        <div class="outline-top"><strong>文档大纲</strong><button id="outline-close" class="icon-btn" aria-label="收起大纲" type="button">×</button></div>
+        <div class="outline-top"><strong>文档大纲</strong><button id="outline-close" class="icon-btn" aria-label="收起大纲" type="button" data-icon="close"></button></div>
         <nav id="outline-list" aria-label="标题列表"></nav>
       </aside>
       <div id="find-bar" class="find-bar" role="search" aria-label="文档内查找" hidden>
         <input id="find-query" maxlength="256" autocomplete="off" spellcheck="false" aria-label="查找当前笔记">
         <output id="find-count" aria-live="polite"></output>
-        <button id="find-prev" class="icon-btn" type="button" aria-label="上一处" title="上一处 (Shift+Enter)">↑</button>
-        <button id="find-next" class="icon-btn" type="button" aria-label="下一处" title="下一处 (Enter)">↓</button>
+        <button id="find-prev" class="icon-btn" type="button" aria-label="上一处" title="上一处 (Shift+Enter)" data-icon="up"></button>
+        <button id="find-next" class="icon-btn" type="button" aria-label="下一处" title="下一处 (Enter)" data-icon="down"></button>
         <button id="find-close" class="icon-btn" type="button" aria-label="关闭查找">×</button>
       </div>
       <div id="note-loading" class="note-overlay loading-note" role="status" hidden>
@@ -77,5 +84,10 @@
     <div id="edit-error" class="error" aria-live="polite"></div>
     <div class="actions"><button type="button" class="btn" id="edit-cancel">取消</button><button type="submit" class="solid" id="edit-apply">插入</button></div>
   </form>
+</dialog>
+<dialog id="draft-guard" aria-labelledby="draft-guard-title">
+  <h2 id="draft-guard-title"></h2>
+  <ul id="draft-guard-files"></ul>
+  <div class="actions"><button type="button" class="btn" id="draft-cancel">返回编辑</button><button type="button" class="solid" id="draft-confirm"></button></div>
 </dialog>
 <script type="module" src="/src/renderer.mjs"></script></body></html>

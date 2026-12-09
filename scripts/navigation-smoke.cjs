@@ -62,6 +62,7 @@ const assert=require('node:assert/strict')
     await page.locator('#note-loading').waitFor({state:'hidden'})
     release()
     assert.equal(await page.locator('#editor-stage').getAttribute('aria-busy'),'false')
+    assert(!(await page.locator('#doc-actions').textContent()).includes(String.fromCharCode(92)+'n'))
     await page.locator('#outline-toggle').click()
     await file('总结').nth(1).click()
     await page.waitForFunction(()=>{

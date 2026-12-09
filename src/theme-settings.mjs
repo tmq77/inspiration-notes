@@ -1,12 +1,49 @@
 import { defaultTheme,palette,parseSeed,presets,ThemePreference } from './theme-model.mjs'
 
+import { defaultTypography,normalizeTypography,renderTypography,sameTypography,typographyFaces,typographyLimits } from './typography.mjs'
+
 export function initThemeSettings({$,beforeOpen}){
   let storage
   try{storage=window.localStorage}catch{}
   const prefs=new ThemePreference(storage)
   const dialog=$('settings'),hex=$('theme-hex'),picker=$('theme-picker')
   const apply=$('theme-apply'),feedback=$('theme-error'),live=$('theme-live')
-  let preview=prefs.current,invalid=false
+  const font=$('type-font'),size=$('type-size'),leading=$('type-leading'),typeError=$('type-error')
+  const colourNav=$('settings-color-nav'),typeNav=$('settings-type-nav')
+  let preview=prefs.current,type=prefs.typography,invalid=false,section='colour'
+  const {minSize,maxSize,minLeading,maxLeading}=typographyLimits
+  size.min=minSize;size.max=maxSize;size.step=1
+  leading.min=minLeading;leading.max=maxLeading;leading.step=0.01
+  for(const face of typographyFaces)font.add(new Option(face.name,face.id))
+  function applyTypography(value){
+    type=normalizeTypography(value)
+    font.value=type.font;size.value=type.size;leading.value=type.lineHeight
+    $('type-size-value').value=type.size+' px'
+    $('type-leading-value').value=type.lineHeight.toFixed(2)
+    $('type-caption').textContent=typographyFaces.find(f=>f.id===type.font).name
+    typeError.textContent=''
+    renderTypography(type,document.documentElement)
+    status()
+  }
+  function syncTypography(){applyTypography({font:font.value,size:size.valueAsNumber,lineHeight:leading.valueAsNumber})}
+  font.addEventListener('change',syncTypography)
+  size.addEventListener('input',syncTypography)
+  leading.addEventListener('input',syncTypography)
+  function presentSection(next){
+    section=next
+    const isType=next==='type'
+    $('settings-color').hidden=isType;$('settings-type').hidden=!isType
+    $('settings-heading').textContent=isType?'笔记排版':'外观'
+    $('settings-lead').textContent=isType?'把正文调到自己读起来舒服的样子。':'选一个主色，整本手账跟着换色。'
+    apply.textContent=isType?'应用排版':'应用主题'
+    for(const [nav,on] of [[colourNav,!isType],[typeNav,isType]]){
+      if(on)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current')
+    }
+    dialog.querySelector('.settings-scroll').scrollTop=0
+    status()
+  }
+  colourNav.onclick=()=>presentSection('colour')
+  typeNav.onclick=()=>presentSection('type')
   function renderPalette(theme){
     const root=document.documentElement
     for(const [role,value] of Object.entries(palette(theme.seed)))root.style.setProperty('--'+role,value)
@@ -27,8 +64,8 @@ export function initThemeSettings({$,beforeOpen}){
   function status(){
     hex.setAttribute('aria-invalid',String(invalid));apply.disabled=invalid
     for(const b of $('theme-presets').children)b.setAttribute('aria-pressed',String(b.dataset.preset===preview.id))
-    const changed=preview.id!==prefs.current.id||preview.seed!==prefs.current.seed
-    live.textContent=changed?'正在预览 · 尚未应用':'当前主题已应用'
+    const changed=preview.id!==prefs.current.id||preview.seed!==prefs.current.seed||!sameTypography(type,prefs.typography)
+    live.textContent=invalid&&section==='type'?'请先修正主题配色中的 HEX 值':changed?'正在预览 · 尚未应用':section==='type'?'当前排版已应用':'当前主题已应用'
     $('theme-caption').textContent=presets.find(p=>p.id===preview.id)?.name??'自定义'
   }
   function choose(theme,{keepInput=false}={}){
@@ -38,21 +75,22 @@ export function initThemeSettings({$,beforeOpen}){
     picker.value=theme.seed
     renderPalette(preview);status()
   }
+  function restore(){choose(prefs.current);applyTypography(prefs.typography)}
   function settleCancel(){
-    choose(prefs.current)
+    restore()
     dialog.close()
   }
   $('settings-open').onclick=()=>{
     if(dialog.open||beforeOpen?.()===false)return
-    choose(prefs.current)
+    restore()
     dialog.showModal()
     $('settings-heading').focus({preventScroll:true})
   }
   $('settings-close').onclick=settleCancel
   $('theme-cancel').onclick=settleCancel
-  $('theme-reset').onclick=()=>choose(defaultTheme)
+  $('theme-reset').onclick=()=>section==='type'?applyTypography(defaultTypography):choose(defaultTheme)
   dialog.addEventListener('cancel',e=>{e.preventDefault();settleCancel()})
-  dialog.addEventListener('close',()=>{if(!dialog.open){choose(prefs.current);$('settings-open').focus({preventScroll:true})}})
+  dialog.addEventListener('close',()=>{if(!dialog.open){restore();$('settings-open').focus({preventScroll:true})}})
   picker.addEventListener('input',()=>{const seed=parseSeed(picker.value);if(seed)choose({id:'custom',seed})})
   hex.addEventListener('input',()=>{
     const seed=parseSeed(hex.value)
@@ -64,9 +102,9 @@ export function initThemeSettings({$,beforeOpen}){
   hex.addEventListener('blur',()=>{if(!invalid)hex.value=preview.seed})
   $('theme-form').addEventListener('submit',e=>{
     e.preventDefault();if(invalid)return
-    try{prefs.commit(preview)}
-    catch{feedback.textContent='外观设置未能保存，请重试。';return}
+    try{prefs.commit(preview,type)}
+    catch{(section==='type'?typeError:feedback).textContent='外观设置未能保存，请重试。';return}
     dialog.close()
   })
-  choose(prefs.current)
+  restore()
 }

@@ -93,9 +93,10 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0
 .cm-editor .cm-content{padding:14px 14px 45px 5px}
 .cm-editor .cm-gutters{padding-top:0;background:var(--wash);border-right:1px solid var(--line);color:var(--muted)}
 .cm-editor .cm-activeLine,.cm-editor .cm-activeLineGutter{background:var(--wash)}
-.paper{--content-inset:clamp(23px,5vw,56px);max-width:770px;min-height:100%;margin:0 auto;padding:51px var(--content-inset) 96px;overflow-wrap:anywhere;background:var(--paper);color:var(--ink);font:15px/1.83 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei","PingFang SC",sans-serif}
+.paper{--content-inset:clamp(23px,5vw,56px);max-width:770px;min-height:100%;margin:0 auto;padding:51px var(--content-inset) 96px;overflow-wrap:anywhere;background:var(--paper);color:var(--ink);font:var(--note-size)/var(--note-leading) var(--note-font)}
 .split .paper{padding:26px clamp(18px,3vw,39px) 65px}
-.paper .milkdown{background:transparent;
+.paper .milkdown{background:transparent;font-size:inherit;line-height:inherit;
+  --crepe-font-default:var(--note-font);--crepe-font-title:var(--note-font);--crepe-font-code:var(--note-mono);
   --crepe-color-background:var(--paper);--crepe-color-on-background:var(--ink);
   --crepe-color-surface:var(--wash);--crepe-color-surface-low:var(--raised);
   --crepe-color-on-surface:var(--ink);--crepe-color-on-surface-variant:var(--muted);
@@ -105,7 +106,7 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0
   --crepe-color-inline-area:var(--wash);--crepe-color-inline-code:var(--accent);
   --crepe-color-hover:var(--hover);--crepe-color-selected:var(--active)
 }
-.paper .milkdown .ProseMirror{padding:0;border:0;font-size:inherit;line-height:inherit}
+.paper .milkdown .ProseMirror{padding:0;border:0;font-family:var(--note-font);font-size:inherit;line-height:inherit}
 .paper :is(.ProseMirror h1,h1){font-size:clamp(27px,3.2vw,39px);font-weight:750;line-height:1.28;letter-spacing:-.03em;margin:0 0 21px}
 .paper :is(.ProseMirror h2,h2){font-size:23px;line-height:1.38;letter-spacing:-.015em;margin:30px 0 12px}
 .paper :is(.ProseMirror h3,h3){font-size:18px;margin:23px 0 9px}
@@ -114,7 +115,7 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0
 .paper blockquote{background:var(--wash);border-left:3px solid var(--control-edge);margin:16px 0;padding:6px 14px;color:var(--ink)}
 .paper blockquote p:last-child{margin-bottom:0}
 .paper pre{background:var(--wash);padding:12px 14px;border-radius:8px;white-space:pre-wrap}
-.paper code{font-family:"Cascadia Code",Consolas,monospace;font-size:.9em}
+.paper code{font-family:var(--note-mono);font-size:.9em}
 .paper img{max-width:100%;height:auto}
 .paper a{color:var(--accent)}
 .paper table{margin:12px 0;max-width:100%;border-collapse:collapse}

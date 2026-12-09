@@ -95,15 +95,16 @@
   <div class="settings-frame">
     <aside class="settings-nav" aria-label="设置分类">
       <h2 id="settings-title">设置</h2>
-      <span class="settings-section" aria-current="page" data-icon="palette">外观</span>
+      <button type="button" id="settings-color-nav" class="settings-section" aria-current="page" aria-controls="settings-color" data-icon="palette">主题配色</button>
+      <button type="button" id="settings-type-nav" class="settings-section" aria-controls="settings-type" data-icon="format">笔记排版</button>
     </aside>
     <form id="theme-form" class="settings-main" novalidate>
       <header class="settings-head">
-        <div><span class="settings-kicker">个性化</span><h2 id="settings-heading" tabindex="-1">外观</h2><p>选一个主色，整本手账跟着换色。</p></div>
+        <div><span class="settings-kicker">个性化</span><h2 id="settings-heading" tabindex="-1">外观</h2><p id="settings-lead">选一个主色，整本手账跟着换色。</p></div>
         <button class="icon-btn" type="button" id="settings-close" title="关闭设置" aria-label="关闭设置" data-icon="close"></button>
       </header>
       <div class="settings-scroll">
-        <div class="settings-columns">
+        <div id="settings-color" class="settings-columns">
           <section class="theme-options" aria-labelledby="theme-title">
             <h3 id="theme-title">预设主题</h3>
             <div id="theme-presets" class="theme-presets" role="group" aria-label="预设主题"></div>
@@ -120,6 +121,31 @@
               <div class="mini-sidebar"><span class="mini-brand">✦</span><span class="mini-item active">随手记</span><span class="mini-item">阅读笔记</span><span class="mini-item">旅行清单</span></div>
               <div class="mini-page"><div class="mini-tabs"><span>今日一页</span></div><div class="mini-doc"><strong>写下一点灵感</strong><span class="mini-line"></span><span class="mini-line short"></span><span class="mini-save">保存</span></div></div>
             </div>
+          </section>
+        </div>
+        <div id="settings-type" class="settings-columns" hidden>
+          <section class="type-settings" aria-labelledby="type-title">
+            <h3 id="type-title">笔记字体</h3>
+            <label class="type-field">字体<select id="type-font" aria-label="笔记字体"></select></label>
+            <label class="type-field">
+              <span class="type-field-head"><span>正文字号</span><output id="type-size-value" for="type-size">15 px</output></span>
+              <input type="range" id="type-size" aria-label="正文字号">
+            </label>
+            <label class="type-field">
+              <span class="type-field-head"><span>正文行距</span><output id="type-leading-value" for="type-leading">1.83</output></span>
+              <input type="range" id="type-leading" aria-label="正文行距">
+            </label>
+            <p class="type-hint">适用于所见即所得和预览正文，Markdown 原文与代码仍用等宽字体。</p>
+            <p class="error" id="type-error" aria-live="polite"></p>
+          </section>
+          <section class="theme-preview type-preview" aria-labelledby="type-preview-title">
+            <div class="theme-preview-heading"><h3 id="type-preview-title">同一段文字，即时预览</h3><span id="type-caption"></span></div>
+            <article id="type-sample">
+              <span class="type-sample-meta">手账 / 傍晚</span>
+              <h4>留一页给今天</h4>
+              <p>散步回来，窗沿还留着一点暖光。我泡了杯茶，把今天看见的云记在手账里。</p>
+              <p>12:30 · 雨停了，街角的花也开了。</p>
+            </article>
           </section>
         </div>
       </div>

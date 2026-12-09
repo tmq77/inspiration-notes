@@ -2,7 +2,7 @@
 
 Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实文件夹；笔记不导入数据库，也不会被搬到另一个目录。
 
-## 当前版本：0.7
+## 当前版本：0.8
 
 一个项目对应一个真实文件夹。可在目录树内新建、重命名和移动笔记或文件夹，使用所见即所得或 Markdown 双栏编辑，并保存回原文件。文件重名不会覆盖，移动也不会自动改写旧笔记。两种模式都可粘贴或拖入本地图片，保存时写到笔记同级的 `assets/`。
 
@@ -12,11 +12,13 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 当前项目支持顶部纸页标签；不同标签可独立编辑，切换项目可保留未保存草稿。左下角打开「设置 → 外观」可切换预设主题，或通过调色盘和 HEX 自定义主色。应用后跨启动保留；原 Markdown 文件不变。
 
+设置中的「笔记排版」提供系统默认、975 圆体 SC、思源宋体 SC，以及正文字号和行距。两款内置字体可离线使用，不需要安装到系统；仅用于笔记可视化正文与预览，代码与 Markdown 源码保留等宽。
+
 每版的范围和验证记录见 [版本迭代记录](CHANGELOG.md)。
 
 ## 开发与打包
 
-要求 Node.js 22.12 或更高的兼容 LTS 版本。安装依赖需要联网；应用运行不需要联网。
+要求 Node.js 22.12 或更高的兼容 LTS 版本。安装依赖和首次构建需要联网；首次构建从上游取得固定版本的字体原文件并校验 SHA-256，同一份有效缓存后续构建无需重新下载。字体及许可证会随构建输出，应用运行不需要联网。
 
 ```sh
 npm ci
@@ -25,6 +27,11 @@ npm start
 ```
 
 `npm run pack:win` 在 `release/` 生成 Windows x64 安装包。安装包未配置代码签名。Windows 打包仅在明确授权后手动执行；GitHub Actions 的 Windows package 不会随推送触发。macOS 尚未发布。
+
+## 内置字体授权
+
+- 975 圆体 SC 400W：[LXGW 官方发布 26.07.26](https://github.com/lxgw/975Yuan/releases/tag/26.07.26) · [原授权文本](public/assets/OFL-975-Yuan-SC.txt)
+- 思源宋体 SC（Source Han Serif CN Regular）：[Adobe 官方发布 2.003R](https://github.com/adobe-fonts/source-han-serif/releases/tag/2.003R) · [原授权文本](public/assets/OFL-Source-Han-Serif-CN.txt)
 
 ## 验证
 

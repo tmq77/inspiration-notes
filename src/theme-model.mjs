@@ -1,3 +1,5 @@
+import { defaultTypography,normalizeTypography,sameTypography } from './typography.mjs'
+
 export const presets=Object.freeze([
   Object.freeze({id:'paper',name:'纸页紫',seed:'#57428E'}),
   Object.freeze({id:'moss',name:'墨绿',seed:'#22654D'}),
@@ -78,19 +80,27 @@ function resolveTheme(value){
 export class ThemePreference{
   #storage
   #current=defaultTheme
+  #typography=defaultTypography
   constructor(storage){
     this.#storage=storage
     try{
       const saved=JSON.parse(storage?.getItem(themeStorageKey)??'null')
-      if(saved?.version===1)this.#current=resolveTheme(saved)??defaultTheme
+      if(saved?.version===1){
+        this.#current=resolveTheme(saved)??defaultTheme
+        this.#typography=normalizeTypography(saved.typography)
+      }
     }catch{}
   }
   get current(){return {...this.#current}}
-  commit(input){
+  get typography(){return {...this.#typography}}
+  commit(input,typography=this.#typography){
     const next=resolveTheme(input)
     if(!next)throw new TypeError('无效的主题')
     if(!this.#storage)throw new Error('外观设置存储不可用')
-    this.#storage.setItem(themeStorageKey,JSON.stringify({version:1,...next}))
-    this.#current=next
+    const type=normalizeTypography(typography)
+    const saved={version:1,...next}
+    if(!sameTypography(type,defaultTypography))saved.typography=type
+    this.#storage.setItem(themeStorageKey,JSON.stringify(saved))
+    this.#current=next;this.#typography=type
   }
 }

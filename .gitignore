@@ -3,3 +3,6 @@ dist/
 release/
 *.log
 .DS_Store
+
+# Verified upstream font cache, emitted into dist/assets at build time.
+/src/fonts/

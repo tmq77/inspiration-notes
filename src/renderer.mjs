@@ -17,6 +17,7 @@ import { TabBook,tabCaption } from './tabs.mjs'
 import brandSvg from './brand.svg?raw'
 import './theme.css'
 import './settings.css'
+import './typography.css'
 import { initThemeSettings } from './theme-settings.mjs'
 
 const $=id=>document.getElementById(id)

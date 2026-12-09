@@ -1,0 +1,43 @@
+@font-face{
+  font-family:"Inspiration Yuan";
+  src:url("./fonts/LXGW975YuanSC-400W.ttf") format("truetype");
+  font-style:normal;font-weight:400;font-display:swap
+}
+@font-face{
+  font-family:"Inspiration Song";
+  src:url("./fonts/SourceHanSerifCN-Regular.otf") format("opentype");
+  font-style:normal;font-weight:400;font-display:swap
+}
+:root{
+  --note-system:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  --note-mono:"Cascadia Code",Consolas,"SFMono-Regular",Menlo,monospace;
+  --note-font:var(--note-system);--note-size:15px;--note-leading:1.83
+}
+:root[data-note-font="yuan"]{--note-font:"Inspiration Yuan",var(--note-system)}
+:root[data-note-font="song"]{--note-font:"Inspiration Song","Songti SC",var(--note-system)}
+.paper .milkdown .ProseMirror :is(code,pre,.code-block .cm-editor,.code-block .cm-content){font-family:var(--note-mono)}
+.settings-nav .settings-section{width:100%;text-align:left;margin-bottom:4px;background:none;color:var(--muted)}
+.settings-nav .settings-section:hover{background:var(--hover)}
+.settings-nav .settings-section[aria-current="page"]{background:var(--active);color:var(--accent)}
+.type-settings h3{margin-bottom:14px}
+.type-field{display:block;margin:0 0 17px;color:var(--ink);font-size:13px}
+.type-field select{
+  display:block;width:100%;min-height:36px;margin-top:5px;padding:6px 10px;border:1px solid var(--control-edge);
+  border-radius:7px;background:var(--raised);color:var(--ink);font:inherit
+}
+.type-field select:focus-visible,.type-field input:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.type-field-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-weight:620}
+.type-field output{font-size:11px;color:var(--accent);font-variant-numeric:tabular-nums;font-weight:650}
+.type-field input[type="range"]{width:100%;padding:0;margin:7px 0 0;border:0;background:transparent;cursor:pointer}
+.type-hint{line-height:1.55;margin:0 0 4px!important;font-size:12px!important}
+#type-error{margin:0}
+#type-sample{
+  background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:15px 14px 9px;min-height:162px;
+  font:var(--note-size)/var(--note-leading) var(--note-font);overflow-wrap:anywhere
+}
+.type-sample-meta{display:block;margin-bottom:5px;font:650 10px "Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;color:var(--accent)}
+#type-sample h4{margin:0 0 6px;font-size:1.18em;line-height:1.35}
+#type-sample p{color:var(--ink);font:inherit;margin:0 0 7px}
+@media(max-width:630px){
+  .settings-nav .settings-section{width:auto;margin:0}
+}

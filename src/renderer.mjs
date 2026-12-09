@@ -83,7 +83,10 @@ import { initThemeSettings } from './theme-settings.mjs'
 
 const $=id=>document.getElementById(id)
 const wordStats=createWordStats($('word-stats'))
+import { mountToolbarTips } from './toolbar-tips.mjs'
+import './toolbar.css'
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
+mountToolbarTips(document.getElementById('doc-actions'),document.getElementById('doc-action-tip'))
 $('brandmark').innerHTML=brandSvg
 const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(installFlowchartFence).use(markdownCallouts).use(documentBlocks).use(citationMarkdown).use(markdownInlineExtensions)
 watchPlots($('editor'),{

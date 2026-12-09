@@ -79,7 +79,6 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0
 .btn,.solid{padding:6px 12px;border:1px solid var(--line);background:var(--raised);font-size:13px;white-space:nowrap}
 .solid:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .solid:not(:disabled):hover{background:var(--accent-strong)}
-.save{min-width:61px}
 .editor{min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .editor.split{grid-template-columns:1fr 1fr}
 .pane{min-height:0;min-width:0;overflow:auto}
@@ -144,7 +143,7 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 .error{color:#a1353d;font-size:12px;margin-top:5px;min-height:16px}
 .toast{position:fixed;right:17px;bottom:42px;background:var(--ink);color:var(--on-accent);padding:9px 13px;border-radius:8px;font-size:12px;z-index:5;max-width:calc(100vw - 34px)}
 @media(max-width:960px){.docbar{padding-inline:13px}.doc-icon{display:none}.paper{--content-inset:28px}.doc-actions{gap:6px}}
-@media(max-width:790px){.window{grid-template-columns:192px minmax(0,1fr)}.modes .icon{display:none}.split .paper{padding-inline:19px}}
+@media(max-width:790px){.window{grid-template-columns:192px minmax(0,1fr)}.split .paper{padding-inline:19px}}
 
 .paper .milkdown .ProseMirror blockquote{padding:6px 14px;position:relative}
 .paper .milkdown .ProseMirror blockquote::before{display:none}
@@ -236,13 +235,10 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 .dirty-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);position:absolute}
 .tab-close:is(:hover,:focus-visible) .dirty-dot{visibility:hidden}
 .tab-close:hover,.tab-open:hover{background:var(--active)}
-.doc-actions>.btn{display:flex;align-items:center;gap:4px}
-.doc-actions>.btn .icon{width:13px;height:13px}
 .editor-stage{grid-row:3}
 main>footer{grid-row:4}
 #draft-guard-files{padding-left:1.4rem;max-height:min(245px,35dvh);overflow:auto;overflow-wrap:anywhere;color:var(--muted);margin:0 0 15px}
 @media(max-width:940px){
-  .doc-actions>.btn{gap:0}.doc-actions>.btn .icon{display:none}
   .paper-tab{max-width:195px}
 }
 

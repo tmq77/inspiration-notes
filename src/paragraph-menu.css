@@ -13,8 +13,7 @@
 .paragraph-alert-dot{width:7px;height:7px;border-radius:50%;background:var(--bullet)}
 .paragraph-alert-dot.note{--bullet:#1666b8}.paragraph-alert-dot.tip{--bullet:#21834a}.paragraph-alert-dot.important{--bullet:#7345bf}.paragraph-alert-dot.warning{--bullet:#926400}.paragraph-alert-dot.caution{--bullet:#bc2942}
 @media(max-width:500px){.paragraph-menu-grid{columns:1}}
-@media(max-width:870px){#paragraph-button{padding-inline:6px}.doc-actions{gap:4px}.docbar{gap:7px}}
+@media(max-width:870px){.doc-actions{gap:4px}.docbar{gap:7px}}
 @media(max-width:865px){
-  .doc-actions{flex:1;min-width:0;flex-wrap:wrap;justify-content:flex-end;row-gap:4px}
   .doc-title{min-width:84px;max-width:34%}
 }

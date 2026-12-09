@@ -10,8 +10,6 @@
 .window[data-focus-mode="true"] .editor-stage{grid-template-columns:minmax(0,1fr)}
 #focus-toggle[aria-pressed=true]{background:var(--active);color:var(--accent);border-color:var(--control-edge)}
 .width-control{position:relative;min-width:0}
-#width-trigger{display:flex;align-items:center;gap:4px}
-#width-trigger .icon{width:13px;height:13px}
 .width-menu{
   position:absolute;z-index:16;right:0;top:calc(100% + 6px);min-width:115px;padding:4px;border:1px solid var(--line);
   border-radius:8px;background:var(--raised);box-shadow:0 7px 20px var(--shadow)
@@ -28,4 +26,3 @@
 .split-handle:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .editor[data-resizing="true"]{cursor:col-resize;user-select:none}
 #font-feedback{font-size:11px;color:var(--muted);white-space:nowrap}
-@media(max-width:865px){#width-trigger{gap:0}#width-trigger .icon{display:none}.doc-actions{gap:5px}.doc-actions .btn{padding-inline:8px}}

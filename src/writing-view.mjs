@@ -8,8 +8,8 @@ export function createWritingView({$,root,preserve}){
   let focused=false
   function paintWidth(id){
     app.dataset.paperWidth=id
-    $('width-value').textContent=paperWidths[id]
-    width.title='正文宽度：'+paperWidths[id]
+    width.dataset.tooltip='正文宽度：'+paperWidths[id]
+    width.setAttribute('aria-description','当前：'+paperWidths[id])
     for(const b of menu.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.width===id))
   }
   function closeMenu(returnFocus=false){
@@ -51,7 +51,7 @@ export function createWritingView({$,root,preserve}){
       app.dataset.focusMode=String(on)
       toggle.setAttribute('aria-pressed',String(on))
       const label=on?'退出专注':'专注'
-      $('focus-label').textContent=label;toggle.setAttribute('aria-label',label)
+      toggle.setAttribute('aria-label',label)
     })
     if(moveFocus)toggle.focus({preventScroll:true})
   }

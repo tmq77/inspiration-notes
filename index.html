@@ -45,24 +45,26 @@
     <nav id="tabs" class="paper-tabs" aria-label="打开的笔记" hidden></nav>
     <header class="docbar">
       <div class="doc-title"><span class="doc-icon" data-icon="file"></span><div class="doc-meta"><div id="doc-name">工作区</div><div class="crumb" id="crumb"></div></div></div>
-      <div class="doc-actions" id="doc-actions" hidden><button type="button" class="btn note-return-link" id="return-link-origin" hidden>↶ 返回原处</button>
-        <button type="button" id="outline-toggle" class="btn" aria-expanded="false" aria-controls="outline" data-icon="outline">大纲</button>
-        <button type="button" class="icon-btn" id="note-bookmarks-trigger" aria-label="文内书签" title="文内书签" data-icon="bookmark" disabled></button>
-        <button type="button" id="paragraph-button" class="btn" aria-haspopup="menu" aria-expanded="false" aria-controls="paragraph-menu" data-icon="format">段落</button>
-        <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu" data-icon="format">格式</button>
+      <div class="doc-actions" id="doc-actions" role="group" aria-label="正文操作" hidden>
+        <button type="button" class="btn note-return-link" id="return-link-origin" aria-label="返回原处" data-icon="undo" hidden></button>
+        <button type="button" id="outline-toggle" class="btn" aria-label="大纲" aria-expanded="false" aria-controls="outline" data-icon="outline"></button>
+        <button type="button" class="icon-btn" id="note-bookmarks-trigger" aria-label="文内书签" data-icon="bookmark" disabled></button>
+        <button type="button" id="paragraph-button" class="btn" aria-label="段落" aria-haspopup="menu" aria-expanded="false" aria-controls="paragraph-menu" data-icon="paragraph"></button>
+        <button type="button" id="format" class="btn" aria-label="格式" aria-expanded="false" aria-controls="format-menu" data-icon="format"></button>
         <div class="width-control">
-          <button type="button" id="width-trigger" class="btn" aria-label="正文宽度" aria-expanded="false" aria-controls="width-menu" data-icon="width"><span id="width-value">标准</span></button>
+          <button type="button" id="width-trigger" class="btn" aria-label="正文宽度" aria-expanded="false" aria-controls="width-menu" data-icon="width"></button>
           <div id="width-menu" class="width-menu" role="group" aria-label="正文宽度选项" hidden></div>
         </div>
-        <button type="button" id="focus-toggle" class="btn" aria-label="专注" aria-pressed="false" data-icon="focus"><span id="focus-label">专注</span></button>
+        <button type="button" id="focus-toggle" class="btn" aria-label="专注" aria-pressed="false" data-icon="focus"></button>
         <div class="modes" role="group" aria-label="编辑模式">
-          <button type="button" id="visual" data-icon="pen" aria-pressed="true" disabled>所见即所得</button>
-          <button type="button" id="split" data-icon="split" aria-pressed="false" disabled>双栏</button>
+          <button type="button" id="visual" aria-label="所见即所得" data-icon="pen" aria-pressed="true" disabled></button>
+          <button type="button" id="split" aria-label="双栏" data-icon="split" aria-pressed="false" disabled></button>
         </div>
-        <button type="button" class="icon-btn" id="export-note" aria-label="导出笔记" title="导出笔记" data-icon="external" disabled></button>
-        <button type="button" class="btn save-all-btn" id="save-all" aria-label="保存全部" title="保存当前项目的全部改动" data-icon="stack" disabled><span>保存全部</span></button>
-        <button class="solid save" id="save" title="Ctrl+S / ⌘S" disabled>保存</button>
+        <button type="button" class="icon-btn" id="export-note" aria-label="导出笔记" data-icon="export" disabled></button>
+        <button type="button" class="btn" id="save-all" aria-label="保存全部" data-icon="save-all" disabled></button>
+        <button type="button" class="solid" id="save" aria-label="保存" aria-keyshortcuts="Control+S Meta+S" data-tooltip="保存 · Ctrl+S / ⌘S" data-icon="save" disabled></button>
       </div>
+      <div id="doc-action-tip" class="doc-action-tip" role="tooltip" hidden></div>
     </header>
     <div id="editor-stage" class="editor-stage" aria-busy="false">
       <div class="editor" id="editor"></div>

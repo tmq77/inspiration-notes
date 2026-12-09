@@ -12,7 +12,8 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const security="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
 
-export async function buildExportDocument({title,text,render,asset,includeMetadata=false}){
+const pdfPageNumbers='@media print{@page{@bottom-center{content:"第 " counter(page) " 页 / 共 " counter(pages) " 页";font:9pt "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;color:#595465}}}'
+export async function buildExportDocument({title,text,render,asset,includeMetadata=false,showPageNumbers=false}){
   const root=document.createElement('article')
   await pause()
   // Always render the immutable full snapshot, not the visible preview or excerpt.
@@ -64,10 +65,11 @@ export async function buildExportDocument({title,text,render,asset,includeMetada
     }
     shell.removeAttribute('data-note-plot')
   }
-  if(!root.firstElementChild||root.firstElementChild.tagName!=='H1'){
+  const first=root.firstElementChild?.matches('a.note-stable-anchor')?root.firstElementChild.nextElementSibling:root.firstElementChild
+  if(first?.tagName!=='H1'){
     const heading=document.createElement('h1');heading.textContent=title
     root.prepend(heading)
   }
-  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
+  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
   return {html,missing}
 }

@@ -76,7 +76,8 @@ export function citationMarkdown(md){
   }
   md.renderer.rules.note_bibliography=(tokens,i)=>{
     const items=tokens[i].meta.entries.map(e=>{
-      const text=[e.author,e.title,e.journal||e.booktitle||e.publisher,e.year,e.doi?'DOI: '+e.doi:''].filter(Boolean).join(' · ')
+      const issue=e.volume?(e.volume+(e.number?'('+e.number+')':'')):(e.number?'第 '+e.number+' 期':'')
+      const text=[e.author,e.title,e.journal||e.booktitle||e.publisher,e.year,issue,e.pages?.replace(/--+/g,'–'),e.doi?'DOI: '+e.doi:''].filter(Boolean).join(' · ')
       return '<li id="'+escape(referenceId(e.key))+'">'+escape(text||e.key)+'</li>'
     }).join('')
     return '<section class="note-bibliography" aria-label="参考文献"><h2>参考文献</h2><ol>'+items+'</ol></section>\n'
@@ -118,7 +119,9 @@ export function mountCitationDialog({api,getProject,onInsert,onChange=()=>{}}){
   const form=element('form',undefined,'citation-entry')
   form.hidden=true
   const controls={}
-  for(const [key,label,len] of [['key','引用键',160],['author','作者',1024],['title','标题',2048],['year','年份',16]]){
+  const fields=[['key','引用键',160],['author','作者',2048],['title','标题',2048],['year','年份',16],
+    ['journal','刊名',2048],['volume','卷',2048],['number','期',2048],['pages','页码',2048]]
+  for(const [key,label,len] of fields){
     const lab=element('label',label)
     const x=element('input')
     x.name=key;x.required=true;x.maxLength=len
@@ -128,19 +131,25 @@ export function mountCitationDialog({api,getProject,onInsert,onChange=()=>{}}){
   }
   const save=button('保存条目')
   save.type='submit'
-  form.append(save)
+  const formTitle=element('h3','录入参考文献','citation-form-title')
+  form.prepend(formTitle)
+  const formActions=element('div',undefined,'citation-form-actions')
+  const cancelEdit=button('取消编辑')
+  formActions.append(cancelEdit,save)
+  form.append(formActions)
   const actions=element('div',undefined,'actions')
   const closeButton=button('关闭')
   actions.append(closeButton)
   dialog.append(heading,hint,toolbar,form,list,summary,actions)
   document.body.append(dialog)
-  let entries=[],active=null,working=false,seq=0
+  let entries=[],active=null,working=false,seq=0,editing=null
   const matches=()=>getProject()===active
   const says=value=>{summary.textContent=value}
   const setBusy=value=>{
     working=value
-    importButton.disabled=manualButton.disabled=save.disabled=closeButton.disabled=value
-    for(const x of list.querySelectorAll('button'))x.disabled=value
+    importButton.disabled=manualButton.disabled=value||!form.hidden
+    save.disabled=closeButton.disabled=cancelEdit.disabled=value
+    for(const x of list.querySelectorAll('button'))x.disabled=value||!form.hidden
   }
   function paint(){
     list.replaceChildren()
@@ -151,7 +160,7 @@ export function mountCitationDialog({api,getProject,onInsert,onChange=()=>{}}){
       details.append(element('strong',e.title||e.key),element('small',[e.author,e.year,'@'+e.key].filter(Boolean).join(' · ')))
       const insert=button('插入引用')
       insert.setAttribute('aria-label','插入引用 '+e.key)
-      insert.disabled=working
+      insert.disabled=working||!form.hidden
       insert.onclick=async()=>{
         if(!matches()||working)return
         setBusy(true)
@@ -162,7 +171,15 @@ export function mountCitationDialog({api,getProject,onInsert,onChange=()=>{}}){
         }catch(err){says(err.message||'无法插入引用。')}
         finally{setBusy(false)}
       }
-      row.append(details,insert);list.append(row)
+      const rowActions=element('div',undefined,'citation-row-actions')
+      if(e.revision){
+        const edit=button('编辑')
+        edit.disabled=working||!form.hidden
+        edit.setAttribute('aria-label','编辑参考文献 '+e.key)
+        edit.onclick=()=>showForm(e)
+        rowActions.append(edit)
+      }
+      rowActions.append(insert);row.append(details,rowActions);list.append(row)
     }
     if(found.length>80)list.append(element('li','还有 '+(found.length-80)+' 条，继续输入缩小范围。'))
   }
@@ -189,14 +206,40 @@ export function mountCitationDialog({api,getProject,onInsert,onChange=()=>{}}){
   search.oninput=paint
   closeButton.onclick=()=>dialog.close()
   dialog.addEventListener('cancel',event=>{if(working)event.preventDefault()})
-  manualButton.onclick=()=>{form.hidden=!form.hidden;if(!form.hidden)controls.key.focus()}
+  function showForm(entry=null){
+    editing=entry
+    form.reset()
+    formTitle.textContent=entry?'编辑参考文献':'录入参考文献'
+    save.textContent=entry?'保存修改':'保存条目'
+    controls.key.readOnly=Boolean(entry)
+    for(const [key,input] of Object.entries(controls)){
+      input.value=entry?.[key]??''
+      input.required=key==='key'||(!entry&&['author','title','year'].includes(key))
+    }
+    form.hidden=false
+    cancelEdit.textContent=entry?'取消编辑':'取消录入'
+    says(entry?'引用键保持不变，笔记里的引用不用重新插入。':'')
+    setBusy(false)
+    ;(entry?controls.title:controls.key).focus()
+  }
+  function closeForm(){
+    form.reset();form.hidden=true;editing=null
+    setBusy(working)
+  }
+  manualButton.onclick=()=>showForm()
+  cancelEdit.onclick=()=>{closeForm();says('');search.focus()}
   form.onsubmit=event=>{
     event.preventDefault()
-    const entry={type:'misc',...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value]))}
+    const entry=Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value]))
+    const target=editing
     void action(async current=>{
-      const value=await api('citationAdd',active,entry)
+      const {key,...changes}=entry
+      const value=target?await api('citationUpdate',active,{key:target.key,revision:target.revision,changes}):
+        await api('citationAdd',active,{...entry,type:'misc'})
       if(!current())return
-      setEntries(value);form.reset();form.hidden=true;says('条目已保存到项目文献库。');search.focus()
+      closeForm();setEntries(value)
+      says(target?'参考文献已更新，引用键未修改。':'条目已保存到项目文献库。')
+      search.focus()
     })
   }
   importButton.onclick=()=>void action(async current=>{
@@ -212,7 +255,7 @@ export function mountCitationDialog({api,getProject,onInsert,onChange=()=>{}}){
       if(dialog.open)return
       active=getProject()
       if(!active)return
-      seq++;entries=[];search.value='';form.reset();form.hidden=true;says('');paint()
+      seq++;entries=[];search.value='';closeForm();says('');paint()
       dialog.showModal();search.focus();await refresh()
     },
     close(){if(dialog.open&&!working)dialog.close()},

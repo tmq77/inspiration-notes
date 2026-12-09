@@ -122,6 +122,7 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0
 .paper tr:nth-child(even){background:var(--wash)}.paper :is(td,th){padding:5px 9px;border:1px solid var(--line)}
 .paper hr{margin:22px 0;border:0;border-top:1px solid var(--line)}
 footer{min-height:29px;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:0 16px;border-top:1px solid var(--line);background:var(--source);color:var(--muted);font-size:11px}
+#word-stats{white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:auto}
 #path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #status{white-space:nowrap;color:var(--muted)}
 #status[data-dirty=true]{color:#67541c}

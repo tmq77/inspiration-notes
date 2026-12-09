@@ -14,3 +14,11 @@
 .transfer-skipped{margin-top:9px;color:var(--muted);font-size:12px}
 .transfer-skipped summary{cursor:pointer;margin-bottom:6px}
 .transfer-dialog .actions [hidden]{display:none}
+.transfer-progress{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:8px 0 10px;padding:0}
+.transfer-progress[hidden]{display:none}
+.transfer-progress li{display:flex;align-items:center;gap:5px;min-height:25px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:11px}
+.transfer-progress li[data-state=current]{border-color:var(--accent);background:var(--active);color:var(--ink);font-weight:700}
+.transfer-progress li[data-state=complete]{color:var(--accent)}
+.transfer-progress li[data-state=complete]::before{content:'✓'}
+.transfer-content>.btn{margin-top:9px}
+.transfer-dialog li.transfer-row>.btn{margin-left:auto;flex:none;font-size:11px}

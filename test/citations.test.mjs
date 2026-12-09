@@ -52,3 +52,7 @@ test('image descriptions do not create hidden citations',()=>{
   assert.match(html,/alt="@one"/)
   assert.match(html,/alt="\[@two\]"/)
 })
+test('bibliography displays volume, issue and page range in the numbered entry',()=>{
+  const html=md.render('期刊 [@journal]',{noteBibliography:[{key:'journal',title:'Research',journal:'Testing Journal',year:'2024',volume:'8',number:'2',pages:'101--109'}]})
+  assert.match(html,/Testing Journal · 2024 · 8\(2\) · 101–109/)
+})

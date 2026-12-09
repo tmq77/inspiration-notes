@@ -1,3 +1,4 @@
+import {anchorLine,anchorTag,isStableHeadingId} from './stable-anchors.mjs'
 const footnotes=Symbol('inspiration.footnote-registry')
 const nestedNote=Symbol('inspiration.footnote-body')
 const word=/^[\p{L}\p{N}_][\p{L}\p{N}_.:-]{0,63}$/u
@@ -121,9 +122,31 @@ function parseDefinition(state,source){
   const env={...state.env,[nestedNote]:true,references:Object.create(state.env.references??null)}
   return state.md.parse(source,env)
 }
+// Recognize only the app-owned empty tag at the top level. Whether it is
+// attached is determined from the real heading token, not guessed from text.
+function fixedAnchor(state,start,_end,silent){
+  if(state.level!==0||state.blkIndent!==0||state.sCount[start]!==0||state.env[nestedNote])return false
+  const id=anchorLine(state.src.slice(state.bMarks[start],state.eMarks[start]))
+  if(!id)return false
+  if(silent)return true
+  const token=state.push('note_stable_anchor','a',0)
+  token.content=id
+  token.map=[start,start+1]
+  state.line=start+1
+  return true
+}
 function collect(state){
   if(state.inlineMode||state.env[nestedNote])return
   const data=state.env[footnotes],headings=[],seen=new Set(),serial=new Map(),usedSlugs=new Set(),nextSlug=new Map(),parents=[],tokens=state.tokens
+  const anchorCounts=new Map()
+  for(let i=0;i<tokens.length;i++){
+    const t=tokens[i],next=tokens[i+1]
+    if(t.type!=='note_stable_anchor'||next?.type!=='heading_open'||next.level!==0)continue
+    const gap=next.map[0]-t.map[1]
+    if(gap!==0&&gap!==1)continue
+    t.meta={attached:true}
+    anchorCounts.set(t.content,(anchorCounts.get(t.content)??0)+1)
+  }
   for(let i=0;i<tokens.length;i++){
     const token=tokens[i]
     if(token.type==='heading_open'&&tokens[i+1]?.type==='inline'){
@@ -133,7 +156,13 @@ function collect(state){
       while(usedSlugs.has(fragment))fragment=base+'-'+(++n)
       usedSlugs.add(fragment);nextSlug.set(base,n+1)
       while(parents.length&&parents.at(-1).depth>=depth)parents.pop()
-      const row={label,depth,id,slug:fragment,line:token.map[0],parents:parents.map(x=>x.label)}
+      const row={label,depth,id,slug:fragment,line:token.map[0],parents:parents.map(x=>x.label),canPin:token.level===0}
+      const pin=tokens[i-1]
+      if(pin?.type==='note_stable_anchor'&&pin.meta?.attached){
+        if(anchorCounts.get(pin.content)===1){
+          pin.meta.valid=true;row.anchor=pin.content
+        }else row.anchorConflict=true
+      }
       parents.push(row)
       token.attrSet('id',id)
       token.attrSet('data-note-heading',fragment)
@@ -194,6 +223,7 @@ export function headingChoices(tokens){
   return tokens.filter(t=>t.type==='heading_open'&&t.meta?.noteHeading).map(t=>t.meta.noteHeading)
 }
 export function findHeading(rows,fragment){
+  if(isStableHeadingId(fragment))return rows.find(row=>row.anchor===fragment)
   return rows.find(row=>row.slug===fragment)||rows.find(row=>row.id===fragment)
 }
 
@@ -203,10 +233,14 @@ export function documentBlocks(md){
     state.env[footnotes]={definitions:new Map(),used:new Map(),inner:Boolean(state.env[nestedNote])||state.inlineMode}
   })
   md.block.ruler.before('hr','inspiration_frontmatter',frontMatter)
+  md.block.ruler.before('html_block','inspiration_stable_anchor',fixedAnchor,{alt:['paragraph']})
   md.block.ruler.before('reference','inspiration_footnote_definition',footnoteDefinition,{alt:['paragraph']})
   md.inline.ruler.before('link','inspiration_footnote_ref',footnoteReference)
   md.core.ruler.after('inline','inspiration_document_collect',collect)
   const esc=md.utils.escapeHtml
+  md.renderer.rules.note_stable_anchor=(tokens,i)=>tokens[i].meta?.valid
+    ?'<a id="'+esc(tokens[i].content)+'" class="note-stable-anchor"></a>\n'
+    :'<p>'+esc(anchorTag(tokens[i].content))+'</p>\n'
   md.renderer.rules.note_frontmatter=(tokens,i)=>
     '<section class="note-frontmatter" aria-label="YAML Front Matter"><div class="note-frontmatter-label">YAML Front Matter</div><pre><code>'+esc(tokens[i].content)+'</code></pre></section>\n'
   md.renderer.rules.note_document_toc=(tokens,i)=>{

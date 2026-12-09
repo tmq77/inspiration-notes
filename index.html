@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>灵感</title></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>灵感</title></head><body>
 <div class="window" aria-label="灵感桌面应用">
   <aside class="sidebar" aria-label="项目目录">
     <div class="brand"><span class="brandmark" id="brandmark" aria-hidden="true"></span><span class="brand-label">灵感</span>
@@ -39,7 +39,7 @@
     <nav id="tabs" class="paper-tabs" aria-label="打开的笔记" hidden></nav>
     <header class="docbar">
       <div class="doc-title"><span class="doc-icon" data-icon="file"></span><div class="doc-meta"><div id="doc-name">工作区</div><div class="crumb" id="crumb"></div></div></div>
-      <div class="doc-actions" id="doc-actions" hidden>
+      <div class="doc-actions" id="doc-actions" hidden><button type="button" class="btn note-return-link" id="return-link-origin" hidden>↶ 返回原处</button>
         <button type="button" id="outline-toggle" class="btn" aria-expanded="false" aria-controls="outline" data-icon="outline">大纲</button>
         <button type="button" id="paragraph-button" class="btn" aria-haspopup="menu" aria-expanded="false" aria-controls="paragraph-menu" data-icon="format">段落</button>
         <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu" data-icon="format">格式</button>
@@ -88,7 +88,7 @@
         </section>
       </div>
     </div>
-    <footer><span id="path"></span><span id="font-feedback" role="status" hidden></span><span id="status" aria-live="polite"></span></footer>
+    <footer><span id="path"></span><span id="font-feedback" role="status" hidden></span><span id="word-stats" hidden></span><span id="status" aria-live="polite"></span></footer>
   </main>
 </div>
 <div id="format-menu" class="tree-menu format-menu" role="group" aria-label="Markdown 格式" hidden></div>
@@ -112,6 +112,7 @@
         <div id="heading-picker-results" class="heading-picker-results" role="group" aria-label="链接目标"></div>
         <p id="heading-picker-status" role="status"></p>
       </div>
+      <label class="note-fixed-choice" id="edit-fixed-choice" hidden><input type="checkbox" id="edit-fixed-anchor"><span>固定到此标题<small id="edit-fixed-help">标题改名或同名标题增减后，仍指向这一节。</small></span></label>
       <label>链接地址<input id="edit-href" type="text" autocomplete="off" placeholder="https://example.com 或 ./笔记.md" maxlength="2048"></label>
     </div>
     <div id="edit-error" class="error" aria-live="polite"></div>
@@ -153,6 +154,7 @@
   <p id="export-note-name"></p>
   <p id="export-state" role="status"></p>
   <label class="export-metadata"><input id="export-metadata" type="checkbox">包含文档元数据</label>
+  <label class="export-metadata"><input id="export-page-numbers" type="checkbox">显示 PDF 页码</label>
   <p class="export-detail">默认不包含开头的 YAML。其他笔记不会随单篇文件一起导出。</p>
   <div class="export-options">
     <button class="btn export-choice" id="export-pdf" type="button"><strong>导出 PDF</strong><small>A4 排版，适合打印和分享</small></button>

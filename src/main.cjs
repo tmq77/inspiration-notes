@@ -103,6 +103,11 @@ else {
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
     registerNavigationActions(handle,{workspace,shell,clipboard})
+    handle('readEditorClipboard',()=>{
+      const value=clipboard.readText()
+      if(Buffer.byteLength(value)>1024*1024)throw Object.assign(new Error('剪贴板文字超过 1 MiB。'),{code:'LIMIT'})
+      return value
+    })
     handle('openWebLink',url=>shell.openExternal(normalizeWebLink(url)))
     const pickPath=async options=>{
       const picked=await dialog.showOpenDialog(win,options)
@@ -112,7 +117,7 @@ else {
       const picked=await dialog.showSaveDialog(win,options)
       return picked.canceled?null:picked.filePath
     }
-    registerProjectTransfer(handle,{workspace,pickArchive:pickPath,pickDestination:pickPath,saveArchive:savePath,privateRoot:app.getPath('userData')})
+    registerProjectTransfer(handle,{workspace,pickArchive:pickPath,pickDestination:pickPath,saveArchive:savePath,revealArchive:file=>shell.showItemInFolder(file),privateRoot:app.getPath('userData')})
     registerCitationActions(handle,{workspace,pickBib:()=>pickPath({title:'导入 BibTeX',properties:['openFile'],filters:[{name:'BibTeX',extensions:['bib']}]})})
     registerExportActions(handle,{
       choose:savePath,

@@ -1,7 +1,7 @@
 const fs=require('node:fs/promises')
 const {constants}=require('node:fs')
 const path=require('node:path')
-const {randomUUID}=require('node:crypto')
+const {randomUUID,createHash}=require('node:crypto')
 const {TextDecoder}=require('node:util')
 
 const DIR='.inspiration'
@@ -11,7 +11,8 @@ const MAX_ENTRIES=4000
 const keyPattern=/^[A-Za-z0-9_][A-Za-z0-9_.:+/-]{0,159}$/
 const typePattern=/^[a-z][a-z0-9_-]{0,35}$/
 const reservedTypes=new Set(['comment','preamble','string'])
-const names=['author','title','year','journal','booktitle','publisher','doi']
+const names=['author','title','year','journal','booktitle','publisher','doi','volume','number','pages']
+const editable=['author','title','year','journal','volume','number','pages']
 const error=(code,message)=>Object.assign(new Error(message),{code})
 const conflict=message=>error('CONFLICT',message||'文献库已被外部修改，未写入。')
 const invalid=message=>error('INVALID',message)
@@ -71,6 +72,7 @@ function parseBibtex(source){
     }
     throw syntax()
   }
+  let valueEnd=0
   function value(){
     const chunks=[]
     while(i<source.length){
@@ -82,6 +84,7 @@ function parseBibtex(source){
         if(!key)throw syntax()
         chunks.push(macros.get(key.toLowerCase())??key)
       }
+      valueEnd=i
       space()
       if(source[i]!=='#')return chunks.join('')
       i++
@@ -92,7 +95,8 @@ function parseBibtex(source){
     space();const name=word().toLowerCase()
     if(!typePattern.test(name))throw syntax()
     space();if(source[i++]!=='=')throw syntax()
-    return [name,value()]
+    space();const start=i
+    return [name,value(),start,valueEnd]
   }
 
   while(i<source.length){
@@ -116,16 +120,18 @@ function parseBibtex(source){
     space()
     const key=word()
     if(!keyPattern.test(key))throw invalid('BibTeX 引用键无效或过长：'+key.slice(0,160))
+    let insertAt=i,trailingComma=false
     space()
-    const fields=Object.create(null)
+    const fields=Object.create(null), locations=Object.create(null)
     while(source[i]===','){
-      i++;space()
-      if(source[i]===close)break
-      const [k,v]=field()
-      if(!hasOwn(fields,k))fields[k]=v
+      i++;const commaEnd=i;space()
+      if(source[i]===close){insertAt=commaEnd;trailingComma=true;break}
+      const [k,v,start,end]=field()
+      insertAt=end
+      if(!hasOwn(fields,k)){fields[k]=v;locations[k]={start,end}}
     }
     if(source[i++]!==close)throw syntax()
-    entries.push({key,type,fields})
+    entries.push({key,type,fields,locations,insertAt,trailingComma})
     if(entries.length>MAX_ENTRIES)throw failSize()
   }
   return entries
@@ -144,15 +150,22 @@ function newEntry(raw){
   if(!fields.title||!fields.author||!fields.year)throw invalid('请填写作者、标题和年份。')
   return {type,key:raw.key,fields}
 }
-const summary=record=>{
-  const result={type:record.type,key:record.key}
+const summary=(record,revision)=>{
+  const result={type:record.type,key:record.key,revision}
   for(const name of names){
     if(hasOwn(record.fields,name)){
       const value=clean(record.fields[name]).slice(0,2048)
       if(value)result[name]=value
     }
   }
+  if(!hasOwn(record.fields,'journal')&&record.fields.journaltitle)result.journal=clean(record.fields.journaltitle).slice(0,2048)
+  if(!hasOwn(record.fields,'year')&&record.fields.date)result.year=/^(\d{4})(?:$|[-/])/.exec(clean(record.fields.date))?.[1]
   return result
+}
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
+const summaries=({entries,bytes})=>{
+  const revision=digest(bytes)
+  return entries.map(e=>summary(e,revision))
 }
 function serialize({key,type,fields}){
   // Fields retain BibTeX groups and commands; resolve strings on import so
@@ -176,7 +189,7 @@ async function readBound(file,{noFollow=false}={}){
     if(size!==stat.size||!same(stat,await realHandle.stat()))throw conflict()
     const bytes=buffer.subarray(0,size)
     let text
-    try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+    try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)}
     catch{throw error('ENCODING','BibTeX 导入仅支持 UTF-8。')}
     return {text,bytes,stat}
   }finally{await realHandle.close()}
@@ -214,6 +227,9 @@ async function append(workspace,id,before,entries){
     await workspace.writeNew(dir,path.basename(BIB),output)
     return
   }
+  await replaceLibrary(workspace,id,before,output)
+}
+async function replaceLibrary(workspace,id,before,output){
   const dir=await workspace.resolve(id,DIR,'dir',{templates:true})
   const tmp=path.join(dir,'.reference-'+randomUUID()+'.tmp')
   try{
@@ -225,12 +241,46 @@ async function append(workspace,id,before,entries){
 }
 
 function registerCitationActions(handle,{workspace,pickBib}){
-  handle('citationList',id=>workspace.run(async()=> (await library(workspace,id)).entries.map(summary)))
+  handle('citationList',id=>workspace.run(async()=> summaries(await library(workspace,id))))
   handle('citationAdd',(id,raw)=>workspace.run(async()=>{
     const fresh=newEntry(raw),before=await library(workspace,id)
     if(before.entries.some(e=>e.key===fresh.key))throw conflict('已存在同名引用键，原条目未替换。')
     await append(workspace,id,before,[fresh])
-    return [...before.entries,fresh].map(summary)
+    return summaries(await library(workspace,id))
+  }))
+  handle('citationUpdate',(id,edit)=>workspace.run(async()=>{
+    const {key,revision,changes}=edit??{}
+    if(typeof key!=='string'||!keyPattern.test(key)||typeof revision!=='string'||!/^[a-f0-9]{64}$/.test(revision)||
+      !changes||typeof changes!=='object'||Array.isArray(changes)||Object.keys(changes).some(k=>!editable.includes(k)))
+      throw invalid('只能修改文献信息，不能改变引用键。')
+    const before=await library(workspace,id)
+    const row=before.entries.find(e=>e.key===key)
+    if(!row||digest(before.bytes)!==revision)throw conflict('文献库已经变化，请关闭后重新打开条目再编辑。')
+    const newFields=[],patches=[],shown=summary(row,revision)
+    const newline=before.text.includes('\r\n')?'\r\n':'\n'
+    for(const [name,value] of Object.entries(changes)){
+      if(typeof value!=='string'||/[\u0000-\u001f]/.test(value)||value.length>(name==='year'?16:2048))
+        throw invalid('文献信息过长或包含无效字符。')
+      const trimmed=value.trim()
+      if(trimmed===(shown[name]??''))continue
+      const encoded='{'+escape(trimmed)+'}',location=row.locations[name]
+      if(location)patches.push({...location,encoded})
+      else newFields.push(name+' = '+encoded)
+    }
+    if(newFields.length){
+      const i=row.insertAt
+      const encoded=(row.trailingComma?'':',')+newline+'  '+newFields.join(','+newline+'  ')+(row.trailingComma?',':'')
+      patches.push({start:i,end:i,encoded})
+    }
+    if(!patches.length)return summaries(before)
+    let text=before.text
+    for(const {start,end,encoded} of patches.sort((a,b)=>b.start-a.start))
+      text=text.slice(0,start)+encoded+text.slice(end)
+    const output=Buffer.from(text)
+    if(output.length>MAX_BYTES)throw failSize()
+    if(!parseBibtex(text).some(e=>e.key===key))throw invalid('此文献无法更新，原文献库未修改。')
+    await replaceLibrary(workspace,id,before,output)
+    return summaries(await library(workspace,id))
   }))
   handle('citationImport',async id=>{
     await workspace.resolve(id,'','dir')
@@ -247,7 +297,7 @@ function registerCitationActions(handle,{workspace,pickBib}){
         else{seen.add(e.key);added.push(e)}
       }
       await append(workspace,id,before,added)
-      return {entries:[...before.entries,...added].map(summary),added:added.length,skipped}
+      return {entries:summaries(await library(workspace,id)),added:added.length,skipped}
     })
   })
 }

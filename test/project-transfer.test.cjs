@@ -177,3 +177,42 @@ test('restore never takes over a missing directory previously registered as anot
   assert.equal(result.projects[0].name,'工作 (2)')
   assert.equal(f.destination.projects().length,2)
 })
+
+test('migration phases match actual scan, extraction and final registry write',async t=>{
+  const f=await setup(t),file=f.base('阶段.zip'),p=await f.project('work','工作')
+  const stages=[]
+  await createWorkspaceZip({workspace:f.source,ids:[p.id],file,onPhase:x=>stages.push(x)})
+  assert.deepEqual(stages,['scan','compress','publish'])
+  stages.length=0
+  const expected=await previewWorkspaceZip({file,parent:f.target,onPhase:x=>stages.push(x)})
+  assert.deepEqual(stages,['validate'])
+  stages.length=0
+  await importWorkspaceZip({workspace:f.destination,file,parent:f.target,expected,onPhase:x=>stages.push(x)})
+  assert.deepEqual(stages,['validate','extract','register'])
+})
+
+test('the renderer can only reveal the exact last exported archive via an opaque token',async t=>{
+  const f=await setup(t),file=f.base('显示.zip'),p=await f.project('work','工作')
+  const handlers=new Map()
+  const {registerProjectTransfer}=require('../src/project-transfer-ipc.cjs')
+  let released,revealed
+  const choice=new Promise(r=>{released=r})
+  registerProjectTransfer((name,fn)=>handlers.set(name,fn),{
+    workspace:f.source,saveArchive:()=>choice,revealArchive:absolute=>{revealed=absolute}
+  })
+  const transferring=handlers.get('transferExport')([p.id])
+  const progress=handlers.get('transferProgress')
+  assert.deepEqual(progress?.(),{kind:'export',phase:'choose'})
+  released(file)
+  const result=await transferring
+  assert.equal(progress(),null)
+  assert.equal(Object.values(result).includes(file),false)
+  const reveal=handlers.get('transferReveal')
+  await assert.rejects(reveal(file),{code:'INVALID'})
+  assert.equal(revealed,undefined)
+  assert.equal(await reveal(result.revealToken),true)
+  assert.equal(revealed,await fs.realpath(file))
+  await fs.rename(file,file+'.old')
+  await fs.writeFile(file,'not the exported archive')
+  await assert.rejects(reveal(result.revealToken),{code:'REVEAL'})
+})

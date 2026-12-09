@@ -1,0 +1,9 @@
+.editor-context{position:fixed;z-index:24;width:min(248px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;border:1px solid var(--line);border-radius:11px;padding:5px;background:var(--raised);color:var(--ink);box-shadow:0 12px 30px var(--shadow)}
+.editor-context-group+.editor-context-group{border-top:1px solid var(--line);padding-top:4px;margin-top:4px}
+.editor-context-label{font-size:10px;color:var(--muted);padding:4px 7px 3px;letter-spacing:.04em}
+.editor-context-item{display:flex;align-items:center;gap:8px;width:100%;min-height:29px;text-align:left;font-size:12px;padding:4px 7px;border:0;background:transparent;border-radius:6px;color:inherit}
+.editor-context-item .icon{width:14px;height:14px;color:var(--accent);flex:none}
+.editor-context-item:not(:disabled):is(:hover,:focus-visible){background:var(--active);color:var(--accent)}
+.editor-context-item:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
+.editor-context-item:disabled{opacity:.55}
+.editor-context-item kbd{font-size:10px;margin-left:auto;white-space:nowrap;color:var(--muted)}

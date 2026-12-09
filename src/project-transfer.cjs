@@ -127,7 +127,8 @@ async function* readVerified(row){
     if(!sameFile(row.info,await handle.stat())||!sameFile(row.info,await present(row.file)))throw changed()
   }finally{await handle.close()}
 }
-async function createWorkspaceZip({workspace,ids,file,privateRoot}){
+async function createWorkspaceZip({workspace,ids,file,privateRoot,onPhase=()=>{},onPublished=null}){
+  onPhase('scan')
   if(typeof file!=='string'||!path.isAbsolute(file)||path.extname(file).toLowerCase()!=='.zip')throw fail('请选择 .zip 文件。')
   const parent=await directory(path.dirname(file))
   file=path.join(parent.actual,path.basename(file))
@@ -136,6 +137,7 @@ async function createWorkspaceZip({workspace,ids,file,privateRoot}){
   if(privateRoot&&inside(privateRoot,file))throw fail('请选择应用数据目录之外的位置保存 ZIP。')
   const inventory=await workspace.run(()=>exportInventory(workspace,ids,file,privateRoot))
   await checkDirectory(parent)
+  onPhase('compress')
   const tmp=path.join(parent.actual,'.inspiration-export-'+randomUUID()+'.tmp')
   const zip=new ZipFile()
   let active,stop=false
@@ -160,8 +162,16 @@ async function createWorkspaceZip({workspace,ids,file,privateRoot}){
     zip.end()
     await pipe
     await checkDirectory(parent)
+    onPhase('publish')
+    const written=onPublished?await fsp.lstat(tmp):null
     // Publishing is a single operation that cannot replace any file, even if it was just created by Explorer.
     try{await noReplace(tmp,file)}catch(e){if(e.code==='EEXIST')throw issue('EXISTS','ZIP 已存在。请换个文件名。');throw e}
+    if(onPublished){
+      // The reveal capability is optional. A completed export stays successful
+      // even if the user moved the archive before we could remember it.
+      const archived=await present(file).catch(()=>null)
+      if(archived?.isFile()&&identity(written,archived))onPublished(file,archived)
+    }
     const {projects,skipped,bytes}=inventory
     return {name:path.basename(file),projects,skipped,bytes}
   }catch(err){zip.outputStream.destroy(err);await pipe.catch(()=>{});throw err}
@@ -234,7 +244,8 @@ function previewData(inventory,parent,projects){
   return {fingerprint:inventory.fingerprint,bytes:inventory.bytes,projects,
     destination:parent.actual,parentToken:[parent.st.dev,parent.st.ino]}
 }
-async function previewWorkspaceZip({workspace,file,parent}){
+async function previewWorkspaceZip({workspace,file,parent,onPhase=()=>{}}){
+  onPhase('validate')
   const resolved=await directory(parent)
   return archiveRead(file,async inventory=>previewData(inventory,resolved,await namesFor(resolved.actual,inventory.sources,workspace)))
 }
@@ -250,12 +261,14 @@ function integrity(entry){
     flush(cb){cb(size===entry.uncompressedSize&&checksum===entry.crc32?null:fail('ZIP 校验失败：'+entry.fileName.slice(0,165)))}
   })
 }
-async function importWorkspaceZip({workspace,file,parent,expected}){
+async function importWorkspaceZip({workspace,file,parent,expected,onPhase=()=>{}}){
+  onPhase('validate')
   const target=await directory(parent)
   return archiveRead(file,async inventory=>{
     const plan=previewData(inventory,target,await namesFor(target.actual,inventory.sources,workspace))
     if(JSON.stringify(plan)!==JSON.stringify(expected))throw changed()
     await checkDirectory(target)
+    onPhase('extract')
     const temporary=await fsp.mkdtemp(path.join(target.actual,'.inspiration-import-'))
     const stage=await directory(temporary), committed=[]
     try{
@@ -269,6 +282,7 @@ async function importWorkspaceZip({workspace,file,parent,expected}){
         if(Number.isFinite(mtime.getTime()))await fsp.utimes(dest,mtime,mtime)
       }
       await inventory.verify()
+      onPhase('register')
       for(const {source,destination} of plan.projects){
         await checkDirectory(target)
         await checkDirectory(stage)

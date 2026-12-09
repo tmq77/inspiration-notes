@@ -10,6 +10,7 @@ import { Selection } from '@milkdown/kit/prose/state'
 import {deleteColumn,deleteRow,isInTable,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
 import { editSource,sourceBlock,sourceLink,linkText } from './editing.mjs'
 import {sourceParagraph,sourceStructure,sourceCodeAt,sourceCodeIndent} from './paragraph-source.mjs'
+import {sourceTableContext,sourceTableAction} from './editor-context-table.mjs'
 
 const actions={bold:toggleStrongCommand,italic:toggleEmphasisCommand,code:createCodeBlockCommand,
   quote:toggleBlockquoteCommand,bullet:toggleBulletListCommand,ordered:toggleOrderedListCommand,task:toggleTaskListCommand}
@@ -38,11 +39,20 @@ export function runEdit(record,id,{codeLanguage=''}={}){
     if(id==='undo'||id==='redo')return (id==='undo'?pmUndo:pmRedo)(view.state,view.dispatch)
     const commands=ctx.get(commandsCtx)
     const {state}=view,{$from,$to}=state.selection
-    if(/^h[0-6]$/.test(id))return commands.call(wrapInHeadingCommand.key,Number(id[1]))
+    function headingLevel(level){
+      // Change only the level of a fixed heading, not its permanent anchor.
+      if(level>0&&$from.sameParent($to)&&$from.parent.type.name==='heading'&&$from.parent.attrs.fixedAnchor){
+        if(level===$from.parent.attrs.level)return false
+        view.dispatch(closeHistory(state.tr).setNodeMarkup($from.before(),undefined,{...$from.parent.attrs,level}).scrollIntoView())
+        return true
+      }
+      return commands.call(wrapInHeadingCommand.key,level)
+    }
+    if(/^h[0-6]$/.test(id))return headingLevel(Number(id[1]))
     if(id==='heading-up'||id==='heading-down'){
       if($from.parent.type.name!=='heading')return false
       const next=Math.min(6,Math.max(1,$from.parent.attrs.level+(id==='heading-up'?-1:1)))
-      return next!==$from.parent.attrs.level&&commands.call(wrapInHeadingCommand.key,next)
+      return next!==$from.parent.attrs.level&&headingLevel(next)
     }
     if(id==='para-before'||id==='para-after'){
       const pos=id==='para-before'?($from.depth?$from.before(1):$from.pos):($to.depth?$to.after(1):$to.pos)
@@ -157,6 +167,7 @@ function tableContext(state){
   return {map,table,start,...map.findCell(cell.pos-start)}
 }
 export function tableMenuState(record){
+  if(record?.kind==='split')return record.manual||record.light?null:sourceTableContext(record.editor.state)
   if(record?.kind!=='visual')return null
   return record.editor.editor.action(ctx=>{
     const scoped=tableContext(ctx.get(editorViewCtx).state)
@@ -165,6 +176,7 @@ export function tableMenuState(record){
   })
 }
 export function applyTableAction(record,action){
+  if(record?.kind==='split')return !record.manual&&!record.light&&applyCM(record.editor,sourceTableAction(sourceTableContext(record.editor.state),action))
   if(record?.kind!=='visual')return false
   return record.editor.editor.action(ctx=>{
     const view=ctx.get(editorViewCtx),state=view.state,scoped=tableContext(state)

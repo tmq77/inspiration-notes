@@ -1,0 +1,7 @@
+.note-return-link{flex:none;white-space:nowrap}
+.note-fixed-choice{display:flex;align-items:flex-start;gap:8px;padding:7px 9px;background:var(--wash);border:1px solid var(--line);border-radius:8px}
+.note-fixed-choice[hidden]{display:none}
+.note-fixed-choice input[type=checkbox]{width:auto;margin-top:.2em;accent-color:var(--accent)}
+.note-fixed-choice span{display:grid;gap:.25em}
+.note-fixed-choice small{color:var(--muted)}
+a.note-stable-anchor{display:block;height:0}

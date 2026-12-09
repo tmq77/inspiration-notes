@@ -7,11 +7,20 @@ test('only a valid six digit hex seed is accepted',()=>{
   assert.equal(parseSeed('#aB0910'),'#AB0910')
   for(const seed of ['red','#abc','#03040','#ab123fg','var(--foo)','rgb(0 0 0)','#000000; color:red',null])assert.equal(parseSeed(seed),null)
 })
-test('seed choice changes every large surface and backs out invalid values',()=>{
-  const green=palette('#227357'),purple=palette(defaultTheme.seed)
-  for(const role of ['paper','sidebar','strip','active','accent','focus','source','hover'])
-    assert.notEqual(green[role],purple[role],role)
-  assert.deepEqual(palette('bad'),purple)
+test('classic keeps surrounding surfaces neutral while the picker changes emphasis',()=>{
+  const reference=palette(defaultTheme.seed)
+  for(const seed of ['#227357','#A6464A','#FFFF00','#000000','#0000FF']){
+    const c=palette(seed)
+    for(const role of ['paper','sidebar','strip','source','raised','hover','wash','desk','line','sheet-edge'])
+      assert.equal(c[role],reference[role],role)
+    for(const role of ['active','accent','focus','badge'])
+      assert.notEqual(c[role],reference[role],role)
+  }
+  for(const role of ['paper','sidebar','strip','desk']){
+    const rgb=reference[role].slice(1).match(/../g).map(x=>parseInt(x,16))
+    assert.ok(Math.max(...rgb)-Math.min(...rgb)<=6,'neutral surface: '+role)
+  }
+  assert.deepEqual(palette('bad'),reference)
 })
 test('palette maintains contrast for text and control indicators across presets, extremes and sampled RGB',()=>{
   const sample=[...presets.map(p=>p.seed),'#FFFFFF','#FFFF00','#030303','#000000','#00FF00','#0000FF','#FF0000','#23D5FF','#FF00FF']
@@ -20,7 +29,7 @@ test('palette maintains contrast for text and control indicators across presets,
   assert.ok(Math.abs(contrast('#FFFFFF','#000000')-21)<.001)
   for(const seed of sample){
     const c=palette(seed)
-    for(const bg of ['paper','sidebar','strip','active','hover','source','raised','wash','badge'])
+    for(const bg of ['paper','sidebar','strip','active','hover','source','raised','wash','badge','desk'])
       for(const fg of ['ink','muted','accent','focus'])
         assert.ok(contrast(c[fg],c[bg])>=4.5,`${seed}: ${fg} against ${bg}`)
     for(const bg of ['accent','accent-strong'])

@@ -8,8 +8,8 @@ export const presets=Object.freeze([
 ])
 export const defaultTheme=Object.freeze({id:presets[0].id,seed:presets[0].seed})
 export const themeStyles=Object.freeze([
-  Object.freeze({id:'classic',name:'经典纸页',hint:'暖白纸张 · 清晰层次',defaultPalette:defaultTheme}),
-  Object.freeze({id:'soft',name:'柔光拟态',hint:'柔和浮雕 · 同色层次',defaultPalette:Object.freeze({id:'mist',seed:'#42668D'})})
+  Object.freeze({id:'classic',name:'经典纸页',hint:'中性色纸页 · 清晰层次',defaultPalette:defaultTheme}),
+  Object.freeze({id:'soft',name:'柔光拟态',hint:'柔和浮雕 · 彩色光影',defaultPalette:Object.freeze({id:'mist',seed:'#42668D'})})
 ])
 const styleDefaults=Object.fromEntries(themeStyles.map(style=>[style.id,style.defaultPalette]))
 const validStyle=style=>typeof style==='string'&&Object.hasOwn(styleDefaults,style)
@@ -60,33 +60,34 @@ export function palette(input,style='classic'){
     badge:light('#EEF3F7',.23),
     desk:light('#F1F4F6',.19)
   }:{
-    paper:light('#FFFEF9',.026),
-    sidebar:light('#FAF9FA',.090),
-    strip:light('#F8F7FA',.105),
-    active:light('#FFFFFE',.165),
-    hover:light('#F7F6F9',.115),
-    source:light('#FDFDFF',.044),
-    raised:light('#FFFFFF',.008),
-    wash:light('#FCFAFC',.064),
-    badge:light('#FCFAFE',.154),
-    desk:light('#F7F2EB',.078)
+    // Shared neutral surfaces; the chosen colour is used for emphasis, not page tint.
+    paper:'#FFFFFF',
+    sidebar:'#F6F7F9',
+    strip:'#F3F4F6',
+    active:light('#FFFFFF',.12),
+    hover:'#ECEEF2',
+    source:'#F8F9FA',
+    raised:'#FFFFFF',
+    wash:'#F4F5F7',
+    badge:light('#FFFFFF',.15),
+    desk:'#EEF0F3'
   }
   const bases=Object.values(surfaces)
   const accent=usable(seed,[...bases,'#FFFFFF'],4.60)
   return {
     ...surfaces,
-    ink:mix('#23222B',accent,.10),
-    muted:usable(mix('#63606C',accent,.14),bases,4.60),
+    ink:soft?mix('#23222B',accent,.10):'#232630',
+    muted:usable(soft?mix('#63606C',accent,.14):'#5F6470',bases,4.60),
     accent,
     'accent-strong':mix(accent,'#15121C',.18),
     'on-accent':'#FFFFFF',
     focus:usable(mix(accent,'#585063',.18),bases,4.60),
-    line:light('#F4F2F6',.13),
-    'control-edge':usable(light('#AAA3B0',.29),bases,3.05),
+    line:soft?light('#F4F2F6',.13):'#DFE3E8',
+    'control-edge':usable(soft?light('#AAA3B0',.29):'#89909B',bases,3.05),
     'brand-mid':mix(accent,'#FFFFFF',.22),
     'depth-light':soft?light('#FFFFFF',.017):'#FFFFFF',
-    'depth-dark':soft?light('#A9ACB3',.30):light('#AA937E',.28),
-    'sheet-edge':soft?light('#BECCD5',.20):light('#DCD0BF',.10),
+    'depth-dark':soft?light('#A9ACB3',.30):'#AEB5BF',
+    'sheet-edge':soft?light('#BECCD5',.20):'#DCE1E8',
     'shadow':soft?light('#2E3945',.30)+'33':'#20162726',
     'backdrop':'#21192F59'
   }

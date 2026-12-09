@@ -3,6 +3,8 @@ import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
 import { prepareImages,stagedPayload } from './image-draft.mjs'
 import { cleanHref,formatActions,keyboardCommand,tableMarkdown } from './editing.mjs'
 import { focusEditor,linkSelection,putLink,putTable,runEdit } from './editor-actions.mjs'
+import { OpenSequence,ReadingStore } from './navigation-model.mjs'
+import { createNavigation,findDecorations } from './navigation.mjs'
 import '@milkdown/crepe/theme/common/style.css'
 import '@milkdown/crepe/theme/frame.css'
 import { basicSetup, EditorView } from 'codemirror'
@@ -44,7 +46,11 @@ const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
 let mounted=null,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
-let editDialog=null,composing=false
+let editDialog=null,composing=false,loading=null,failedOpen=null,openTimer=null
+const openSequence=new OpenSequence()
+const reading=new ReadingStore((()=>{try{return window.localStorage}catch{return null}})())
+const navigation=createNavigation({$,reading,parse:text=>md.parse(text,{}),
+  context:()=>({project,rel,draft,mounted,loading})})
 function errorText(e){return e?.message||'操作未完成。'}
 async function api(name,...args){
   const r=await window.notes[name](...args)
@@ -54,19 +60,30 @@ async function api(name,...args){
 function notice(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4800)}
 function node(tag,klass,label){const n=document.createElement(tag);if(klass)n.className=klass;if(label)n.textContent=label;return n}
 function sync(){
-  if(mounted?.kind==='visual'&&mounted.changed&&draft===mounted.draft){draft.edit(mounted.editor.getMarkdown());status()}
+  const record=mounted
+  if(record?.kind==='visual'&&draft===record.draft){
+    // The Milkdown listener can arrive after the user switches mode/save.
+    // ProseMirror's document is already current; never gate on that callback.
+    const doc=record.editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
+    if(doc===record.syncedDoc)return
+    const text=record.editor.getMarkdown()
+    record.syncedDoc=doc
+    if(text!==draft.text){draft.edit(text);navigation.documentChanged()}
+    status()
+  }
 }
 function status(){
   $('status').textContent=saving?'正在保存…':draft?.dirty?'● 未保存':draft?'✓ 已保存':'未打开笔记'
   $('status').dataset.dirty=String(Boolean(draft?.dirty))
   window.notes.dirty(Boolean(draft?.dirty||saving))
   $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
-  $('save').disabled=!draft||busy||saving||imagePending===draft||!draft.dirty
+  $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!draft.dirty
 }
 function buttons(){
   $('project').disabled=busy;$('open').disabled=busy
-  for(const k of ['folder','note'])$(k).disabled=!project||busy
-  for(const k of ['visual','split']){$(k).disabled=!draft||busy;$(k).setAttribute('aria-pressed',String(k===mode))}
+  for(const k of ['folder','note'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
+  for(const k of ['format','outline-toggle'])$(k).disabled=!draft||busy||Boolean(loading||failedOpen)
+  for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen);$(k).setAttribute('aria-pressed',String(k===mode))}
   status()
 }
 async function run(fn){
@@ -123,9 +140,7 @@ async function drawTree(){
           if(isOpen)expanded.delete(item.rel);else expanded.add(item.rel)
           void drawTree()
         },isOpen,selected===item.rel)
-      }else row=treeButton(item.name,'file',depth,item.rel===rel,()=>void run(async()=>{
-        if(item.rel!==rel&&confirmDiscard())await loadNote(item.rel)
-      }))
+      }else row=treeButton(item.name,'file',depth,item.rel===rel,()=>openTreeNote(item.rel))
       row.oncontextmenu=e=>{e.preventDefault();openManagementMenu(item,row,e.clientX,e.clientY)}
       row.onkeydown=e=>{
         if(e.key==='F2'){e.preventDefault();beginManagement('rename',item)}
@@ -139,18 +154,67 @@ async function drawTree(){
   }
   await walk('',1);if(epoch===treeEpoch)$('tree').replaceChildren(root)
 }
+function paintLoad(){
+  const standby=Boolean(loading||failedOpen)
+  $('editor').inert=standby
+  $('outline').inert=standby
+  $('find-bar').inert=standby
+  $('editor-stage').setAttribute('aria-busy',String(Boolean(loading)))
+  if(!loading)$('note-loading').hidden=true
+  $('note-error').hidden=!failedOpen
+  if(failedOpen)$('note-error-info').textContent=failedOpen.file.split('/').at(-1)+'：'+failedOpen.message
+  buttons()
+}
+function cancelOpen(){
+  openSequence.clear();clearTimeout(openTimer);loading=null;failedOpen=null;paintLoad()
+}
+function openTreeNote(file){
+  if(busy||saving||$('modal').open||$('edit-dialog').open||loading?.rel===file)return
+  if(!loading&&!failedOpen&&file===rel)return
+  if(!loading&&!confirmDiscard())return
+  void loadNote(file)
+}
+$('note-retry').onclick=()=>{const retry=failedOpen;if(retry)void loadNote(retry.file,retry.options)}
+$('note-return').onclick=()=>{cancelOpen();if(mounted)focusEditor(mounted)}
 async function openProject(p){
   if(!p||p.id===project?.id)return
+  navigation.remember();cancelOpen()
+  navigation.unmount({clear:true})
   project=p;selected='';rel='';draft=null;expanded=new Set([''])
   try{localStorage.setItem('activeProject',p.id)}catch{}
-  await paintEditor();await drawTree()
+  await paintEditor();void drawTree()
+  const bookmark=reading.get(p.id)
+  if(bookmark)void loadNote(bookmark.rel,{bookmark,quietMissing:true})
 }
-async function loadNote(file){
-  const result=await api('read',project.id,file)
-  clearTimeout(toastTimer);$('toast').hidden=true
-  rel=file;selected=parentOf(file);draft=new Draft(result);draft.setMode(mode)
-  for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
-  await paintEditor();await drawTree()
+async function loadNote(file,options={}){
+  if(!project)return
+  navigation.remember()
+  navigation.unmount({clear:true})
+  const ticket=openSequence.begin(project.id,file)
+  failedOpen=null;loading=ticket;clearTimeout(openTimer)
+  $('loading-name').textContent=file.split('/').at(-1)
+  paintLoad()
+  if($('note-loading').hidden)openTimer=setTimeout(()=>{if(openSequence.isCurrent(ticket))$('note-loading').hidden=false},150)
+  const current=()=>openSequence.isCurrent(ticket)&&project?.id===ticket.project
+  try{
+    const result=await api('read',ticket.project,file)
+    if(!current())return
+    clearTimeout(toastTimer);$('toast').hidden=true
+    const bookmark=options.bookmark
+    if(bookmark)mode=bookmark.view==='visual'?'visual':'split'
+    rel=file;selected=parentOf(file);draft=new Draft(result);draft.setMode(mode)
+    for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
+    await paintEditor(bookmark)
+    if(current())void drawTree()
+  }catch(e){
+    if(!current())return
+    if(options.quietMissing&&['ENOENT','ENOTDIR','INVALID'].includes(e.code)){
+      reading.set(ticket.project,null);notice('上次打开的笔记已找不到，已返回项目目录。')
+    }else failedOpen={file,message:errorText(e),options}
+    if(mounted&&draft)navigation.mount(null,{preserve:true})
+  }finally{
+    if(current()){openSequence.clear();clearTimeout(openTimer);loading=null;paintLoad()}
+  }
 }
 function assetFor(p,file,url,d=draft){
   const found=d?.images.get(url)
@@ -227,7 +291,7 @@ async function addImages(e){
     if(mounted!==record||draft!==d){notice('编辑区域已切换，请重新插入图片。');return}
     for(const a of batch)d.images.set(a.src,a)
     apply(batch)
-    if(record.kind==='visual'){record.changed=true;sync()}
+    if(record.kind==='visual')sync()
     notice(batch.length===1?'已插入图片，保存后写入本地。':'已插入 '+batch.length+' 张图片，保存后写入本地。')
   }catch(err){
     for(const a of batch)d.images.delete(a.src)
@@ -269,15 +333,16 @@ function emptyEditor(){
 function paneTitle(label,symbol){
   const n=node('div','paneTitle');n.append(icon(symbol),node('span','',label));return n
 }
-async function paintEditor(){
+async function paintEditor(bookmark=null){
   const epoch=++editorEpoch
+  navigation.unmount()
   await destroyEditor()
   if(epoch!==editorEpoch)return
   const root=$('editor');root.replaceChildren();root.className='editor'
   $('doc-name').textContent=rel?rel.split('/').at(-1):project?.name||'工作区'
   $('crumb').textContent=rel?[project.name,...parentOf(rel).split('/').filter(Boolean)].join('  /  '):''
   $('doc-actions').hidden=!draft;buttons()
-  if(!draft){root.append(emptyEditor());return}
+  if(!draft){root.append(emptyEditor());navigation.mount();return}
   const d=draft,p=project,file=rel
   if(mode==='split'){
     root.classList.add('split')
@@ -287,13 +352,13 @@ async function paintEditor(){
     right.append(paneTitle('实时预览','preview'),paper);root.append(left,right)
     previewInto(paper,d.text)
     const editor=new EditorView({parent:source,doc:d.text,extensions:[
-      basicSetup,markdown(),EditorView.lineWrapping,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
-      EditorView.updateListener.of(update=>{if(update.docChanged){d.edit(update.state.doc.toString());previewInto(paper,d.text);status()}})
+      basicSetup,markdown(),findDecorations,EditorView.lineWrapping,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
+      EditorView.updateListener.of(update=>{if(update.docChanged){d.edit(update.state.doc.toString());previewInto(paper,d.text);navigation.documentChanged();status()}})
     ]})
-    mounted={kind:'split',editor,draft:d};return
+    mounted={kind:'split',editor,draft:d};navigation.mount(bookmark);return
   }
   const pane=node('section','pane'),paper=node('article','paper');root.append(pane);pane.append(paper)
-  if(unsupported(d.text)){visualFallback(pane,'此笔记含不适合直接可视化编辑的语法。双栏模式可保留原文。');return}
+  if(unsupported(d.text)){visualFallback(pane,'此笔记含不适合直接可视化编辑的语法。双栏模式可保留原文。');navigation.mount(bookmark);return}
   const F=Crepe.Feature
   const config={root:paper,defaultValue:d.text,preserveSource:true,
     features:{[F.AI]:false,[F.Latex]:false},
@@ -312,24 +377,26 @@ async function paintEditor(){
     }}}
   const editor=new Crepe(config)
   let live=false
-  const record={kind:'visual',editor,draft:d,changed:false}
+  const record={kind:'visual',editor,draft:d,syncedDoc:null}
   editor.on(listener=>listener.updated(()=>{
-    if(live&&mounted===record){record.changed=true;sync()}
+    if(live&&mounted===record)sync()
   }))
   try{
     await editor.create()
+    if(epoch!==editorEpoch){await editor.destroy();return}
     const normalized=editor.editor.action(ctx=>ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc))
     if(md.render(normalized).trim()!==md.render(d.text).trim()){
-      await editor.destroy();visualFallback(pane,'可视化转换会改变此笔记的部分内容。请用双栏编辑，保留原文。');return
+      await editor.destroy();if(epoch===editorEpoch){visualFallback(pane,'可视化转换会改变此笔记的部分内容。请用双栏编辑，保留原文。');navigation.mount(bookmark)}return
     }
-    mounted=record;live=true
+    record.syncedDoc=editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
+    mounted=record;live=true;navigation.mount(bookmark)
   }catch{
     await editor.destroy().catch(()=>{})
-    visualFallback(pane,'无法用可视化编辑器打开此笔记。原文仍可在双栏编辑。')
+    if(epoch===editorEpoch){visualFallback(pane,'无法用可视化编辑器打开此笔记。原文仍可在双栏编辑。');navigation.mount(bookmark)}
   }
 }
 async function save(){
-  if(busy||saving||!draft||!project||imagePending===draft)return
+  if(busy||saving||loading||failedOpen||!draft||!project||imagePending===draft)return
   sync();if(!draft.dirty)return
   const d=draft,snapshot=d.text
   saving=true;status()
@@ -337,7 +404,7 @@ async function save(){
     const pending=pendingAssets(d,snapshot)
     const result=await api('save',project.id,rel,d.version,snapshot,pending)
     for(const a of pending)d.images.delete('assets/'+a.name)
-    d.saved(snapshot,result.version);notice('已保存到原文件。')
+    d.saved(snapshot,result.version);navigation.remember();notice('已保存到原文件。')
   }catch(e){notice(errorText(e));if(e.code==='CONFLICT')showDialog('conflict')}
   finally{saving=false;status()}
 }
@@ -348,7 +415,7 @@ function dismissManagementMenu(restore=false){
   menuAnchor=null
 }
 function openManagementMenu(item,anchor,x,y){
-  if(busy||saving||$('modal').open)return
+  if(busy||saving||loading||failedOpen||$('modal').open)return
   const menu=$('tree-menu');menuAnchor=anchor;menu.replaceChildren()
   for(const [kind,label] of [['rename','重命名'],['move','移动到…']]){
     const b=node('button','',label);b.type='button'
@@ -361,7 +428,7 @@ function openManagementMenu(item,anchor,x,y){
 }
 function beginManagement(kind,item){
   dismissManagementMenu()
-  if(busy||saving||$('modal').open)return
+  if(busy||saving||loading||failedOpen||$('modal').open)return
   sync()
   if(draft?.dirty&&within(rel,item.rel)){notice('先保存当前笔记，再整理它的位置。');return}
   clearTimeout(toastTimer);$('toast').hidden=true
@@ -398,6 +465,7 @@ async function manageItem(kind,name){
   const old=item.rel
   const next=await api('relocate',project.id,old,item.type,kind==='move'?moveParent:parentOf(old),kind==='move'?item.name:name)
   if(old===next)return
+  reading.remap(project.id,old,next)
   const lift=key=>within(key,old)?next+key.slice(old.length):key
   expanded=new Set([...expanded].map(lift))
   const affectsNote=rel&&within(rel,old)
@@ -407,7 +475,7 @@ async function manageItem(kind,name){
   if(affectsNote){
     try {draft=new Draft(await api('read',project.id,rel));draft.setMode(mode)}
     catch(e){notice('已调整位置，但暂时无法重新读取笔记：'+errorText(e))}
-    await paintEditor()
+    await paintEditor(reading.get(project.id))
   }
   await drawTree()
   notice(kind==='move'?'已移动到 '+displayPath(project,parentOf(next)):'已重命名为 '+next.split('/').at(-1))
@@ -492,15 +560,15 @@ $('folder').onclick=()=>showDialog('folder')
 $('note').onclick=()=>showDialog('note')
 $('save').onclick=()=>void save()
 async function setEditorMode(m,focus=false){
-  if(mode===m||!draft)return
+  if(mode===m||!draft||loading||failedOpen)return
   await run(async()=>{
-    sync();mode=m;draft.setMode(m);await paintEditor()
+    sync();navigation.remember();const mark=reading.get(project.id);mode=m;draft.setMode(m);await paintEditor(mark)
     if(focus&&mounted)focusEditor(mounted)
   })
 }
 for(const m of ['visual','split'])$(m).onclick=()=>void setEditorMode(m)
 function afterCommand(record){
-  if(record.kind==='visual'){record.changed=true;sync()}
+  if(record.kind==='visual')sync()
   focusEditor(record)
 }
 function openEditDialog(id,record){
@@ -580,7 +648,10 @@ window.addEventListener('compositionstart',()=>{composing=true},true)
 window.addEventListener('compositionend',()=>{composing=false},true)
 window.addEventListener('blur',()=>{composing=false})
 window.addEventListener('keydown',e=>{
-  if(composing||$('modal').open||$('edit-dialog').open)return
+  if(composing||e.isComposing||$('modal').open||$('edit-dialog').open)return
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'&&mounted&&!loading&&!failedOpen){
+    e.preventDefault();e.stopImmediatePropagation();navigation.openFind();return
+  }
   const id=keyboardCommand(e)
   if(!id)return
   const scoped=e.target instanceof Element&&e.target.closest('.ProseMirror,.cm-content')&&!e.target.closest('input,textarea,select')
@@ -611,10 +682,11 @@ document.addEventListener('click',e=>{
     if(part==='..'){if(!stack.length)return notice('链接超出当前项目。');stack.pop()}
     else if(part&&part!=='.')stack.push(part)
   }
-  void run(async()=>{const file=stack.join('/');if(file!==rel&&confirmDiscard())await loadNote(file)})
+  openTreeNote(stack.join('/'))
 })
 function decodeSafe(s){try{return decodeURIComponent(s)}catch{return null}}
 window.addEventListener('focus',()=>{if(project&&!busy)void drawTree()})
+window.addEventListener('pagehide',()=>navigation.remember())
 void run(async()=>{
   projects=await api('projects')
   let last

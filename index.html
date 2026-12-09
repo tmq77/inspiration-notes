@@ -17,7 +17,7 @@
     <header class="docbar">
       <div class="doc-title"><span class="doc-icon" data-icon="file"></span><div class="doc-meta"><div id="doc-name">工作区</div><div class="crumb" id="crumb"></div></div></div>
       <div class="doc-actions" id="doc-actions" hidden>
-        <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu">格式</button>
+        <button type="button" id="outline-toggle" class="btn" aria-expanded="false" aria-controls="outline">大纲</button>\n        <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu">格式</button>
         <div class="modes" role="group" aria-label="编辑模式">
           <button type="button" id="visual" data-icon="pen" aria-pressed="true" disabled>所见即所得</button>
           <button type="button" id="split" data-icon="split" aria-pressed="false" disabled>双栏</button>
@@ -25,7 +25,37 @@
         <button class="solid save" id="save" title="Ctrl+S / ⌘S" disabled>保存</button>
       </div>
     </header>
-    <div class="editor" id="editor"></div>
+    <div id="editor-stage" class="editor-stage" aria-busy="false">
+      <div class="editor" id="editor"></div>
+      <aside id="outline" class="outline-panel" aria-label="文档大纲" hidden>
+        <div class="outline-top"><strong>文档大纲</strong><button id="outline-close" class="icon-btn" aria-label="收起大纲" type="button">×</button></div>
+        <nav id="outline-list" aria-label="标题列表"></nav>
+      </aside>
+      <div id="find-bar" class="find-bar" role="search" aria-label="文档内查找" hidden>
+        <input id="find-query" maxlength="256" autocomplete="off" spellcheck="false" aria-label="查找当前笔记">
+        <output id="find-count" aria-live="polite"></output>
+        <button id="find-prev" class="icon-btn" type="button" aria-label="上一处" title="上一处 (Shift+Enter)">↑</button>
+        <button id="find-next" class="icon-btn" type="button" aria-label="下一处" title="下一处 (Enter)">↓</button>
+        <button id="find-close" class="icon-btn" type="button" aria-label="关闭查找">×</button>
+      </div>
+      <div id="note-loading" class="note-overlay loading-note" role="status" hidden>
+        <div class="loading-sheet">
+          <div class="load-caption"><span class="load-indicator"></span><span>正在打开笔记</span></div>
+          <div id="loading-name" class="load-filename"></div>
+          <div class="skeleton-title" aria-hidden="true"></div>
+          <div class="skeleton-line" aria-hidden="true"></div><div class="skeleton-line" aria-hidden="true"></div>
+          <div class="skeleton-line short" aria-hidden="true"></div><div class="skeleton-line gap" aria-hidden="true"></div>
+          <div class="skeleton-line medium" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div id="note-error" class="note-overlay" hidden>
+        <section class="empty-state" role="alert">
+          <span class="empty-mark" data-icon="file"></span><h2>打开笔记失败</h2>
+          <p id="note-error-info"></p>
+          <div class="actions"><button type="button" class="btn" id="note-return">返回</button><button type="button" class="solid" id="note-retry">重试</button></div>
+        </section>
+      </div>
+    </div>
     <footer><span id="path"></span><span id="status" aria-live="polite"></span></footer>
   </main>
 </div>

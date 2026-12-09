@@ -1,0 +1,4 @@
+img[data-note-image-width],.paper img[data-note-image-width] {
+  zoom: var(--note-image-zoom, 1);
+  max-width: calc(100% * var(--note-image-zoom, 1));
+}

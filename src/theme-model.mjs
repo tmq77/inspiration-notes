@@ -7,6 +7,12 @@ export const presets=Object.freeze([
   Object.freeze({id:'sand',name:'暖砂',seed:'#976348'})
 ])
 export const defaultTheme=Object.freeze({id:presets[0].id,seed:presets[0].seed})
+export const themeStyles=Object.freeze([
+  Object.freeze({id:'classic',name:'经典纸页',hint:'暖白纸张 · 清晰层次',defaultPalette:defaultTheme}),
+  Object.freeze({id:'soft',name:'柔光拟态',hint:'柔和浮雕 · 同色层次',defaultPalette:Object.freeze({id:'mist',seed:'#42668D'})})
+])
+const styleDefaults=Object.fromEntries(themeStyles.map(style=>[style.id,style.defaultPalette]))
+const validStyle=style=>typeof style==='string'&&Object.hasOwn(styleDefaults,style)
 export const themeStorageKey='inspiration.theme.v1'
 export function parseSeed(value){
   if(typeof value!=='string')return null
@@ -38,11 +44,23 @@ function usable(seed,surfaces,ratio){
   }
   return '#000000'
 }
-export function palette(input){
-  const seed=parseSeed(input)??defaultTheme.seed
+export function palette(input,style='classic'){
+  const soft=style==='soft'
+  const seed=parseSeed(input)??(soft?styleDefaults.soft.seed:defaultTheme.seed)
   const light=(colour,weight)=>mix(colour,seed,weight)
-  const surfaces={
-    paper:light('#FFFFFC',.022),
+  const surfaces=soft?{
+    paper:light('#F1F4F6',.07),
+    sidebar:light('#F2F4F7',.13),
+    strip:light('#F3F5F8',.12),
+    active:light('#EDF1F7',.24),
+    hover:light('#F2F4F7',.17),
+    source:light('#F8FAFC',.12),
+    raised:light('#F5F6F9',.10),
+    wash:light('#F4F6F8',.10),
+    badge:light('#EEF3F7',.23),
+    desk:light('#F1F4F6',.19)
+  }:{
+    paper:light('#FFFEF9',.026),
     sidebar:light('#FAF9FA',.090),
     strip:light('#F8F7FA',.105),
     active:light('#FFFFFE',.165),
@@ -50,7 +68,8 @@ export function palette(input){
     source:light('#FDFDFF',.044),
     raised:light('#FFFFFF',.008),
     wash:light('#FCFAFC',.064),
-    badge:light('#FCFAFE',.154)
+    badge:light('#FCFAFE',.154),
+    desk:light('#F7F2EB',.078)
   }
   const bases=Object.values(surfaces)
   const accent=usable(seed,[...bases,'#FFFFFF'],4.60)
@@ -65,7 +84,10 @@ export function palette(input){
     line:light('#F4F2F6',.13),
     'control-edge':usable(light('#AAA3B0',.29),bases,3.05),
     'brand-mid':mix(accent,'#FFFFFF',.22),
-    'shadow':'#20162726',
+    'depth-light':soft?light('#FFFFFF',.017):'#FFFFFF',
+    'depth-dark':soft?light('#A9ACB3',.30):light('#AA937E',.28),
+    'sheet-edge':soft?light('#BECCD5',.20):light('#DCD0BF',.10),
+    'shadow':soft?light('#2E3945',.30)+'33':'#20162726',
     'backdrop':'#21192F59'
   }
 }
@@ -79,28 +101,41 @@ function resolveTheme(value){
 }
 export class ThemePreference{
   #storage
-  #current=defaultTheme
+  #style='classic'
+  #palettes={...styleDefaults}
   #typography=defaultTypography
   constructor(storage){
     this.#storage=storage
     try{
       const saved=JSON.parse(storage?.getItem(themeStorageKey)??'null')
       if(saved?.version===1){
-        this.#current=resolveTheme(saved)??defaultTheme
+        this.#style=validStyle(saved.style)?saved.style:'classic'
+        for(const style of themeStyles){
+          this.#palettes[style.id]=resolveTheme(saved.palettes?.[style.id])??style.defaultPalette
+        }
+        // v1 originally stored only root-level colour fields, which belong to classic.
+        this.#palettes[this.#style]=resolveTheme(saved)??this.#palettes[this.#style]
         this.#typography=normalizeTypography(saved.typography)
       }
     }catch{}
   }
-  get current(){return {...this.#current}}
+  get style(){return this.#style}
+  get current(){return this.paletteFor(this.style)}
+  paletteFor(style){return {...(validStyle(style)?this.#palettes[style]:defaultTheme)}}
   get typography(){return {...this.#typography}}
-  commit(input,typography=this.#typography){
+  commit(input,typography=this.#typography,style=this.#style,previews={}){
     const next=resolveTheme(input)
-    if(!next)throw new TypeError('无效的主题')
+    if(!next||!validStyle(style))throw new TypeError('无效的主题')
     if(!this.#storage)throw new Error('外观设置存储不可用')
     const type=normalizeTypography(typography)
+    const palettes=Object.fromEntries(themeStyles.map(({id})=>[id,resolveTheme(previews[id])??this.#palettes[id]]))
+    palettes[style]=next
     const saved={version:1,...next}
+    if(style!=='classic'||palettes.soft.seed!==styleDefaults.soft.seed||palettes.soft.id!==styleDefaults.soft.id){
+      saved.style=style;saved.palettes=palettes
+    }
     if(!sameTypography(type,defaultTypography))saved.typography=type
     this.#storage.setItem(themeStorageKey,JSON.stringify(saved))
-    this.#current=next;this.#typography=type
+    this.#style=style;this.#palettes=palettes;this.#typography=type
   }
 }

@@ -1,5 +1,6 @@
-import { defaultTheme,palette,parseSeed,presets,ThemePreference } from './theme-model.mjs'
+import { palette,parseSeed,presets,ThemePreference,themeStyles } from './theme-model.mjs'
 
+import './theme-style.css'
 import { createColorPanel,createFontMenu } from './settings-controls.mjs'
 import { paintSlider } from './colour-controls.mjs'
 import { defaultTypography,normalizeTypography,renderTypography,sameTypography,typographyFaces,typographyLimits,TypographyPreview } from './typography.mjs'
@@ -13,7 +14,32 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   const font=$('type-font'),size=$('type-size'),leading=$('type-leading'),typeError=$('type-error')
   const colourNav=$('settings-color-nav'),typeNav=$('settings-type-nav'),templateNav=$('settings-template-nav'),codeNav=$('settings-code-nav')
   const sectionKey='inspiration.settings-page.v1'
-  let preview=prefs.current,type=prefs.typography,invalid=false,section='colour'
+  const savedPalettes=()=>Object.fromEntries(themeStyles.map(({id})=>[id,prefs.paletteFor(id)]))
+  let style=prefs.style,previews=savedPalettes(),preview=prefs.current,type=prefs.typography,invalid=false,section='colour'
+  const appearance=document.createElement('div')
+  appearance.className='theme-style'
+  const title=document.createElement('h3');title.textContent='界面风格';title.id='appearance-style-title'
+  const options=document.createElement('div');options.className='theme-style-options'
+  options.setAttribute('role','group');options.setAttribute('aria-labelledby',title.id)
+  for(const item of themeStyles){
+    const button=document.createElement('button')
+    button.type='button';button.className='theme-style-option';button.dataset.style=item.id
+    const sample=document.createElement('span');sample.className='theme-style-sample';sample.setAttribute('aria-hidden','true')
+    sample.append(document.createElement('i'),document.createElement('i'))
+    const name=document.createElement('strong');name.textContent=item.name
+    const hint=document.createElement('small');hint.textContent=item.hint;hint.id='theme-style-hint-'+item.id
+    button.setAttribute('aria-label',item.name);button.setAttribute('aria-describedby',hint.id)
+    button.append(sample,name,hint);options.append(button)
+    // Closing the palette on pointerdown can move this target before its click.
+    button.addEventListener("pointerdown",e=>e.stopPropagation())
+    button.onclick=()=>{
+      colourPanel.close()
+      if(style===item.id)return
+      style=item.id;choose(previews[style])
+    }
+  }
+  appearance.append(title,options)
+  $('settings-color').prepend(appearance)
   try{const previous=storage?.getItem(sectionKey);if(['type','templates','code'].includes(previous))section=previous}catch{}
   const fonts=new TypographyPreview({
     load:async id=>{
@@ -64,7 +90,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
     $('settings-color').hidden=next!=='colour';$('settings-type').hidden=!isType
     $('settings-template').hidden=!isTemplates;$('settings-code').hidden=!isCode;$('appearance-footer').hidden=isTemplates||isCode
     $('settings-heading').textContent=isTemplates?'模板':isCode?'代码块':isType?'笔记排版':'外观'
-    $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isCode?'这些偏好即时保存，只影响代码块。':isType?'把正文调到自己读起来舒服的样子。':'选一个主色，整本手账跟着换色。'
+    $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isCode?'这些偏好即时保存，只影响代码块。':isType?'把正文调到自己读起来舒服的样子。':'切换界面风格，为每种风格挑一个主色。'
     apply.textContent=isType?'应用排版':'应用主题'
     if(isTemplates&&dialog.open)templates.open();else templates.close()
     for(const [nav,on] of [[colourNav,next==='colour'],[typeNav,isType],[templateNav,isTemplates],[codeNav,isCode]]){
@@ -84,16 +110,20 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   codeNav.onclick=()=>switchSection('code')
   function renderPalette(theme){
     const root=document.documentElement
-    for(const [role,value] of Object.entries(palette(theme.seed)))root.style.setProperty('--'+role,value)
+    root.dataset.themeStyle=style
+    for(const [role,value] of Object.entries(palette(theme.seed,style)))root.style.setProperty('--'+role,value)
+    for(const [i,p] of presets.entries()){
+      const colors=palette(p.seed,style)
+      for(const [j,key] of ['sidebar','active','accent'].entries())$('theme-presets').children[i].firstChild.children[j].style.backgroundColor=colors[key]
+    }
   }
   for(const p of presets){
     const button=document.createElement('button')
     button.type='button';button.className='theme-card';button.setAttribute('aria-label',p.name)
     button.dataset.preset=p.id
     const swatches=document.createElement('span');swatches.className='theme-card-swatches';swatches.setAttribute('aria-hidden','true')
-    const colors=palette(p.seed)
-    for(const key of ['sidebar','active','accent']){
-      const dot=document.createElement('span');dot.style.backgroundColor=colors[key];swatches.append(dot)
+    for(let i=0;i<3;i++){
+      const dot=document.createElement('span');swatches.append(dot)
     }
     const text=document.createElement('span');text.textContent=p.name
     button.append(swatches,text);button.onclick=()=>choose(p)
@@ -102,18 +132,23 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   function status(){
     hex.setAttribute('aria-invalid',String(invalid));apply.disabled=invalid
     for(const b of $('theme-presets').children)b.setAttribute('aria-pressed',String(b.dataset.preset===preview.id))
-    const changed=preview.id!==prefs.current.id||preview.seed!==prefs.current.seed||!sameTypography(type,prefs.typography)
+    for(const b of options.children)b.setAttribute('aria-pressed',String(b.dataset.style===style))
+    const dirtyPalette=themeStyles.some(({id})=>{
+      const saved=prefs.paletteFor(id)
+      return saved.id!==previews[id].id||saved.seed!==previews[id].seed
+    })
+    const changed=style!==prefs.style||dirtyPalette||!sameTypography(type,prefs.typography)
     live.textContent=invalid&&section==='type'?'请先修正主题配色中的 HEX 值':changed?'正在预览 · 尚未应用':section==='type'?'当前排版已应用':'当前主题已应用'
     $('theme-caption').textContent=presets.find(p=>p.id===preview.id)?.name??'自定义'
   }
   function choose(theme,{keepInput=false,fromPanel=false}={}){
-    preview={id:theme.id,seed:theme.seed}
+    preview=previews[style]={id:theme.id,seed:theme.seed}
     invalid=false;feedback.textContent=''
     if(!keepInput)hex.value=theme.seed
     if(!fromPanel)colourPanel.set(theme.seed)
     renderPalette(preview);status()
   }
-  function restore(){fontMenu.close();colourPanel.close();choose(prefs.current);applyTypography(prefs.typography)}
+  function restore(){fontMenu.close();colourPanel.close();style=prefs.style;previews=savedPalettes();choose(prefs.current);applyTypography(prefs.typography)}
   function settleCancel(){
     if(section==='templates'&&!templates.unlocked())return
     restore()
@@ -128,7 +163,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   }
   $('settings-close').onclick=settleCancel
   $('theme-cancel').onclick=settleCancel
-  $('theme-reset').onclick=()=>section==='type'?applyTypography(defaultTypography):choose(defaultTheme)
+  $('theme-reset').onclick=()=>section==='type'?applyTypography(defaultTypography):choose(themeStyles.find(item=>item.id===style).defaultPalette)
   dialog.addEventListener('cancel',e=>{e.preventDefault();settleCancel()})
   dialog.addEventListener('close',()=>{if(!dialog.open){templates.close();restore();if(!isOtherDialogOpen?.())($('settings-open').getClientRects().length?$('settings-open'):$('focus-toggle')).focus({preventScroll:true})}})
   hex.addEventListener('input',()=>{
@@ -141,7 +176,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   hex.addEventListener('blur',()=>{if(!invalid)hex.value=preview.seed})
   $('theme-form').addEventListener('submit',e=>{
     e.preventDefault();if(invalid||section==='templates')return
-    try{prefs.commit(preview,type)}
+    try{prefs.commit(preview,type,style,previews)}
     catch{(section==='type'?typeError:feedback).textContent='外观设置未能保存，请重试。';return}
     dialog.close()
   })

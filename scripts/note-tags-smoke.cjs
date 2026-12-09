@@ -1,0 +1,98 @@
+const {chromium}=require('playwright')
+const {createServer}=require('node:http')
+const {Workspace}=require('../src/workspace.cjs')
+const {registerNoteTagActions}=require('../src/note-tags-ipc.cjs')
+const fs=require('node:fs/promises')
+const path=require('node:path')
+const os=require('node:os')
+const assert=require('node:assert/strict')
+
+;(async()=>{
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'tags-094-'))
+ const root=path.join(temp,'笔记'), other=path.join(temp,'另一个项目')
+ const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript'}
+ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
+ const server=createServer(async(req,res)=>{
+   const file=path.resolve(dist,req.url==='/'?'index.html':'.'+req.url)
+   if(!file.startsWith(dist+path.sep)){res.writeHead(404).end();return}
+   try{res.setHeader('Content-Type',mime[path.extname(file)]||'application/octet-stream');res.end(await fs.readFile(file))}
+   catch{res.writeHead(404).end()}
+ })
+ let browser
+ try{
+   await fs.mkdir(root);await fs.mkdir(other)
+   const file=path.join(root,'绘图.md'), bad=path.join(root,'复杂标签.md')
+   const original='\uFEFF---\r\ntitle: "绘图笔记"\r\ntags:\r\n  - 初稿\r\nauthor: 陶\r\n---\r\n\r\n# 绘图\r\n\r\n保留**这些内容**和空格。  \r\n'
+   const invalid='---\ntags: &share [bad]\nauthor: *share\n---\n# 不改动\n'
+   await fs.writeFile(file,original);await fs.writeFile(bad,invalid)
+   await fs.writeFile(path.join(root,'只有正文.md'),'# 初稿\n这不是正文搜索')
+   await fs.writeFile(path.join(root,'另外一篇.md'),'---\ntags: [旅行]\n---\n# 旅行')
+   await fs.writeFile(path.join(other,'其他项目.md'),'---\ntags: [照片]\n---\n')
+   const ws=new Workspace(path.join(temp,'projects.json'));await ws.addMany([root,other])
+   const handlers={}
+   registerNoteTagActions((name,fn)=>{handlers[name]=fn},{workspace:ws})
+   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+   browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-gpu']}:{})
+   const page=await browser.newPage({viewport:{width:1180,height:760},reducedMotion:'reduce'})
+   page.setDefaultTimeout(8500)
+   const errors=[];page.on('pageerror',err=>errors.push(err.message))
+   await page.exposeFunction('notesSmoke',async(method,args)=>{
+     try{return {ok:true,value:await (handlers[method]??ws[method].bind(ws))(...args)}}
+     catch(err){return {ok:false,code:err.code,message:err.message}}
+   })
+   await page.addInitScript(()=>{
+     window.notes=Object.fromEntries(['projects','list','mkdir','create','read','save','image','relocate','notePaths','noteTagHeads'].map(key=>[key,(...args)=>window.notesSmoke(key,args)]))
+   })
+   await page.goto('http://127.0.0.1:'+server.address().port)
+   const button=(name,scope=page)=>scope.getByRole('button',{name,exact:true})
+   await button('绘图.md').click()
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已保存'))
+   const panel=page.getByRole('dialog',{name:'项目标签'})
+   const results=panel.locator('.note-tags-results')
+   const trigger=button('项目标签')
+   await trigger.click()
+   const filter=tag=>button('筛选标签 '+tag,panel)
+   await filter('旅行').waitFor()
+   assert.equal(await filter('照片').count(),0,'outside project does not appear')
+   const query=panel.getByRole('textbox',{name:'查找标签'})
+   await query.fill('旅')
+   assert.equal(await filter('初稿').count(),0,'tag search narrows visible labels')
+   assert.equal(await filter('旅行').count(),1)
+   await query.fill('')
+   await filter('初稿').click()
+   assert.equal(await results.locator('button').count(),1,'matches the tag, not body text or file name')
+   assert.equal(await results.locator('strong').textContent(),'绘图.md')
+   const input=panel.getByRole('textbox',{name:'笔记标签'})
+   await input.fill('颜色')
+   await button('添加',panel).click()
+   await button('编辑标签 颜色',panel).click()
+   await input.fill('色彩')
+   await button('更新',panel).click()
+   await button('移除标签 初稿',panel).click()
+   await filter('初稿').click()
+   await filter('色彩').click()
+   assert.equal(await results.locator('strong').textContent(),'绘图.md')
+   assert.equal(await fs.readFile(file,'utf8'),original,'tag edits are draft-only')
+   if(process.env.TAG_SMOKE_SCREENSHOT) await page.screenshot({path:process.env.TAG_SMOKE_SCREENSHOT})
+   await button('关闭项目标签',panel).click()
+   await page.locator('#save').click()
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已保存'))
+   assert.equal(await fs.readFile(file,'utf8'),original.replace('tags:\r\n  - 初稿','tags: ["色彩"]'),'BOM, CRLF, unrelated metadata and body bytes unchanged')
+   await button('复杂标签.md').click()
+   await page.waitForFunction(()=>document.querySelector('#doc-name').textContent==='复杂标签.md')
+   await trigger.click()
+   await panel.getByText('无法安全修改这份笔记的 YAML 标签，请在源码中检查或修改。',{exact:true}).waitFor()
+   assert.equal(await input.isVisible(),false)
+   assert.equal(await fs.readFile(bad,'utf8'),invalid)
+   await button('关闭项目标签',panel).click()
+   await trigger.click()
+   await panel.locator('.note-tags-result').filter({hasText:'绘图.md'}).click()
+   await page.waitForFunction(()=>document.querySelector('#doc-name').textContent==='绘图.md')
+   assert.deepEqual(errors,[])
+   console.log('note tags smoke: project isolation, draft add/edit/remove, metadata/body preservation, safe refusal, open result')
+ }finally{
+   await browser?.close()
+   await new Promise(resolve=>server.close(resolve))
+   await fs.rm(temp,{recursive:true,force:true})
+ }
+})().catch(e=>{console.error(e);process.exitCode=1})

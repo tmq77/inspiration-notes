@@ -5,11 +5,17 @@ import { cleanHref,formatActions,keyboardCommand,tableMarkdown,linkText } from '
 import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,captureVisualPlot,captureSourcePlot,insertParagraphBlock,insertDocumentStructure,sourceSelection,codeBlockContext,indentSourceCode,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
 import { OpenSequence,ReadingStore } from './navigation-model.mjs'
 import { createNavigation,findDecorations } from './navigation.mjs'
+import {createImageViewer} from './image-viewer.mjs'
+import {imageSizingToken,applyImageSizing,installVisualImageSizing,mountImageSizing} from './image-sizing.mjs'
+import './image-sizing.css'
+import {mountNoteTags} from './note-tags-ui.mjs'
+import {readNoteTags} from './note-tags-model.mjs'
+import {mountInNoteBookmarks} from './in-note-bookmarks.mjs'
 import '@milkdown/crepe/theme/common/style.css'
 import '@milkdown/crepe/theme/frame.css'
 import { basicSetup, EditorView } from 'codemirror'
 import {drawSelection,keymap,lineNumbers} from '@codemirror/view'
-import {defaultKeymap,history,historyKeymap} from '@codemirror/commands'
+import {defaultKeymap,history,historyKeymap,isolateHistory} from '@codemirror/commands'
 import {markdownMath,typesetMath,mathOptions} from './math-markdown.mjs'
 import {createPreviewQueue,previewExcerpt,shouldUseLightEditor,shouldDeferPreview} from './large-editor.mjs'
 import 'katex/dist/katex.min.css'
@@ -90,7 +96,7 @@ watchFlowcharts($('editor'))
 const rawScan=new MarkdownIt({html:true}).use(documentBlocks)
 const imageRule=md.renderer.rules.image
 md.renderer.rules.image=(tokens,i,...args)=>{
-  const token=tokens[i];token.attrSet('data-note-image',token.attrGet('src')||'');token.attrSet('src','')
+  const token=tokens[i];imageSizingToken(token);token.attrSet('data-note-image',token.attrGet('src')||'');token.attrSet('src','')
   return imageRule(tokens,i,...args)
 }
 for(const type of ['th_open','td_open']){
@@ -198,6 +204,45 @@ const renderQueue=createPreviewQueue({paint:work=>{
 const tabs=new TabBook(),trees=new Map()
 let tabSignature='',guardAction=null
 const storage=(()=>{try{return window.localStorage}catch{return null}})()
+const imageViewer=createImageViewer()
+const imageSizing=mountImageSizing($('editor'),{
+  current:()=>mounted,viewOf:record=>record.editor.editor.action(ctx=>ctx.get(editorViewCtx)),
+  normalizeLink:url=>md.normalizeLink(url),notice,blocked:()=>transitionsBlocked()||loading||failedOpen,
+  onOpen:()=>{hideFormat();dismissManagementMenu();paragraphMenu.close()}
+})
+const currentTagContext=()=>({projectId:project?.id,relativePath:rel,markdown:draft?.text??'',draft})
+const noteTags=mountNoteTags({
+  api,getContext:currentTagContext,notify:notice,opener:$('note-tags-trigger'),
+  onChange:applyTagEdit,onOpen:file=>openTreeNote(file)
+})
+const inNoteBookmarks=mountInNoteBookmarks({
+  storage,context:()=>({record:mounted,text:draft?.text??'',project:project?.id,file:rel}),
+  notify:notice,opener:$('note-bookmarks-trigger'),switchMode:kind=>setEditorMode(kind)
+})
+$('note-tags-trigger').onclick=()=>{
+  if(transitionsBlocked()||!project||loading)return
+  sync();noteTags.open()
+}
+$('note-bookmarks-trigger').onclick=()=>{
+  if(transitionsBlocked()||!draft||!mounted||loading||failedOpen)return
+  sync();inNoteBookmarks.open()
+}
+async function applyTagEdit(next,original){
+  sync()
+  if(!original?.draft||original.draft!==draft||original.relativePath!==rel||original.projectId!==project?.id||original.markdown!==draft.text)
+    throw new Error('笔记已切换或变化，请关闭标签面板后重试。')
+  if(mounted?.kind!=='split')await setEditorMode('split')
+  if(original.draft!==draft||original.markdown!==draft.text||mounted?.kind!=='split')
+    throw new Error('暂时无法更新这篇笔记的标签。')
+  const ed=mounted.editor,prev=ed.state.doc.toString()
+  if(prev===next)return
+  if(prev!==original.markdown)throw new Error('笔记内容已变化，请重新打开标签面板。')
+  let from=0,tail=0
+  while(from<Math.min(prev.length,next.length)&&prev.charCodeAt(from)===next.charCodeAt(from))from++
+  while(tail<Math.min(prev.length,next.length)-from&&prev.charCodeAt(prev.length-1-tail)===next.charCodeAt(next.length-1-tail))tail++
+  ed.dispatch({changes:{from,to:prev.length-tail,insert:next.slice(from,next.length-tail)},
+    annotations:isolateHistory.of('full'),userEvent:'input.tags'})
+}
 const codePrefs=createCodePreferences({host:$('settings-code-controls'),storage,onChange:prefs=>{
   const scope=$('editor')
   applyCodePresentation(scope,prefs)
@@ -329,6 +374,7 @@ function buttons(){
   $('project').disabled=busy||saving||Boolean(imagePending);$('open').disabled=$('project').disabled
   for(const k of ['folder','note','template-open'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
   $('paragraph-button').disabled=!draft||busy||Boolean(loading||failedOpen)
+  $('note-bookmarks-trigger').disabled=!draft||busy||Boolean(loading||failedOpen)
   $('format').disabled=!draft||busy||Boolean(loading||failedOpen)
   $('outline-toggle').disabled=!draft||lightEditor||Boolean(mounted?.manual)||busy||Boolean(loading||failedOpen)
   for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen||lightEditor);$(k).setAttribute('aria-pressed',String(k===(mounted?.kind==='split'||lightEditor?'split':mode)))}
@@ -340,7 +386,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||flowchartWizard.isOpen()||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -390,6 +436,7 @@ function paintProject(){
   const b=$('project');b.replaceChildren()
   const n=project?.name||'未打开项目',desc=node('span')
   $('project-head').disabled=!project||busy
+  $('note-tags-trigger').disabled=!project||busy||typeof window.notes.noteTagHeads!=='function'
   $('project-name').textContent=n;$('project-root').textContent=project?.root||'选一个本地文件夹开始'
   $('project-root').title=project?.root||''
   desc.append(node('strong','','切换项目'),node('small','',n))
@@ -674,6 +721,7 @@ async function openProject(p,{skipLast=false}={}){
 }
 async function loadNote(file,options={}){
   if(!project)return
+  imageViewer.reset()
   const record=!options.recovered?recovery.find(project.id,file):null
   if(record&&!tabs.find(project.id,file)?.draft.dirty){recovery.open(record);return}
   renderQueue.cancel();sync();if(!options.departureCaptured)navigation.remember()
@@ -753,6 +801,7 @@ function renderSafeMarkdown(root,text,mathBudget=220,mathOutput='htmlAndMathml',
     }
   }
   applyCodePresentation(root,codePrefs.get())
+  applyImageSizing(root,text)
 }
 function renderTemplatePreview(root,text){
   renderSafeMarkdown(root,text)
@@ -766,12 +815,14 @@ function renderTemplatePreview(root,text){
   return hasRelative
 }
 function previewInto(root,text,mathBudget){
-  const p=project,file=rel
+  const p=project,file=rel,d=draft
   renderSafeMarkdown(root,text,mathBudget,'htmlAndMathml',root.id==='preview'&&!mounted?.manual,bibliographies.get(p?.id))
   foldPreview(root)
+  imageViewer.bindPreview(root,{resolve:ref=>assetFor(p,file,ref,d),
+    isCurrent:()=>draft===d&&project===p&&rel===file})
   for(const img of root.querySelectorAll('[data-note-image]')){
     img.removeAttribute('src')
-    void assetFor(p,file,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
+    void assetFor(p,file,img.dataset.noteImage,d).then(url=>{if(url&&img.isConnected)img.src=url})
   }
 }
 function imageRefs(text){
@@ -862,6 +913,7 @@ function unsupported(text){
     || tokens.some(t=>t.type==='html_block'||t.type==='note_stable_anchor'&&!t.meta?.valid||t.children?.some(c=>c.type==='html_inline'))
 }
 async function destroyEditor(){
+  imageViewer.reset()
   renderQueue.cancel();const old=mounted;mounted=null
   if(old?.kind==='visual')await old.editor.destroy().catch(()=>{})
   else if(old?.kind==='split')old.editor.destroy()
@@ -898,8 +950,10 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   const d=draft,p=project,file=rel
   const heavy=lightEditor||shouldDeferPreview(d.text)
   const cites=!heavy&&/\[@/.test(d.text)&&hasCitationTokens(md.parse(d.text,{}))
-  if(cites&&forceVisual)notice('含学术引用的笔记用双栏编辑，右侧显示参考文献。')
-  if(mode==='split'||lightEditor||cites||heavy&&!forceVisual){
+  const tagged=Boolean(frontMatterRange(d.text)&&readNoteTags(d.text).tags?.length)
+  if(tagged&&forceVisual)notice('含标签的笔记使用双栏编辑，以保留 YAML 元数据。')
+  else if(cites&&forceVisual)notice('含学术引用的笔记用双栏编辑，右侧显示参考文献。')
+  if(mode==='split'||lightEditor||cites||tagged||heavy&&!forceVisual){
     root.classList.add('split');root.classList.toggle('large-editor',lightEditor)
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
@@ -973,7 +1027,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   const config={root:paper,defaultValue:d.text,preserveSource:true,
     features:{[F.AI]:false,[F.Latex]:true},
     featureConfigs:{[F.CodeMirror]:{extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
-      [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageBlock]:{
+      [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageInline]:{proxyDomURL:url=>assetFor(p,file,url,d)},[F.ImageBlock]:{
       proxyDomURL:url=>assetFor(p,file,url,d),
       onUpload:async file=>{
         if(draft!==d||imagePending||saving)throw new Error('请稍后再插入图片。')
@@ -987,6 +1041,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
       }
     }}}
   const editor=new Crepe(config)
+  installVisualImageSizing(editor)
   installCalloutEditor(editor)
   installStableHeadingEditor(editor)
   installChapterFolds(editor)
@@ -1008,6 +1063,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     }
     record.syncedDoc=editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
     mounted=record;live=true;navigation.mount(bookmark)
+    imageViewer.bindVisual(paper,{isCurrent:()=>mounted===record})
   }catch{
     await editor.destroy().catch(()=>{})
     if(epoch===editorEpoch){visualFallback(pane,'无法用可视化编辑器打开此笔记。原文仍可在双栏编辑。');navigation.mount(bookmark)}
@@ -1177,6 +1233,8 @@ async function manageItem(kind,name){
   const next=await api('relocate',project.id,old,item.type,kind==='move'?moveParent:parentOf(old),kind==='move'?item.name:name)
   if(old===next)return
   reading.remap(project.id,old,next);tabs.remap(project.id,old,next);noteNavigation.remap(project.id,old,next)
+  noteTags.refresh({rescan:true})
+  inNoteBookmarks.remap(project.id,old,next)
   const lift=key=>within(key,old)?next+key.slice(old.length):key
   expanded=new Set([...expanded].map(lift))
   const affectsNote=rel&&within(rel,old)
@@ -1861,7 +1919,7 @@ window.addEventListener('keydown',e=>{
     else if(e.key.toLowerCase()==='w'&&!e.shiftKey)closeTab(rows[i])
     return
   }
-  if($('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||flowchartWizard.isOpen())return
+  if($('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||flowchartWizard.isOpen()||noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.()||imageSizing.isOpen?.())return
   if(e.key==='Escape'&&writingView.focused&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }

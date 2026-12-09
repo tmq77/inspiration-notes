@@ -51,3 +51,34 @@ test('broken storage falls back, a failed write does not change the applied pref
     assert.deepEqual(new ThemePreference({getItem:k=>k===themeStorageKey?JSON.stringify(raw):null}).current,defaultTheme)
   }
 })
+
+test('legacy colour migrates into classic; each style and its last applied palette survive restart',()=>{
+  const data=new Map([[themeStorageKey,JSON.stringify({version:1,id:'custom',seed:'#548411'})]])
+  const store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}
+  let prefs=new ThemePreference(store)
+  assert.equal(prefs.style,'classic')
+  assert.deepEqual(prefs.current,{id:'custom',seed:'#548411'})
+  assert.deepEqual(prefs.paletteFor('soft'),{id:'mist',seed:'#42668D'})
+  prefs.commit({id:'custom',seed:'#CB756C'},undefined,'soft')
+  prefs=new ThemePreference(store)
+  assert.equal(prefs.style,'soft')
+  assert.equal(prefs.current.seed,'#CB756C')
+  assert.equal(prefs.paletteFor('classic').seed,'#548411')
+  prefs.commit(prefs.paletteFor('classic'),undefined,'classic')
+  assert.equal(new ThemePreference(store).paletteFor('soft').seed,'#CB756C')
+  assert.equal(new ThemePreference(store).style,'classic')
+  assert.throws(()=>prefs.commit(defaultTheme,undefined,'invalid'),TypeError)
+})
+
+test('soft theme derives surfaces and shadows from the colour while preserving readable labels',()=>{
+  const c=palette('#327BC2','soft'),r=palette('#BE3849','soft')
+  for(const key of ['paper','sidebar','active','desk','depth-light','depth-dark'])
+    assert.notEqual(c[key],r[key],key)
+  for(const seed of ['#FFFFFF','#000000','#FFFF00','#800000','#FF00FF','#42668D']){
+    const p=palette(seed,'soft')
+    for(const surface of ['paper','sidebar','desk','active','wash','strip','hover','source','raised','badge'])
+      for(const role of ['ink','muted','accent','focus'])
+        assert.ok(contrast(p[role],p[surface])>=4.5,`${seed} ${role} vs ${surface}`)
+  }
+  assert.notEqual(palette('#42668D','classic').paper,palette('#42668D','soft').paper)
+})

@@ -1,0 +1,29 @@
+.note-image-viewer{
+  position:fixed;box-sizing:border-box;width:calc(100vw - 48px);height:calc(100dvh - 48px);
+  max-width:1440px;max-height:none;padding:0;border:1px solid #53616b;border-radius:18px;
+  background:#151c22;color:#f5f7fa;box-shadow:0 18px 80px #0008;overflow:hidden;
+}
+.note-image-viewer[open]{display:grid;grid-template-rows:auto 1fr}
+.note-image-viewer::backdrop{background:#090e14ac}
+.iv-header,.iv-actions{display:flex;align-items:center;gap:8px}
+.iv-header{padding:12px 16px;justify-content:space-between;min-width:0;background:#202a33;border-bottom:1px solid #53616b}
+.iv-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.iv-actions{flex-wrap:wrap;justify-content:flex-end}
+.iv-count,.iv-percent{color:#d4dfe8;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.iv-button{font:inherit;font-size:13px;min-height:30px;padding:4px 9px;color:#f5f7fa;background:#303d48;border:1px solid #61717f;border-radius:7px;cursor:pointer;white-space:nowrap}
+.iv-button:hover,.iv-button[aria-pressed=true]{background:#43596a}
+.iv-button:disabled{opacity:.48;cursor:default}
+.iv-button:focus-visible,.iv-open:focus-visible{outline:2px solid #9edaff;outline-offset:2px}
+.iv-stage{position:relative;min-width:0;min-height:0;margin:12px;isolation:isolate;overflow:hidden;display:grid;place-items:center;background:#10171c;border-radius:10px;touch-action:none}
+.iv-picture{position:absolute;top:50%;left:50%;max-width:none;max-height:none;user-select:none;pointer-events:none;transform-origin:center center}
+.iv-pan{cursor:grab}
+.iv-dragging{cursor:grabbing}
+.iv-message{padding:18px;color:#d5e0e8}
+.iv-open{cursor:zoom-in}
+.iv-hover{position:fixed;z-index:80;min-width:32px;box-shadow:0 2px 8px #0005}
+button.iv-inline{margin-inline:4px;min-height:22px;padding:0 5px;font-size:12px;vertical-align:middle}
+@media(max-width:600px){
+  .note-image-viewer{width:calc(100vw - 16px);height:calc(100dvh - 16px)}
+  .iv-header{align-items:flex-start;flex-direction:column}
+  .iv-actions{justify-content:flex-start}
+}

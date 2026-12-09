@@ -7,6 +7,7 @@ import documentStyles from './document-blocks.css?raw'
 import citationStyles from './citations.css?raw'
 import inlineStyles from './inline-extensions.css?raw'
 import codeStyles from './code-preferences.css?raw'
+import imageSizeStyles from './image-sizing-layout.css?raw'
 
 const imageData=/^data:image\/(?:png|jpeg|gif|webp|bmp|avif);base64,[a-z0-9+/=]+$/i
 const EMBED_LIMIT=44*1024*1024
@@ -82,6 +83,6 @@ export async function buildExportDocument({title,text,render,asset,includeMetada
     const heading=document.createElement('h1');heading.textContent=title
     root.prepend(heading)
   }
-  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+flowStyles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
+  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+flowStyles+imageSizeStyles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
   return {html,missing}
 }

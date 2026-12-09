@@ -1,0 +1,25 @@
+.in-note-bookmarks{
+  width:min(510px,calc(100vw - 32px));max-height:calc(100vh - 48px);
+  padding:22px;color:var(--ink);background:var(--raised);
+  border:1px solid var(--line);border-radius:18px;box-shadow:0 20px 80px var(--shadow)
+}
+.in-note-bookmarks::backdrop{background:var(--backdrop)}
+.in-note-bookmarks-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.in-note-bookmarks h2{font-size:19px;margin:0}
+.in-note-bookmarks-hint{margin:8px 0 16px;color:var(--muted)}
+.in-note-bookmarks-form{display:flex;gap:8px}
+.in-note-bookmarks-form input{
+  flex:1;min-width:0;padding:7px 10px;
+  border:1px solid var(--control-edge);border-radius:8px;background:var(--paper)
+}
+.in-note-bookmarks-status{min-height:21px;color:var(--muted);margin:8px 0 4px}
+.in-note-bookmarks-list{list-style:none;margin:0;padding:0;max-height:40vh;overflow:auto}
+.in-note-bookmarks-row{display:flex;align-items:center;gap:6px;padding:7px 0;border-top:1px solid var(--line)}
+.in-note-bookmarks-description{flex:1;display:grid;min-width:0}
+.in-note-bookmarks-name,.in-note-bookmarks-sample{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.in-note-bookmarks-name{font-weight:600}
+.in-note-bookmarks-sample{color:var(--muted)}
+@media(max-width:420px){
+  .in-note-bookmarks{padding:16px}
+  .in-note-bookmarks-row .btn{padding-inline:6px}
+}

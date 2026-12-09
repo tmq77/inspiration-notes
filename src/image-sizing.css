@@ -1,0 +1,45 @@
+@import './image-sizing-layout.css';
+.milkdown [data-note-image-width] img{zoom:var(--note-image-zoom,1)}
+.milkdown .milkdown-image-block[data-note-image-width] > .image-wrapper{width:100%}
+.milkdown .milkdown-image-block[data-note-image-width] > .image-wrapper img,
+.milkdown .milkdown-image-inline[data-note-image-width] > img{
+  max-width:calc(100% * var(--note-image-zoom,1))!important;
+}
+.milkdown .milkdown-image-block[data-note-image-width] > .image-wrapper img{margin:0 auto}
+.milkdown .milkdown-image-block > .image-wrapper{min-width:0;max-width:100%}
+.milkdown .milkdown-image-block > .image-wrapper img{
+  min-height:0;
+  height:auto!important;
+  object-fit:contain;
+}
+.milkdown .milkdown-image-block .image-resize-handle{display:none}
+.milkdown .milkdown-image-inline > img{max-width:100%;height:auto}
+.note-image-size-dialog{
+  width:min(360px,calc(100vw - 32px));
+  padding:20px;
+  border:1px solid var(--line,#d7d3cb);
+  border-radius:16px;
+  background:var(--panel,var(--paper,#fff));
+  color:var(--ink,#29272a);
+  box-shadow:0 16px 52px #30282a33;
+}
+.note-image-size-dialog::backdrop{background:#271e2e50}
+.note-image-size-dialog form{display:grid;gap:16px}
+.note-image-size-dialog h2{margin:0;font-size:18px}
+.note-image-size-dialog p{margin:5px 0 0;font-size:13px;color:var(--muted,#6b6570)}
+.note-image-size-presets,.note-image-size-dialog footer{display:flex;gap:8px}
+.note-image-size-dialog footer{justify-content:flex-end}
+.note-image-size-presets button{flex:1}
+.note-image-size-presets button[aria-pressed=true]{border-color:var(--accent,#6c51a1);color:var(--accent,#6c51a1)}
+.note-image-size-dialog label{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.note-image-size-dialog input{
+  background:var(--paper,#fff);
+  color:inherit;
+  border:1px solid var(--line,#d7d3cb);
+  border-radius:7px;
+  padding:5px 8px;
+  width:72px;
+  font:inherit;
+}
+.note-image-size-dialog label span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.note-image-size-dialog form>footer{padding:10px 0 0;background:none}

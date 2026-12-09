@@ -14,3 +14,5 @@
 .sidefoot:has(.side-tools){display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:3px}
 .tree-filter-input>[data-icon]{color:var(--accent);display:grid;place-items:center}
 .tree-filter-input>[data-icon]>.icon{width:14px;height:14px}
+/* The filter adds one compact row; the scrollable tree still fills the sidebar. */
+.sidebar:has(.tree-filter:not([hidden])){grid-template-rows:auto auto auto auto minmax(0,1fr) auto}

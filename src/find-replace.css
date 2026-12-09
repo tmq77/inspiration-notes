@@ -1,0 +1,7 @@
+.find-bar.find-replace-open{width:min(438px,calc(100% - 18px));box-sizing:border-box;flex-wrap:wrap}
+.find-bar .find-replace-action{font-size:11px;padding:3px 6px;white-space:nowrap;min-height:27px}
+.find-replace-controls{display:grid;flex:0 0 100%;grid-template-columns:minmax(95px,1fr) auto auto;gap:5px;align-items:end;padding-top:5px;border-top:1px solid var(--line)}
+.find-replace-controls label{min-width:0;display:grid;gap:3px;text-align:left;font-size:11px;color:var(--muted)}
+.find-replace-controls label input{width:100%;box-sizing:border-box;height:27px}
+.find-replace-feedback{grid-column:1/-1;color:var(--muted);font-size:11px;margin:0;line-height:1.4}
+.find-replace-feedback:empty{display:none}

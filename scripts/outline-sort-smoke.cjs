@@ -1,0 +1,92 @@
+const {chromium}=require('playwright')
+const fs=require('node:fs/promises')
+const path=require('node:path')
+const os=require('node:os')
+const {createServer}=require('node:http')
+const assert=require('node:assert/strict')
+const {Workspace}=require('../src/workspace.cjs')
+
+;(async()=>{
+ const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'outline-sort-'))
+ const dist=process.env.INSPIRATION_DIST||path.join(__dirname,'../dist')
+ const root=path.join(tmp,'项目')
+ const server=createServer(async(req,res)=>{
+   const file=path.resolve(dist,req.url==='/'?'index.html':'.'+req.url)
+   if(!file.startsWith(dist+path.sep))return res.writeHead(404).end()
+   try{
+     const types={'.html':'text/html','.css':'text/css','.js':'text/javascript'}
+     res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream')
+     res.end(await fs.readFile(file))
+   }catch{res.writeHead(404).end()}
+ })
+ let browser
+ try{
+   const file=path.join(root,'排序.md')
+   await fs.mkdir(root)
+   const baseline='# 项目\n\n## 第一节\n\n首段正文。\n\n### 子章节\n\n子章节正文。\n\n<a id="section-123abc"></a>\n\n## 第二节\n\n次段正文。\n\n# 下个项目\n\n## 单独章节\n\n末尾。\n'
+   await fs.writeFile(file,baseline)
+   const ws=new Workspace(path.join(tmp,'settings.json'));await ws.add(root)
+   await new Promise(r=>server.listen(0,'127.0.0.1',r))
+   browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-gpu']}:{})
+   const page=await browser.newPage({viewport:{width:1280,height:820},reducedMotion:'reduce'})
+   const errors=[]
+   page.on('pageerror',e=>errors.push(e.message))
+   page.setDefaultTimeout(9000)
+   await page.exposeFunction('noteCall',async(method,args)=>{
+     try{return {ok:true,value:await ws[method](...args)}}
+     catch(e){return {ok:false,code:e.code,message:e.message}}
+   })
+   await page.addInitScript(()=>{
+     window.notes=Object.fromEntries(['projects','list','read','save','image','notePaths'].map(k=>[k,(...args)=>window.noteCall(k,args)]))
+   })
+   await page.goto('http://127.0.0.1:'+server.address().port)
+   await page.locator('#tree-files').getByRole('button',{name:'排序.md'}).click()
+   const visual=page.locator('#editor .ProseMirror')
+   await visual.getByRole('heading',{name:'项目',exact:true}).waitFor()
+   await page.locator('#outline-toggle').click()
+   const outline=page.locator('#outline-list')
+   const row=name=>outline.getByRole('button',{name,exact:true})
+   const first=row('第一节'),second=row('第二节'),other=row('单独章节')
+   await second.waitFor()
+   assert.equal(await second.getAttribute('draggable'),'true')
+   assert.notEqual(await other.getAttribute('draggable'),'true')
+   await second.focus();await page.keyboard.press('Alt+ArrowUp')
+   const order=()=>visual.locator('h1,h2,h3').evaluateAll(els=>els.map(x=>x.textContent))
+   await page.waitForFunction(()=>document.querySelector('#editor .ProseMirror h2')?.textContent==='第二节')
+   assert.deepEqual(await order(),['项目','第二节','第一节','子章节','下个项目','单独章节'])
+   assert.equal(await visual.locator('#section-123abc').textContent(),'第二节')
+   await page.keyboard.press('Control+z')
+   await page.waitForFunction(()=>document.querySelector('#editor .ProseMirror h2')?.textContent==='第一节')
+   assert.deepEqual(await order(),['项目','第一节','子章节','第二节','下个项目','单独章节'])
+   await second.dragTo(other,{targetPosition:{x:55,y:4}})
+   assert.deepEqual(await order(),['项目','第一节','子章节','第二节','下个项目','单独章节'])
+   await second.dragTo(first,{targetPosition:{x:55,y:4}})
+   await page.waitForFunction(()=>document.querySelector('#editor .ProseMirror h2')?.textContent==='第二节')
+   await page.keyboard.press('Control+z')
+   await page.waitForFunction(()=>document.querySelector('#editor .ProseMirror h2')?.textContent==='第一节')
+   if(process.env.EVIDENCE_DIR)await page.screenshot({path:path.join(process.env.EVIDENCE_DIR,'093-outline-order.png'),animations:'disabled'})
+   await page.locator('#split').click()
+   const source=page.locator('#source-pane .cm-content')
+   await source.waitFor()
+   // Native drag + actual cursor geometry, not synthetic edit commands.
+   await second.dragTo(first,{targetPosition:{x:55,y:4}})
+   await page.waitForFunction(()=>document.querySelector('#preview h2')?.textContent==='第二节')
+   assert.equal(await page.locator('#preview #section-123abc').evaluate(el=>el.nextElementSibling.textContent),'第二节')
+   assert.match(await source.textContent(),/## 第二节.*## 第一节.*### 子章节/s)
+   await page.keyboard.press('Control+z')
+   await page.waitForFunction(()=>document.querySelector('#preview h2')?.textContent==='第一节')
+   await first.focus();await page.keyboard.press('Alt+ArrowDown')
+   await page.waitForFunction(()=>document.querySelector('#preview h2')?.textContent==='第二节')
+   await page.locator('#save').click()
+   await page.getByText('✓ 已保存',{exact:true}).waitFor()
+   const raw=await fs.readFile(file,'utf8')
+   assert.match(raw,/section-123abc"><\/a>\n\n## 第二节\n\n次段正文。\n\n## 第一节/)
+   assert.match(raw,/### 子章节\n\n子章节正文。\n\n# 下个项目/)
+   assert.deepEqual(errors,[])
+   console.log('PASS: keyboard and native outline drag in both editor modes; subtrees, fixed anchors and one-step undo.')
+ }finally{
+   if(browser)await browser.close()
+   if(server.listening)await new Promise(r=>server.close(r))
+   await fs.rm(tmp,{recursive:true,force:true})
+ }
+})().catch(e=>{console.error(e);process.exitCode=1})

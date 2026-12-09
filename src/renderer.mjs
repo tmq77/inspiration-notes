@@ -27,6 +27,10 @@ import {getWizardAnchors} from './plot-wizard-model.mjs'
 import {buildExportDocument} from './note-export.mjs'
 import {createWordStats} from './word-stats-view.mjs'
 import {mountEditorContext} from './editor-context.mjs'
+import {mountRichPaste} from './rich-paste.mjs'
+import {editorRichClipboard} from './rich-copy.mjs'
+import {mountOutlineSort} from './outline-sort.mjs'
+import {installChapterFolds,foldPreview,unfoldChapterTarget} from './chapter-fold.mjs'
 import {citationMarkdown,hasCitationTokens,mountCitationDialog} from './citations.mjs'
 import './citations.css'
 import './export-dialog.css'
@@ -205,7 +209,14 @@ const codePrefs=createCodePreferences({host:$('settings-code-controls'),storage,
 const reading=new ReadingStore(storage),noteNavigation=new NoteNavigation(storage)
 const navigation=createNavigation({$,reading,parse:text=>md.parse(text,{}),
   context:()=>({project,rel,draft,mounted,loading}),
+  canEdit:()=>!busy&&!saving&&!imagePending&&!closingRequested&&!loading&&!failedOpen,
+  onEdit:()=>sync(),
   onMark:mark=>{const tab=tabs.find(project?.id,mark.rel);if(tab?.draft===draft)tab.mark=mark;noteNavigation.mark(project?.id,mark)}})
+mountOutlineSort({
+  list:$('outline-list'),context:()=>({record:mounted,draft,project:project?.id,file:rel}),
+  parse:text=>md.parse(text,{}),onChange:()=>sync(),notify:notice,
+  blocked:()=>transitionsBlocked()||loading||failedOpen||composing
+})
 const writingView=createWritingView({$,root:document,preserve:navigation.preserveViewport})
 const quick=createQuickOpen({
   $,getProject:()=>project,index:id=>api('notePaths',id),recents:id=>noteNavigation.recent(id),
@@ -757,6 +768,7 @@ function renderTemplatePreview(root,text){
 function previewInto(root,text,mathBudget){
   const p=project,file=rel
   renderSafeMarkdown(root,text,mathBudget,'htmlAndMathml',root.id==='preview'&&!mounted?.manual,bibliographies.get(p?.id))
+  foldPreview(root)
   for(const img of root.querySelectorAll('[data-note-image]')){
     img.removeAttribute('src')
     void assetFor(p,file,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
@@ -834,6 +846,10 @@ async function stageEditorImages(files,e={type:'annotation'}){
   }finally{imagePending=null;status()}
 }
 for(const name of ['paste','drop'])$('editor').addEventListener(name,e=>void addImages(e),true)
+mountRichPaste({root:$('editor'),current:()=>mounted,
+  blocked:()=>transitionsBlocked()||loading||failedOpen||composing,
+  onChange:()=>sync(),notify:notice
+})
 window.addEventListener('dragover',e=>{
   if(e.dataTransfer?.types.includes('Files'))e.preventDefault()
 })
@@ -973,6 +989,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   const editor=new Crepe(config)
   installCalloutEditor(editor)
   installStableHeadingEditor(editor)
+  installChapterFolds(editor)
   await installInlineEditor(editor)
   editor.editor.use(codeBlockDefaultPlugin(()=>codePrefs.get().defaultLanguage))
   let live=false
@@ -1592,6 +1609,11 @@ async function runEditorAction(id){
   if(!draft||busy||saving||imagePending===draft)return
   if(id==='extract-note'){extractNote.open();return}
   try{
+    if(id==='rich-copy'){
+      await api('copyRichText',editorRichClipboard(mounted))
+      notice('已复制带格式的内容。')
+      return
+    }
     if(id==='citation'){
       sync()
       const p=project,d=draft
@@ -1675,7 +1697,7 @@ const editorContext=mountEditorContext({
   root:$('editor'),current:()=>mounted,blocked:()=>transitionsBlocked()||loading||failedOpen||composing,
   onOpen:()=>{hideFormat();dismissManagementMenu();paragraphMenu.close()},
   invoke:runEditorAction,
-  clipboard:{write:text=>api('copyText',text),read:()=>api('readEditorClipboard')},
+  clipboard:{write:text=>api('copyText',text),read:()=>api('readEditorClipboard'),rich:typeof window.notes.copyRichText==='function'},
   onChange:()=>sync(),notify:notice
 })
 function hideFormat(){
@@ -1863,6 +1885,7 @@ window.addEventListener('keydown',e=>{
 },true)
 function jumpTarget(el){
   if(!el)return false
+  unfoldChapterTarget(el)
   const prior=$('editor').querySelector('.heading-jump')
   prior?.classList.remove('heading-jump')
   el.classList.add('heading-jump')

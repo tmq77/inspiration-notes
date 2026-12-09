@@ -161,7 +161,7 @@ export function mountEditorContext({root,current,blocked=()=>false,onOpen=()=>{}
     const format=!code&&!(target.kind==='pm'&&selection.range instanceof NodeSelection)
     const highlight=format?highlightTarget(target,selection):null
     const groups=editorContextRows({selected:Boolean(selection.content),format,highlight:Boolean(highlight),
-      code,table:format?tableMenuState(record):null,link:format&&Boolean(linkSelection(record))})
+      code,table:format?tableMenuState(record):null,link:format&&Boolean(linkSelection(record)),richCopy:Boolean(clipboard?.rich)})
     onOpen()
     const ctx={record,target,selection,highlight,serial:++serial}
     active=ctx;menu.replaceChildren()

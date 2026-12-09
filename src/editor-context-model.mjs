@@ -1,6 +1,6 @@
 const row=(id,label,key,glyph='format')=>({id,label,key,glyph})
-export function editorContextRows({selected=false,code=false,table=null,format=false,link=false,highlight=false}={}){
-  const edit=[...(selected?[row('cut','剪切','X','pen'),row('copy','复制','C','stack')]:[]),row('paste','粘贴（纯文本）','V','file')]
+export function editorContextRows({selected=false,code=false,table=null,format=false,link=false,highlight=false,richCopy=false}={}){
+  const edit=[...(selected?[row('cut','剪切','X','pen'),row('copy','复制','C','stack'),...(!code&&format&&richCopy?[row('rich-copy','复制带格式的内容',null,'stack')]:[])]:[]),row('paste','粘贴（纯文本）','V','file')]
   const groups=[{label:'剪贴板',items:edit}]
   if(code){
     groups.push({label:'代码块',items:[row('code-copy','复制代码',null,'code'),row('code-language','更改代码语言…',null,'code')]})

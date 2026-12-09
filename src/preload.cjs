@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('notes',Object.freeze({
   projects:()=>ask('projects'),open:()=>ask('open'),
   transferInspect:()=>ask('transferInspect'),transferExport:ids=>ask('transferExport',ids),transferImport:token=>ask('transferImport',token),
   transferProgress:()=>ask('transferProgress'),transferReveal:token=>ask('transferReveal',token),
-  readEditorClipboard:()=>ask('readEditorClipboard'),
+  readEditorClipboard:()=>ask('readEditorClipboard'),copyRichText:payload=>ask('copyRichText',payload),
   citationUpdate:(id,entry)=>ask('citationUpdate',id,entry),citationList:id=>ask('citationList',id),citationAdd:(id,entry)=>ask('citationAdd',id,entry),citationImport:id=>ask('citationImport',id),
   openWebLink:url=>ask('openWebLink',url),
   draftList:()=>ask('draftList'),draftGet:(id,rel)=>ask('draftGet',id,rel),

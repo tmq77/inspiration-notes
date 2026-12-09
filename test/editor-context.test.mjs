@@ -20,3 +20,9 @@ test('源码高亮增加或取消符合现有语法的标记',()=>{
  assert.equal(menu.sourceHighlight('第一行\n第二行',0,7),null)
  assert.equal(menu.sourceHighlight('关键 `代码`',0,7),null)
 })
+
+test('可编辑正文选区显示富文本复制，普通复制和纯文本粘贴仍在',()=>{
+  assert.deepEqual(ids(menu.editorContextRows({selected:true,format:true,richCopy:true})).slice(0,4),['cut','copy','rich-copy','paste'])
+  assert.ok(!ids(menu.editorContextRows({selected:true,code:true,richCopy:true})).includes('rich-copy'))
+  assert.ok(!ids(menu.editorContextRows({selected:false,format:true,richCopy:true})).includes('rich-copy'))
+})

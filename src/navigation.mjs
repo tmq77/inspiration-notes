@@ -1,7 +1,10 @@
 import { StateEffect,StateField } from '@codemirror/state'
 import { Decoration,EditorView } from '@codemirror/view'
+import {foldedRanges,unfoldEffect} from '@codemirror/language'
 import { editorViewCtx } from '@milkdown/kit/core'
 import { findRanges,outlineOf,restoreTarget } from './navigation-model.mjs'
+import {unfoldChapterTarget} from './chapter-fold.mjs'
+import {mountFindReplace} from './find-replace.mjs'
 
 const setMark=StateEffect.define()
 const markField=StateField.define({
@@ -47,6 +50,7 @@ function visibleSegments(view){
 }
 function jumpElement(scroller,element,offset=0,margin=12){
   if(!element||!scroller)return
+  unfoldChapterTarget(element)
   const r=element.getBoundingClientRect(),p=scroller.getBoundingClientRect()
   scroller.scrollTop+=r.top-p.top+Math.min(.98,Math.max(0,offset))*r.height-margin
 }
@@ -55,9 +59,14 @@ function scrollCM(view,line,margin=10){
   view.dispatch({effects:EditorView.scrollIntoView(at,{y:'start',yMargin:margin})})
 }
 
-export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
+export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=()=>true,onEdit=()=>{}}){
   let cacheText=null,items=[],bound=null,listeners=null,lastPane=null,searchTimer=null,scrollTimer=null,markOn=null
   let hits=[],current=-1,capped=false,queryEpoch=0
+  const replace=mountFindReplace({
+    bar:$('find-bar'),anchor:$('find-close'),context,pmView,canEdit,onEdit,
+    read:()=>({query:$('find-query').value,hits,index:current,capped}),
+    refresh:({after=null,scroll=false}={})=>recompute(scroll,after)
+  })
   const main=()=> $('editor-stage')
   const paneRoot=kind=>kind==='visual'?($('editor').querySelector(selectors.visual)||$('editor').querySelector('.paper')):$('editor').querySelector(selectors.preview)
   const scroller=kind=>kind==='source'?(context().mounted?.kind==='split'?context().mounted.editor.scrollDOM:null):paneRoot(kind)?.closest('.pane')
@@ -110,17 +119,22 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
     const record=context().mounted
     $('find-count').textContent=$('find-query').value?(hits.length?(current+1)+' / '+hits.length+(capped?'+':''):'0 处'):''
     $('find-prev').disabled=!hits.length;$('find-next').disabled=!hits.length
+    replace.update()
     forgetMark()
     if(!record||!hits[current])return
     const hit=hits[current];markOn=record
     if(record.kind==='split'){
       const effects=[setMark.of(hit)]
-      if(scroll)effects.push(EditorView.scrollIntoView(hit.from,{y:'center'}))
+      if(scroll){
+        foldedRanges(record.editor.state).between(hit.from,hit.to,(from,to)=>effects.push(unfoldEffect.of({from,to})))
+        effects.push(EditorView.scrollIntoView(hit.from,{y:'center'}))
+      }
       record.editor.dispatch({effects})
     }else{
       const view=pmView(record)
       const a=view.domAtPos(hit.from,1),b=view.domAtPos(hit.to,-1)
       try{
+        if(scroll)unfoldChapterTarget(a.node.nodeType===1?a.node:a.node.parentElement)
         const range=document.createRange()
         range.setStart(a.node,a.offset);range.setEnd(b.node,b.offset)
         if(globalThis.Highlight&&CSS.highlights)CSS.highlights.set('inspiration-find',new Highlight(range))
@@ -132,7 +146,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
       }catch{}
     }
   }
-  function recompute(scroll){
+  function recompute(scroll,after=null){
     if($('find-bar').hidden)return
     const record=context().mounted,q=$('find-query').value
     const previous=hits[current]
@@ -149,7 +163,8 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
         if(result.capped){capped=true;break}
       }
     }
-    if(hits.length)current=previous?Math.max(0,hits.findIndex(x=>x.from>=previous.from)):0
+    const keep=after??previous?.from
+    if(hits.length)current=keep==null?0:Math.max(0,hits.findIndex(x=>x.from>=keep))
     paintHit(scroll)
   }
   function openFind(){
@@ -161,7 +176,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{}}){
   }
   function closeFind({erase=false}={}){
     clearTimeout(searchTimer);queryEpoch++
-    $('find-bar').hidden=true
+    $('find-bar').hidden=true;replace.close()
     if(erase)$('find-query').value=''
     hits=[];current=-1;forgetMark()
   }

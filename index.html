@@ -17,6 +17,7 @@
         <button type="button" class="open-folder" id="open" data-icon="folder-open">打开文件夹…</button>
       </div>
       <button type="button" class="project" id="project" aria-label="切换项目" aria-expanded="false" aria-controls="project-menu"></button>
+      <button type="button" class="icon-btn settings-gear" id="settings-open" aria-label="设置" title="设置" aria-haspopup="dialog" data-icon="gear"></button>
     </div>
   </aside>
   <main>
@@ -89,5 +90,41 @@
   <h2 id="draft-guard-title"></h2>
   <ul id="draft-guard-files"></ul>
   <div class="actions"><button type="button" class="btn" id="draft-cancel">返回编辑</button><button type="button" class="solid" id="draft-confirm"></button></div>
+</dialog>
+<dialog id="settings" class="settings-dialog" aria-labelledby="settings-title">
+  <div class="settings-frame">
+    <aside class="settings-nav" aria-label="设置分类">
+      <h2 id="settings-title">设置</h2>
+      <span class="settings-section" aria-current="page" data-icon="palette">外观</span>
+    </aside>
+    <form id="theme-form" class="settings-main" novalidate>
+      <header class="settings-head">
+        <div><span class="settings-kicker">个性化</span><h2 id="settings-heading" tabindex="-1">外观</h2><p>选一个主色，整本手账跟着换色。</p></div>
+        <button class="icon-btn" type="button" id="settings-close" title="关闭设置" aria-label="关闭设置" data-icon="close"></button>
+      </header>
+      <div class="settings-scroll">
+        <div class="settings-columns">
+          <section class="theme-options" aria-labelledby="theme-title">
+            <h3 id="theme-title">预设主题</h3>
+            <div id="theme-presets" class="theme-presets" role="group" aria-label="预设主题"></div>
+            <h3>自定义主色</h3>
+            <div class="theme-custom">
+              <label class="theme-color-label"><input id="theme-picker" type="color" aria-label="打开调色盘"><span>调色盘</span></label>
+              <label class="theme-hex-label">HEX 色值<input id="theme-hex" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" aria-describedby="theme-error"></label>
+            </div>
+            <p class="error" id="theme-error" aria-live="polite"></p>
+          </section>
+          <section class="theme-preview" aria-labelledby="theme-preview-title">
+            <div class="theme-preview-heading"><h3 id="theme-preview-title">实时预览</h3><span id="theme-caption"></span></div>
+            <div class="mini-app" aria-hidden="true">
+              <div class="mini-sidebar"><span class="mini-brand">✦</span><span class="mini-item active">随手记</span><span class="mini-item">阅读笔记</span><span class="mini-item">旅行清单</span></div>
+              <div class="mini-page"><div class="mini-tabs"><span>今日一页</span></div><div class="mini-doc"><strong>写下一点灵感</strong><span class="mini-line"></span><span class="mini-line short"></span><span class="mini-save">保存</span></div></div>
+            </div>
+          </section>
+        </div>
+      </div>
+      <footer class="settings-footer"><button type="button" class="btn" id="theme-reset">恢复默认</button><span id="theme-live" role="status"></span><button type="button" class="btn" id="theme-cancel">取消</button><button type="submit" class="solid" id="theme-apply">应用主题</button></footer>
+    </form>
+  </div>
 </dialog>
 <script type="module" src="/src/renderer.mjs"></script></body></html>

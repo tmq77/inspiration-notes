@@ -16,6 +16,8 @@ import { icon } from './icons.mjs'
 import { TabBook,tabCaption } from './tabs.mjs'
 import brandSvg from './brand.svg?raw'
 import './theme.css'
+import './settings.css'
+import { initThemeSettings } from './theme-settings.mjs'
 
 const $=id=>document.getElementById(id)
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
@@ -54,6 +56,10 @@ const openSequence=new OpenSequence()
 const tabs=new TabBook(),trees=new Map()
 let tabSignature='',guardAction=null
 const reading=new ReadingStore((()=>{try{return window.localStorage}catch{return null}})())
+initThemeSettings({$,beforeOpen:()=>{
+  if(transitionsBlocked()||composing)return false
+  sync();hideProjectMenu();hideFormat();dismissManagementMenu()
+}})
 const navigation=createNavigation({$,reading,parse:text=>md.parse(text,{}),
   context:()=>({project,rel,draft,mounted,loading}),
   onMark:mark=>{const tab=tabs.find(project?.id,mark.rel);if(tab?.draft===draft)tab.mark=mark}})
@@ -100,7 +106,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open}
+function transitionsBlocked(){return busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -770,6 +776,10 @@ window.addEventListener('compositionend',()=>{composing=false},true)
 window.addEventListener('blur',()=>{composing=false})
 window.addEventListener('keydown',e=>{
   if(composing||e.isComposing)return
+  if($('settings').open){
+    if((e.ctrlKey||e.metaKey)&&['Tab','w','s','n','f'].includes(e.key==='Tab'?'Tab':e.key.toLowerCase()))e.preventDefault()
+    return
+  }
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key==='Tab'||e.key.toLowerCase()==='w')){
     e.preventDefault();e.stopImmediatePropagation()
     if(e.repeat||transitionsBlocked()||$('project-menu').hidden===false)return

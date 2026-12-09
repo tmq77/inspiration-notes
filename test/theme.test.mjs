@@ -1,0 +1,53 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { ThemePreference,contrast,defaultTheme,palette,parseSeed,presets,themeStorageKey } from '../src/theme-model.mjs'
+
+test('only a valid six digit hex seed is accepted',()=>{
+  assert.equal(parseSeed(' ffff00 '),'#FFFF00')
+  assert.equal(parseSeed('#aB0910'),'#AB0910')
+  for(const seed of ['red','#abc','#03040','#ab123fg','var(--foo)','rgb(0 0 0)','#000000; color:red',null])assert.equal(parseSeed(seed),null)
+})
+test('seed choice changes every large surface and backs out invalid values',()=>{
+  const green=palette('#227357'),purple=palette(defaultTheme.seed)
+  for(const role of ['paper','sidebar','strip','active','accent','focus','source','hover'])
+    assert.notEqual(green[role],purple[role],role)
+  assert.deepEqual(palette('bad'),purple)
+})
+test('palette maintains contrast for text and control indicators across presets, extremes and sampled RGB',()=>{
+  const sample=[...presets.map(p=>p.seed),'#FFFFFF','#FFFF00','#030303','#000000','#00FF00','#0000FF','#FF0000','#23D5FF','#FF00FF']
+  for(const r of [0,48,128,192,255])for(const g of [0,64,160,255])for(const b of [0,110,255])
+    sample.push('#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join(''))
+  assert.ok(Math.abs(contrast('#FFFFFF','#000000')-21)<.001)
+  for(const seed of sample){
+    const c=palette(seed)
+    for(const bg of ['paper','sidebar','strip','active','hover','source','raised','wash','badge'])
+      for(const fg of ['ink','muted','accent','focus'])
+        assert.ok(contrast(c[fg],c[bg])>=4.5,`${seed}: ${fg} against ${bg}`)
+    for(const bg of ['accent','accent-strong'])
+      assert.ok(contrast(c['on-accent'],c[bg])>=4.5,`${seed}: on-accent against ${bg}`)
+    for(const bg of ['paper','sidebar','raised'])
+      assert.ok(contrast(c['control-edge'],c[bg])>=3,`${seed}: control edge against ${bg}`)
+  }
+})
+test('colour preview can be derived independently of persistence, commits reload and reset restores default',()=>{
+  const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}
+  const prefs=new ThemePreference(store)
+  assert.deepEqual(prefs.current,defaultTheme)
+  const candidate={id:'custom',seed:'#0000FF'}
+  palette(candidate.seed)
+  assert.equal(data.size,0)
+  prefs.commit(candidate)
+  assert.deepEqual(new ThemePreference(store).current,candidate)
+  prefs.commit(defaultTheme)
+  assert.deepEqual(new ThemePreference(store).current,defaultTheme)
+  assert.equal(data.size,1)
+})
+test('broken storage falls back, a failed write does not change the applied preference',()=>{
+  const prefs=new ThemePreference({getItem:()=>'{',setItem:()=>{throw Error('quota')}})
+  assert.deepEqual(prefs.current,defaultTheme)
+  assert.throws(()=>prefs.commit({id:'custom',seed:'#FFFF00'}),/quota/)
+  assert.deepEqual(prefs.current,defaultTheme)
+  for(const raw of [{version:2,id:'custom',seed:'#FFFF00'},{version:1,id:'stranger',seed:'#123456'},{version:1,id:'custom',seed:'url(x)'}]){
+    assert.deepEqual(new ThemePreference({getItem:k=>k===themeStorageKey?JSON.stringify(raw):null}).current,defaultTheme)
+  }
+})

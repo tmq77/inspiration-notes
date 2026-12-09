@@ -42,7 +42,7 @@ test('desktop bridge registers bounded navigation, clipboard and reveal under th
  registerNavigationActions((name,fn)=>actions.set(name,fn),{
   workspace:w,shell:{showItemInFolder:p=>shown.push(p)},clipboard:{writeText:text=>copied.push(text)}
  })
- assert.deepEqual([...actions.keys()],['notePaths','reveal','copyText'])
+ assert.deepEqual([...actions.keys()],['notePaths','directoryMarkdown','reveal','copyText'])
  assert.equal((await actions.get('notePaths')(A.id)).paths.length,2)
  await actions.get('reveal')(A.id,'会议/今天.md','file')
  actions.get('copyText')('[今天](./今天.md)')

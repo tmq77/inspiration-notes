@@ -1,6 +1,7 @@
 const {chromium}=require('playwright')
 const {createServer}=require('node:http')
 const {Workspace}=require('../src/workspace.cjs')
+const {directoryMarkdown}=require('../src/directory-copy.cjs')
 const fs=require('node:fs/promises')
 const path=require('node:path')
 const os=require('node:os')
@@ -40,12 +41,13 @@ const assert=require('node:assert/strict')
     await page.exposeFunction('notesSmoke',async(method,args)=>{
       try{
         if(method==='reveal'){const [id,rel,kind]=args;const abs=await ws.resolve(id,rel,kind);nativeCalls.push([kind,abs]);return {ok:true,value:true}}
+        if(method==='directoryMarkdown')return {ok:true,value:await directoryMarkdown(ws,...args)}
         if(method==='copyText'){copied.push(args[0]);return {ok:true,value:true}}
         return {ok:true,value:await ws[method](...args)}
       }catch(e){return {ok:false,code:e.code,message:e.message}}
     })
     await page.addInitScript(()=>{
-      window.notes=Object.fromEntries(['projects','open','list','mkdir','create','read','save','image','relocate','notePaths','reveal','copyText'].map(key=>[key,(...args)=>window.notesSmoke(key,args)]))
+      window.notes=Object.fromEntries(['projects','open','list','mkdir','create','read','save','image','relocate','notePaths','reveal','copyText','directoryMarkdown'].map(key=>[key,(...args)=>window.notesSmoke(key,args)]))
       window.notes.dirty=value=>{window.guard=value}
       window.notes.onCloseCheck=(check,resume)=>{window.checkClose=()=>{const state=check();resume();return state}}
     })
@@ -53,6 +55,27 @@ const assert=require('node:assert/strict')
     await page.locator('#project-name').getByText('生活手账',{exact:true}).waitFor()
     await page.locator('#tree-files [title="日记"]').waitFor()
     const file=name=>page.getByRole('button',{name,exact:true})
+    const filter=page.getByRole('textbox',{name:'筛选 Markdown 文件名'})
+    await page.locator('#tree-files [title="日记"]').click()
+    await page.locator('#tree-files [title="日记/项目周报.md"]').waitFor()
+    await filter.fill('今天')
+    await page.locator('#tree-filter-status').getByText('2 篇匹配',{exact:true}).waitFor()
+    const tree=page.locator('#tree-files')
+    assert.deepEqual((await tree.locator('[data-matching-note]').evaluateAll(rows=>rows.map(x=>x.title))).sort(),['会议/今天.md','日记/今天.md'].sort())
+    await tree.locator('[title="会议"]').click({button:'right'})
+    await file('复制目录树').click()
+    await page.getByText('已复制目录树。',{exact:true}).waitFor()
+    assert.match(copied.at(-1),/会议\/\n└── 今天.md/)
+    assert.doesNotMatch(copied.at(-1),/产品评审|生活手账|外部项目同名/)
+    if(process.env.EVIDENCE_DIR)await page.screenshot({path:path.join(process.env.EVIDENCE_DIR,'092-tree-filter.png')})
+    await page.getByRole('button',{name:'清空文件名筛选'}).click()
+    await tree.locator('[title="日记/项目周报.md"]').waitFor()
+    assert.equal(await tree.locator('[title="会议"]').getAttribute('aria-expanded'),'false')
+    await page.locator('#project-head').click({button:'right'})
+    await file('复制目录树').click()
+    await page.getByText('已复制目录树。',{exact:true}).waitFor()
+    assert.match(copied.at(-1),/生活手账\//)
+    assert.match(copied.at(-1),/项目周报.md/)
     const quick=page.getByRole('dialog',{name:'快速打开笔记'})
     const query=quick.getByRole('combobox',{name:'文件名或路径'})
     const openQuick=async()=>{

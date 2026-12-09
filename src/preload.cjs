@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('notes',Object.freeze({
   openWebLink:url=>ask('openWebLink',url),
   draftList:()=>ask('draftList'),draftGet:(id,rel)=>ask('draftGet',id,rel),
   draftPut:(id,rel,value)=>ask('draftPut',id,rel,value),draftRemove:(id,rel)=>ask('draftRemove',id,rel),
+  directoryMarkdown:(id,rel)=>ask('directoryMarkdown',id,rel),
   notePaths:id=>ask('notePaths',id),reveal:(id,rel,kind)=>ask('reveal',id,rel,kind),copyText:text=>ask('copyText',text),
   list:(id,rel)=>ask('list',id,rel),read:(id,rel)=>ask('read',id,rel),
   mkdir:(id,rel,name)=>ask('mkdir',id,rel,name),create:(id,rel,name)=>ask('create',id,rel,name),

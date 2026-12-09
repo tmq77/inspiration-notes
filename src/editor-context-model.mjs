@@ -9,6 +9,8 @@ export function editorContextRows({selected=false,code=false,table=null,format=f
     if(selected&&format)items.push(row('bold','加粗','B'))
     if(selected&&highlight)items.push(row('highlight','高亮',null,'pen'))
     if(link)items.push(row('link','插入／编辑链接…','K','link'))
+    if(format&&!table)items.push(row('table','插入表格…','T','preview'))
+    if(format&&!table&&selected)items.push(row('extract-note','拆成新笔记…',null,'file-plus'))
     if(items.length)groups.push({label:'格式',items})
     if(table){
       const rows=[row('table/row-add','在下方插入表格行'),row('table/column-add','在右侧插入表格列')]

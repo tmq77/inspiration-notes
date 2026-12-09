@@ -1,0 +1,20 @@
+.tc-tabs{display:flex;gap:6px;margin:2px 0 10px}
+.tc-tabs [aria-selected="true"]{border-color:var(--accent);background:var(--active);color:var(--accent);font-weight:650}
+.tc-fields>label{display:block;margin-bottom:.65rem}
+.tc-panel[hidden],.tc-fields[hidden],.tc-preview[hidden]{display:none!important}
+.tc-panel{display:grid;gap:7px}
+.tc-panel label{color:var(--muted);font-size:12px}
+.tc-data{width:100%;min-height:100px;resize:vertical;box-sizing:border-box;padding:8px 10px;color:var(--ink);background:var(--wash);border:1px solid var(--line);border-radius:8px;font:inherit}
+.tc-options{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.tc-options label{display:flex;align-items:center;gap:6px}
+.tc-delimiter{position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:3px;min-width:0;border:0;margin:0;padding:0}.tc-legend{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px}.tc-delimiter input{position:absolute;width:1px;height:1px;margin:0;clip-path:inset(50%)}.tc-delimiter label{padding:4px 6px;cursor:pointer;border-radius:5px;border:1px solid transparent}.tc-delimiter input:checked+label{background:var(--active);color:var(--accent);border-color:var(--line)}.tc-delimiter input:focus-visible+label{outline:2px solid var(--accent)}
+.tc-checkbox input{width:15px!important;height:15px;margin:0;accent-color:var(--accent)}
+.tc-status{margin:0;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.tc-status.tc-error{color:#9b2b2e}
+.tc-preview{max-height:166px;overflow:auto;border:1px solid var(--line);border-radius:7px;overscroll-behavior:contain}
+.tc-preview table{border-collapse:collapse;min-width:100%;font-size:12px}
+.tc-preview td,.tc-preview th{min-width:50px;max-width:250px;padding:5px 8px;text-align:left;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.tc-preview th{position:sticky;top:0;background:var(--wash)}
+dialog.tc-dialog{width:min(645px,calc(100vw - 30px))}
+.tc-actions{margin-top:10px;flex-wrap:wrap}
+.tc-copied{flex:1;color:var(--muted);font-size:12px}

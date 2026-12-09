@@ -1,0 +1,36 @@
+.flowchart-card{display:block;margin:14px 0;padding:12px;border:1px solid var(--line,#dfd8e9);border-radius:11px;background:var(--raised,#fff);break-inside:avoid;overflow:auto}
+.flowchart-caption{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 6px;color:var(--accent,#55418d);font:650 12px/1.4 system-ui,sans-serif}
+.flowchart-svg{display:block;min-width:260px;width:100%;max-height:580px;margin:auto;font-family:system-ui,"Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+.flowchart-line{fill:none;stroke:var(--accent,#55418d);stroke-width:2;stroke-linejoin:round}
+.flowchart-arrow{fill:var(--accent,#55418d)}
+.flowchart-node{fill:var(--wash,#f5f1f8);stroke:var(--accent,#55418d);stroke-width:1.5}
+.flowchart-decision{fill:var(--active,#eee6f4)}
+.flowchart-terminal{fill:var(--raised,#fff);stroke-width:2}
+.flowchart-node-label{font-size:14px;fill:var(--text,#302c38)}
+.flowchart-edge-label{font-size:11px;fill:var(--accent,#55418d);paint-order:stroke;stroke:var(--raised,#fff);stroke-width:3;stroke-linejoin:round}
+.flowchart-warning{color:var(--muted,#655c72);margin:.6em 0}
+.flowchart-raw,.flowchart-shell>pre{overflow:auto;white-space:pre-wrap}
+.milkdown-code-block.flowchart-owner:not(.flowchart-editing) .cm-editor{display:none}
+.milkdown-code-block.flowchart-owner:not(.flowchart-editing) .language-button{display:none}
+@media print{.flowchart-card{overflow:visible}.flowchart-svg{min-width:0;max-height:145mm}}
+.milkdown-code-block.flowchart-owner:not(.flowchart-editing) .codemirror-host,.milkdown-code-block.flowchart-owner .preview-toggle-button,.milkdown-code-block.flowchart-owner .preview-label,.milkdown-code-block.flowchart-owner .preview-divider{display:none}
+.milkdown-code-block.flowchart-owner:not(.flowchart-editing) .tools{display:none!important}
+.flowchart-dialog{width:min(970px,calc(100vw - 30px));max-height:calc(100vh - 36px);overflow:auto}
+.flowchart-dialog-desc{color:var(--muted);margin:6px 0 13px}
+.flowchart-templates{display:flex;flex-wrap:wrap;gap:6px}
+.flowchart-templates button[aria-pressed=true]{background:var(--active);color:var(--accent);border-color:var(--accent)}
+.flowchart-workbench{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;margin:15px 0}
+.flowchart-edit-area,.flowchart-sample{padding:12px;min-width:0;border:1px solid var(--line);border-radius:11px;background:var(--source)}
+.flowchart-edit-area h3,.flowchart-sample h3{margin:10px 0 5px;font-size:13px;color:var(--accent)}
+.flowchart-node-row,.flowchart-edge-row{display:grid;gap:6px;align-items:center;margin-bottom:5px}
+.flowchart-node-row{grid-template-columns:minmax(0,1fr) 82px auto}
+.flowchart-edge-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto}
+.flowchart-dialog input,.flowchart-dialog select{font:inherit;min-width:0;width:100%;border:1px solid var(--line);border-radius:7px;padding:6px;background:var(--raised);color:var(--text)}
+.flowchart-dialog select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 9px) center,calc(100% - 6px) center;background-size:3px 3px;background-repeat:no-repeat;padding-right:13px}
+.flowchart-direction{display:flex;gap:8px;align-items:center;font-size:12px}
+.flowchart-direction select{width:auto;min-width:75px}
+.flowchart-form-issue{margin:6px 0;min-height:20px;color:var(--danger,#a3383c);font-size:12px}
+.flowchart-sample .flowchart-svg{min-width:0}
+.flowchart-sample details{font-size:12px;color:var(--muted)}
+.flowchart-sample pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:750px){.flowchart-workbench{grid-template-columns:minmax(0,1fr)}}

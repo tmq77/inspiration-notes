@@ -1,0 +1,9 @@
+.extract-note-dialog{width:min(520px,calc(100% - 30px));max-height:min(690px,calc(100vh - 32px))}
+.extract-note-dialog form{display:grid;gap:11px}
+.extract-note-dialog label{display:grid;gap:4px}
+.extract-note-dialog label input{width:100%}
+.extract-note-picker{border:1px solid var(--line);background:var(--source);padding:9px;border-radius:8px;min-width:0}
+.extract-note-path{margin:0 0 6px;overflow-wrap:anywhere}
+.extract-note-folders{display:grid;gap:4px;max-height:180px;overflow:auto}
+.extract-note-folders button{text-align:left;overflow-wrap:anywhere}
+.extract-note-status{margin:0;min-height:20px;overflow-wrap:anywhere}

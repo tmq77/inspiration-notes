@@ -4,7 +4,7 @@ import * as menu from '../src/editor-context-model.mjs'
 const ids=groups=>groups.flatMap(g=>g.items.map(a=>a.id))
 test('正文与无选择区不出现不能用的格式操作',()=>{
  assert.deepEqual(ids(menu.editorContextRows({selected:false})),['paste'])
- assert.deepEqual(ids(menu.editorContextRows({selected:true,format:true,link:true,highlight:true})),['cut','copy','paste','bold','highlight','link'])
+ assert.deepEqual(ids(menu.editorContextRows({selected:true,format:true,link:true,highlight:true})),['cut','copy','paste','bold','highlight','link','table','extract-note'])
 })
 test('代码区不给格式；表格只出有效的表操作',()=>{
  assert.deepEqual(ids(menu.editorContextRows({selected:true,code:true})),['cut','copy','paste','code-copy','code-language'])

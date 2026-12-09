@@ -1,3 +1,4 @@
+const {directoryMarkdown}=require('./directory-copy.cjs')
 async function revealInManager(workspace,shell,project,rel,kind){
   if(!['file','dir'].includes(kind)||(kind==='file'&&(typeof rel!=='string'||!/\.md$/i.test(rel))))
     throw Object.assign(new Error('只能在文件管理器中显示项目文件夹或 Markdown 笔记。'),{code:'INVALID'})
@@ -9,6 +10,7 @@ async function revealInManager(workspace,shell,project,rel,kind){
 }
 function registerNavigationActions(handle,{workspace,shell,clipboard}){
   handle('notePaths',id=>workspace.notePaths(id))
+  handle('directoryMarkdown',(id,rel)=>directoryMarkdown(workspace,id,rel))
   handle('reveal',(id,rel,kind)=>revealInManager(workspace,shell,id,rel,kind))
   handle('copyText',value=>{
     if(typeof value!=='string'||!value||value.length>50000)

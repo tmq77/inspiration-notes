@@ -1,0 +1,16 @@
+.tree-filter{margin:0 10px 7px;display:grid;gap:4px;min-width:0}
+.tree-filter-input{display:flex;align-items:center;gap:6px;min-width:0;padding:0 6px 0 8px;background:var(--raised);border:1px solid var(--line);border-radius:8px}
+.tree-filter-input:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
+.tree-filter-input>svg{width:14px;height:14px;color:var(--accent);flex:none}
+.tree-filter-input input{flex:1;min-width:0;width:100%;height:32px;margin:0;padding:0 2px;color:var(--text);border:0;border-radius:0;background:transparent;font-size:12px;outline:0}
+.tree-filter-input input:focus{outline:0;box-shadow:none}
+.tree-filter-input .icon-btn{width:23px;height:23px;margin:0;padding:0;min-width:0}
+.tree-filter-note{padding:2px 4px;color:var(--muted);font-size:11px;margin:0}
+.side-tools{position:relative;align-self:center}
+.side-tools .icon-btn{width:30px;height:31px}
+.side-tools-panel{position:absolute;bottom:calc(100% + 8px);right:0;width:156px;background:var(--raised);border:1px solid var(--line);box-shadow:0 7px 20px #20113820;border-radius:10px;padding:5px;z-index:32}
+.side-tools-panel button{display:block;width:100%;border:0;background:transparent;color:var(--text);text-align:left;border-radius:6px;padding:8px 9px}
+.side-tools-panel button:hover,.side-tools-panel button:focus-visible{background:var(--wash)}
+.sidefoot:has(.side-tools){display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:3px}
+.tree-filter-input>[data-icon]{color:var(--accent);display:grid;place-items:center}
+.tree-filter-input>[data-icon]>.icon{width:14px;height:14px}

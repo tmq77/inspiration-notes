@@ -1,4 +1,6 @@
 import {mountPlot} from './plot-view.mjs'
+import {mountFlowchart} from './flowchart-view.mjs'
+import flowStyles from './flowchart.css?raw'
 import stylesheet from './note-export.css?raw'
 import calloutStyles from './callouts.css?raw'
 import documentStyles from './document-blocks.css?raw'
@@ -65,11 +67,21 @@ export async function buildExportDocument({title,text,render,asset,includeMetada
     }
     shell.removeAttribute('data-note-plot')
   }
+  for(const [i,shell] of [...root.querySelectorAll('[data-note-flowchart]')].entries()){
+    if(i%8===0)await pause()
+    if(i<200)mountFlowchart(shell,shell.querySelector('pre')?.textContent??'')
+    else{
+      const hint=document.createElement('p')
+      hint.className='flowchart-warning';hint.textContent='流程图较多，以下保留源码。'
+      shell.prepend(hint)
+    }
+    shell.removeAttribute('data-note-flowchart')
+  }
   const first=root.firstElementChild?.matches('a.note-stable-anchor')?root.firstElementChild.nextElementSibling:root.firstElementChild
   if(first?.tagName!=='H1'){
     const heading=document.createElement('h1');heading.textContent=title
     root.prepend(heading)
   }
-  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
+  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+flowStyles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
   return {html,missing}
 }

@@ -17,6 +17,10 @@
         <button type="button" class="icon-btn" id="note" title="新建笔记" aria-label="新建笔记" data-icon="file-plus" disabled></button>
       </div>
     </div>
+    <div class="tree-filter" id="tree-filter" hidden>
+      <div class="tree-filter-input"><span data-icon="search"></span><input type="text" id="tree-filter-query" aria-label="筛选 Markdown 文件名" placeholder="搜索文件名…" maxlength="256" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn" id="tree-filter-clear" aria-label="清空文件名筛选" data-icon="close" hidden></button></div>
+      <p class="tree-filter-note" id="tree-filter-status" role="status" hidden></p>
+    </div>
     <div id="tree">
       <button type="button" id="recovery-open" class="recovery-open" aria-label="草稿恢复" data-icon="shield" hidden>草稿恢复 <span id="recovery-count"></span></button>
       <details id="favorites" class="favorites" open hidden>
@@ -32,6 +36,7 @@
         <button type="button" class="open-folder" id="open" data-icon="folder-open">打开文件夹…</button>
       </div>
       <button type="button" class="project" id="project" aria-label="切换项目" aria-expanded="false" aria-controls="project-menu"></button>
+      <div class="side-tools"><button type="button" class="icon-btn" id="side-tools-trigger" aria-label="工具" aria-expanded="false" aria-controls="side-tools-panel" title="工具" data-icon="format"></button><div class="side-tools-panel" id="side-tools-panel" role="group" aria-label="桌面工具" hidden><button type="button" id="tool-table">表格转换器</button><button type="button" id="tool-screenshot">截图标注</button></div></div>
       <button type="button" class="icon-btn settings-gear" id="settings-open" aria-label="设置" title="设置（Ctrl+, / ⌘+,）" aria-haspopup="dialog" data-icon="gear"></button>
     </div>
   </aside>

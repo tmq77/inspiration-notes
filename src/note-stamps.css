@@ -1,0 +1,72 @@
+.stamp-dialog{
+  box-sizing:border-box;width:min(650px,calc(100vw - 28px));
+  max-height:calc(100dvh - 26px);overflow:auto;overscroll-behavior:contain;
+  padding:22px;color:var(--ink);background:var(--raised);border:1px solid var(--line);border-radius:15px
+}
+.stamp-dialog::backdrop{overscroll-behavior:contain;overflow:hidden;background:var(--backdrop,#27203560)}
+.stamp-head{position:relative;margin-bottom:14px;padding-inline-end:36px}
+.stamp-kicker{margin:0 0 4px;font-size:11px;font-weight:700;color:var(--accent);letter-spacing:.1em}
+.stamp-head h2{margin:0;font-size:23px;line-height:1.26;letter-spacing:-.02em}
+.stamp-close{position:absolute;inset-block-start:0;inset-inline-end:0;width:30px;height:30px;font-size:22px;line-height:1}
+.stamp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.stamp-card{
+  display:grid;gap:4px;min-width:0;padding:7px 7px 8px;background:var(--wash);
+  border:1px solid var(--line);border-radius:10px;position:relative;color:var(--ink)
+}
+.stamp-card:not(:disabled):hover{border-color:var(--control-edge)}
+.stamp-card[aria-pressed=true]{
+  border-color:var(--focus);background:var(--active);color:var(--accent);
+  box-shadow:inset 0 0 0 1px var(--focus)
+}
+.stamp-art{
+  display:grid;place-items:center;border-radius:5px;aspect-ratio:216 / 94;
+  background:var(--paper);border:1px solid var(--line);min-width:0
+}
+.stamp-art img{display:block;width:min(93%,216px);height:auto}
+.stamp-caption{font-size:12px;font-weight:680;text-align:center;line-height:1.25}
+.stamp-mark{
+  position:absolute;inset-block-start:5px;inset-inline-end:5px;display:none;place-items:center;
+  width:17px;height:17px;border-radius:50%;background:var(--accent);color:var(--on-accent,#fff);
+  font-size:11px;font-weight:750
+}
+.stamp-card[aria-pressed=true] .stamp-mark{display:grid}
+.stamp-inks{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+  margin-top:13px;padding:9px;background:var(--wash);border:1px solid var(--line);border-radius:9px
+}
+.stamp-inks h3{margin:0;font-size:12px;font-weight:680;white-space:nowrap}
+.stamp-theme{display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:3px 7px;font-size:11px}
+.stamp-theme[aria-pressed=true]{border-color:var(--focus)}
+.stamp-dot{border:1px solid var(--control-edge);width:12px;height:12px;border-radius:50%}
+.stamp-colors{display:flex;align-items:center;gap:3px}
+.stamp-chip{
+  box-sizing:border-box;width:30px;height:30px;padding:3px;border:1px solid transparent;
+  border-radius:50%;display:grid;place-items:center
+}
+.stamp-chip[aria-pressed=true]{border-color:var(--focus)}
+.stamp-chip span{
+  display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--stamp-chip);
+  font-size:11px;font-weight:750;color:transparent;forced-color-adjust:none
+}
+.stamp-chip[aria-pressed=true] span{color:#fff}
+.stamp-custom{margin-inline-start:auto;display:flex;gap:5px;align-items:center}
+.stamp-custom input{box-sizing:border-box;border:1px solid var(--control-edge);background:var(--paper);border-radius:5px;min-height:30px}
+.stamp-custom input[type=color]{width:31px;padding:2px;cursor:pointer}
+.stamp-custom input[type=text]{font-family:var(--note-mono,monospace);font-size:12px;width:82px;padding:4px 5px}
+.stamp-custom input[aria-invalid=true]{border-color:#a72a3f}
+.stamp-status{min-height:1.35em;margin:3px 0;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.stamp-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.stamp-info{margin-inline-end:auto;color:var(--muted);font-size:11px}
+.stamp-actions button{min-height:32px}
+@media(max-width:500px){
+  .stamp-dialog{padding:13px}
+  .stamp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stamp-info{flex-basis:100%}
+}
+@media(forced-colors:active){
+  .stamp-dialog,.stamp-card,.stamp-theme,.stamp-custom input{border-color:ButtonText}
+  .stamp-card[aria-pressed=true],.stamp-theme[aria-pressed=true],.stamp-chip[aria-pressed=true]{
+    border-color:Highlight;outline:1px solid Highlight;outline-offset:-2px
+  }
+  .stamp-mark{color:HighlightText;background:Highlight}
+}

@@ -1,5 +1,9 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, shell, clipboard } = require('electron')
 const path = require('node:path')
+const fs = require('node:fs/promises')
+const {registerNoteIntake}=require('./note-intake.cjs')
+const {registerNoteReader}=require('./note-reader.cjs')
+const {registerExternalNoteRefresh}=require('./external-note-refresh.cjs')
 const { pathToFileURL } = require('node:url')
 const { DraftVault,registerDraftActions } = require('./draft-vault.cjs')
 const { registerNavigationActions } = require('./reveal.cjs')
@@ -121,6 +125,28 @@ else {
       const picked=await dialog.showSaveDialog(win,options)
       return picked.canceled?null:picked.filePath
     }
+    const intake=registerNoteIntake(handle,{workspace,pickSources:async kind=>{
+      const folders=kind==='folders'
+      const options={title:folders?'收录文件夹':'收录 Markdown 文件',
+        properties:[folders?'openDirectory':'openFile','multiSelections']}
+      if(!folders)options.filters=[{name:'Markdown',extensions:['md']}]
+      const picked=await dialog.showOpenDialog(win,options)
+      return picked.canceled?[]:picked.filePaths
+    }})
+    let readerDrop
+    const reader=registerNoteReader((channel,handler)=>{
+      if(channel==='readerDrop')readerDrop=handler
+      else handle(channel,handler)
+    },{pickFile:options=>pickPath(options),settingsPath:path.join(app.getPath('userData'),'reader-recent-v1.json')})
+    handle('readerIntake',async id=>intake.grant([await reader.pathForIntake(id)]))
+    handle('documentDrop',async paths=>{
+      if(!Array.isArray(paths)||!paths.length||paths.length>80||!paths.every(p=>typeof p==='string'&&path.isAbsolute(p)&&p.length<=8192))
+        throw Object.assign(new Error('拖放来源无效或数量过多。'),{code:'INVALID'})
+      if(paths.length===1&&/\.md$/i.test(paths[0])&&!(await fs.lstat(paths[0])).isDirectory())
+        return {kind:'read',record:await readerDrop(paths[0])}
+      return {kind:'intake',grant:await intake.grant(paths)}
+    })
+    registerExternalNoteRefresh(handle,{workspace})
     registerProjectTransfer(handle,{workspace,pickArchive:pickPath,pickDestination:pickPath,saveArchive:savePath,revealArchive:file=>shell.showItemInFolder(file),privateRoot:app.getPath('userData')})
     registerCitationActions(handle,{workspace,pickBib:()=>pickPath({title:'导入 BibTeX',properties:['openFile'],filters:[{name:'BibTeX',extensions:['bib']}]})})
     registerExportActions(handle,{

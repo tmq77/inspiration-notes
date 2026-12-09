@@ -80,6 +80,17 @@ import { NoteNavigation,makeNoteLink,headingHref,parseNoteDestination,rankNotes 
 import {initProjectTransfer} from './project-transfer.mjs'
 import { createWritingView } from './writing-view.mjs'
 import { initThemeSettings } from './theme-settings.mjs'
+import { mountNoteIntake } from './note-intake.mjs'
+import {mountNoteReader} from './note-reader.mjs'
+import {createTransclusions,makeTransclusion,findTransclusions,hasTransclusions,expandTransclusions} from './note-transclusion.mjs'
+import './note-transclusion.css'
+import {mountNoteLinkPeek} from './note-link-peek.mjs'
+import './note-link-peek.css'
+import {createExternalNoteRefresh} from './external-note-refresh.mjs'
+import {captureExternalCaret,restoreExternalCaret} from './external-note-refresh-view.mjs'
+import {mountNoteStamps} from './note-stamps.mjs'
+import './note-update.css'
+
 
 const $=id=>document.getElementById(id)
 const wordStats=createWordStats($('word-stats'))
@@ -204,7 +215,7 @@ const renderQueue=createPreviewQueue({paint:work=>{
     restoreLinkScroll(origin,true)
   }
 }})
-const tabs=new TabBook(),trees=new Map()
+const tabs=new TabBook(),trees=new Map(),externalChanges=new WeakMap()
 let tabSignature='',guardAction=null
 const storage=(()=>{try{return window.localStorage}catch{return null}})()
 const imageViewer=createImageViewer()
@@ -372,6 +383,13 @@ function status(){
   $('export-note').disabled=!window.notes.exportDocument||!draft||busy||saving||Boolean(loading||failedOpen||exporting)
   $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!draft.dirty
   $('save-all').disabled=!project||busy||saving||Boolean(loading||failedOpen||imagePending)||!tabs.dirty(project.id).length
+  const external=draft&&externalChanges.get(draft)
+  $('external-note-check').hidden=!external
+  $('external-note-check').textContent=external==='changed'?'比较磁盘版本':'原文件有变动 · 查看'
+  $('external-note-check').disabled=busy||saving||Boolean(loading||failedOpen)
+  $('intake-trigger').disabled=!window.notes.intakePick||!project||busy||saving||Boolean(loading||failedOpen)
+  $('reader-recent').disabled=!window.notes.readerRecent||busy||saving||Boolean(loading)
+  $('read-note').disabled=!draft||busy||saving||Boolean(loading||failedOpen)
 }
 function buttons(){
   $('project').disabled=busy||saving||Boolean(imagePending);$('open').disabled=$('project').disabled
@@ -389,7 +407,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -827,6 +845,8 @@ function previewInto(root,text,mathBudget){
     img.removeAttribute('src')
     void assetFor(p,file,img.dataset.noteImage,d).then(url=>{if(url&&img.isConnected)img.src=url})
   }
+  if(p&&file&&text.includes('inspiration:include'))
+    decorateReferences(root,{projectId:p.id,path:file,text},!mounted?.manual&&Boolean(mounted),()=>draft===d&&project===p&&rel===file&&(mounted?.manual||d.text===text))
 }
 function imageRefs(text){
   const urls=new Set()
@@ -845,6 +865,7 @@ function fileTransfer(e){return e.clipboardData||e.dataTransfer}
 function droppedFiles(e){return [...(fileTransfer(e)?.files||[])]}
 function captureInsertion(record,e){
   const pos=e.type==='drop'?{left:e.clientX,top:e.clientY}:null
+  const alt=typeof e.alt==='string'&&/^[\p{L}： ]{1,30}$/u.test(e.alt)?e.alt:''
   if(record.kind==='split'){
     const editor=record.editor,state=editor.state
     const index=pos?editor.posAtCoords({x:pos.left,y:pos.top}):state.selection.main.head
@@ -852,11 +873,11 @@ function captureInsertion(record,e){
       const at=editor.state.doc===state.doc&&index!=null?index:editor.state.selection.main.head
       const before=at>0&&editor.state.doc.sliceString(at-1,at)!=='\n'?'\n\n':''
       const after=at<editor.state.doc.length?'\n\n':''
-      const insert=before+batch.map(a=>'![]('+a.src+')').join('\n\n')+after
+      const insert=before+batch.map(a=>'!['+alt+']('+a.src+')').join('\n\n')+after
       const proposed=editor.state.doc.replace(at,at,editor.state.toText(insert)).toString()
       const refs=imageRefs(proposed)
       if(!batch.every(a=>refs.has(a.src)))throw new Error('请将图片插入普通正文，而不是代码块或链接中。')
-      editor.dispatch({changes:{from:at,insert},selection:{anchor:at+insert.length},scrollIntoView:true,userEvent:'input.paste'})
+      editor.dispatch({changes:{from:at,insert},selection:{anchor:at+insert.length},scrollIntoView:true,userEvent:'input.paste',annotations:e.type==='stamp'?isolateHistory.of('full'):undefined})
       editor.focus()
     }
   }
@@ -868,7 +889,7 @@ function captureInsertion(record,e){
       const $at=view.state.doc.resolve(at)
       const nodeType=view.state.schema.nodes.image
       if(!nodeType||$at.parent.type.spec.code)throw new Error('请将图片插入普通正文，而不是代码块中。')
-      const images=batch.map(a=>nodeType.create({src:a.src,alt:''}))
+      const images=batch.map(a=>nodeType.create({src:a.src,alt}))
       const tr=view.state.tr.insert(at,images)
       if(!tr.docChanged)throw new Error('这个位置不能插入图片。')
       view.dispatch(tr.scrollIntoView());view.focus()
@@ -916,7 +937,7 @@ function unsupported(text){
     || tokens.some(t=>t.type==='html_block'||t.type==='note_stable_anchor'&&!t.meta?.valid||t.children?.some(c=>c.type==='html_inline'))
 }
 async function destroyEditor(){
-  imageViewer.reset()
+  imageViewer.reset();linkPeek.hide()
   renderQueue.cancel();const old=mounted;mounted=null
   if(old?.kind==='visual')await old.editor.destroy().catch(()=>{})
   else if(old?.kind==='split')old.editor.destroy()
@@ -954,9 +975,12 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   const heavy=lightEditor||shouldDeferPreview(d.text)
   const cites=!heavy&&/\[@/.test(d.text)&&hasCitationTokens(md.parse(d.text,{}))
   const tagged=Boolean(frontMatterRange(d.text)&&readNoteTags(d.text).tags?.length)
+  const embedded=!heavy&&d.text.includes('inspiration:include')&&hasTransclusions(d.text)
+  if(embedded&&forceVisual)notice('含动态正文引用的笔记用双栏编辑。')
+
   if(tagged&&forceVisual)notice('含标签的笔记使用双栏编辑，以保留 YAML 元数据。')
   else if(cites&&forceVisual)notice('含学术引用的笔记用双栏编辑，右侧显示参考文献。')
-  if(mode==='split'||lightEditor||cites||tagged||heavy&&!forceVisual){
+  if(mode==='split'||lightEditor||cites||tagged||embedded||heavy&&!forceVisual){
     root.classList.add('split');root.classList.toggle('large-editor',lightEditor)
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
@@ -1074,10 +1098,11 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
 }
 async function writeTab(p,tab){
   const d=tab.draft,snapshot=d.text,file=tab.rel
+  if(['missing','replaced','unreadable'].includes(externalChanges.get(d)))throw Object.assign(new Error('原文件已变动，未覆盖。请查看磁盘版本或另存为副本。'),{code:'CONFLICT'})
   const staged=pendingAssets(d,snapshot)
   const result=await api('save',p.id,file,d.version,snapshot,staged)
   for(const a of staged)d.images.delete('assets/'+a.name)
-  d.saved(snapshot,result.version);observeDraft(p.id,file,d)
+  d.saved(snapshot,result.version);externalChanges.delete(d);observeDraft(p.id,file,d)
   if(d===draft)navigation.remember()
   status()
 }
@@ -1387,7 +1412,8 @@ async function exportNote(format){
   exporting=true;buttons();exportState('正在准备全文与本地附件…',true)
   try{
     const noteBibliography=/\[@/.test(text)&&hasCitationTokens(md.parse(text,{}))?await refreshCitations(p.id):[]
-    const {html,missing}=await buildExportDocument({title,text,includeMetadata,showPageNumbers,
+    const expanded=text.includes('inspiration:include')?await expandTransclusions({from:file,text,read:target=>readSavedReference(p.id,target)}):text
+    const {html,missing}=await buildExportDocument({title,text:typeof expanded==='string'?expanded:expanded.text,includeMetadata,showPageNumbers,
       render:(root,source,budget,output)=>renderSafeMarkdown(root,source,budget,output,false,noteBibliography),
       asset:ref=>assetFor(p,file,ref,snapshot)})
     exportState(missing?'有 '+missing+' 张图片无法嵌入，导出中会标记。正在等待选择保存位置…':'文件已准备好，正在等待选择保存位置…',true)
@@ -1447,12 +1473,13 @@ function openEditDialog(id,record){
   clearFixedHeading()
   hideHeadingPicker()
   const table=id==='table'
-  $('edit-title').textContent=table?'插入表格':link.href?'编辑链接':'插入链接'
+  $('heading-current').hidden=false;for(const id of ['edit-label','edit-href'])$(id).parentElement.hidden=false
+  $('edit-title').textContent=table?'插入表格':link?.href?'编辑链接':'插入链接'
   $('edit-table').hidden=!table;$('edit-link').hidden=table
   for(const key of ['edit-cols','edit-rows'])$(key).disabled=!table
   for(const key of ['edit-label','edit-href'])$(key).disabled=table
   $('edit-error').textContent=''
-  $('edit-apply').textContent=table||!link.href?'插入':'确认'
+  $('edit-apply').textContent=table||!link?.href?'插入':'确认'
   $('edit-cols').value='2';$('edit-rows').value='3'
   $('edit-label').value=link?.label||'';$('edit-href').value=link?.href||''
   if(table)tableConverter.reset()
@@ -1463,7 +1490,9 @@ $('edit-form').onsubmit=async e=>{
   const d=editDialog
   if(!d||d.record!==mounted||d.writing)return
   try{
-    if(d.id==='table'){
+    if(d.id==='embed-note'){
+      if(!await commitReference(d))return
+    }else if(d.id==='table'){
       if(!putTable(d.record,tableConverter.markdown()))throw new Error('无法在当前位置插入表格。')
     }else{
       const href=cleanHref($('edit-href').value)
@@ -1581,7 +1610,7 @@ function renderHeadingPicker(){
     buttons.push(b)
   }
   if(ctx.kind==='notes'){
-    for(const file of rankNotes(ctx.paths,query).slice(0,80)){
+    for(const file of rankNotes(ctx.paths,query).filter(file=>ctx.dialog.id!=='embed-note'||file!==rel).slice(0,80)){
       add(file.split('/').at(-1),parentOf(file)||'项目根目录',()=>void chooseHeadingFile(ctx,file))
     }
   }else{
@@ -1590,11 +1619,17 @@ function renderHeadingPicker(){
       if(!href)return
       $('edit-href').value=href
       if(!$('edit-label').value.trim())$('edit-label').value=label
-      hideHeadingPicker();setFixedChoice(ctx,row);$('edit-apply').focus()
+      hideHeadingPicker();setFixedChoice(ctx,row)
+      if(ctx.dialog.id==='embed-note'){
+        $('edit-fixed-choice').hidden=true
+        $('edit-error').textContent=row?.anchorConflict?'目标锚点重复，请改选其他标题。':
+          row?.anchor?'将引用「'+row.label+'」。':'需要写入目标的固定锚点；插入时会要求确认。'
+      }
+      $('edit-apply').focus()
     }
-    if(ctx.file!==rel&&!query)add('链接到整篇笔记',ctx.file,()=>select('',ctx.file.split('/').at(-1).slice(0,-3)))
+    if(ctx.dialog.id!=='embed-note'&&ctx.file!==rel&&!query)add('链接到整篇笔记',ctx.file,()=>select('',ctx.file.split('/').at(-1).slice(0,-3)))
     const keys=query.toLowerCase().split(/\s+/)
-    for(const row of ctx.rows.filter(r=>keys.every(k=>[...r.parents,r.label].join(' ').toLowerCase().includes(k))).slice(0,160)){
+    for(const row of ctx.rows.filter(r=>ctx.dialog.id!=='embed-note'||r.canPin).filter(r=>keys.every(k=>[...r.parents,r.label].join(' ').toLowerCase().includes(k))).slice(0,160)){
       const location=[...row.parents,'第 '+(row.line+1)+' 行'].join(' / ')
       add(row.label,'H'+row.depth+' · '+location,()=>select(row.slug,row.label,row))
     }
@@ -1626,7 +1661,7 @@ async function chooseHeadingFile(ctx,file){
   $('heading-picker-status').textContent='正在读取标题…'
   try{
     const inMemory=file===rel?draft:tabs.find(ctx.project,file)?.draft
-    const snapshot=file===rel||inMemory?.dirty?inMemory:await api('read',ctx.project,file)
+    const snapshot=ctx.dialog.id!=='embed-note'&&(file===rel||inMemory?.dirty)?inMemory:await api('read',ctx.project,file)
     const {text,version}=snapshot
     if(headingPicker!==next||project?.id!==ctx.project)return
     next.text=text;next.version=version
@@ -1669,6 +1704,8 @@ $('edit-dialog').addEventListener('close',()=>{
 async function runEditorAction(id){
   if(!draft||busy||saving||imagePending===draft)return
   if(id==='extract-note'){extractNote.open();return}
+  if(id==='note-stamp'){noteStamps.open($('paragraph-button'));return}
+  if(id==='embed-note'){await openReference();return}
   try{
     if(id==='rich-copy'){
       await api('copyRichText',editorRichClipboard(mounted))
@@ -1891,7 +1928,7 @@ window.addEventListener('compositionend',()=>{composing=false},true)
 window.addEventListener('blur',()=>{composing=false})
 window.addEventListener('keydown',e=>{
   if(closingRequested){e.preventDefault();return}
-  if(composing||e.isComposing)return
+  if(composing||e.isComposing||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.())return
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='p'){
     e.preventDefault();e.stopImmediatePropagation()
     if(!e.repeat)void quick.begin()
@@ -2044,12 +2081,18 @@ document.addEventListener('click',e=>{
     else notice(headingMissing(dest.heading))
   }
 },true)
-window.addEventListener('focus',()=>{if(project&&!busy)void drawTree()})
+window.addEventListener('focus',()=>{
+  if(project&&!busy)void drawTree()
+  if(mounted?.kind==='split'&&!mounted.manual&&draft?.text.includes('inspiration:include')&&!transitionsBlocked()){
+    const paper=$('preview')
+    if(paper&&mounted.previewText===draft.text)decorateReferences(paper,{projectId:project.id,path:rel,text:draft.text},true,()=>paper.isConnected&&mounted?.previewText===draft?.text)
+  }
+})
 window.addEventListener('pagehide',()=>navigation.remember())
 window.notes.onCloseCheck?.(()=>{
   sync()
   if(templateManager.blocked()){templateManager.unlocked();return {blocked:true,dirty:[]}}
-  if(saving||busy||exporting||editDialog?.writing||imagePending||composing||templatePicker.working()||citationDialog.working()||projectTransfer.working()||annotation.working()||extractNote.working())return {blocked:true,dirty:[]}
+  if(saving||busy||exporting||editDialog?.writing||imagePending||composing||templatePicker.working()||citationDialog.working()||projectTransfer.working()||annotation.working()||extractNote.working()||noteIntake.working()||noteStamps.working?.())return {blocked:true,dirty:[]}
   closingRequested=true
   document.querySelector('.window').inert=true
   for(const modal of document.querySelectorAll('dialog'))modal.inert=true
@@ -2064,6 +2107,234 @@ window.notes.onCloseCheck?.(()=>{
   closingRequested=false;document.querySelector('.window').inert=false
   for(const modal of document.querySelectorAll('dialog'))modal.inert=false
 })
+async function readProjectNote(id,file){
+  if(project?.id!==id)throw new Error('当前项目已切换。')
+  const open=tabs.find(id,file)?.draft
+  if(open?.dirty)return {rel:file,text:open.text,version:open.version}
+  return api('read',id,file)
+}
+function readSavedReference(id,file){
+  if(project?.id!==id)return Promise.reject(new Error('当前项目已切换。'))
+  return api('read',id,file)
+}
+function projectImage(id,file,url){
+  const p=project
+  return p?.id===id?assetFor(p,file,url,tabs.find(id,file)?.draft??null):Promise.resolve('')
+}
+const noteIntake=mountNoteIntake({
+  api,getDestination:()=>project?{id:project.id,rel:selected,name:project.name}:null,
+  onImported:async(_result,dest)=>{if(project?.id===dest.id){const parts=dest.rel?dest.rel.split('/'):[];for(let i=1;i<=parts.length;i++)expanded.add(parts.slice(0,i).join('/'));await drawTree()}},
+  openImported:(file,dest)=>{if(project?.id===dest.id)return openTreeNote(file)},notice
+})
+const noteReader=mountNoteReader({
+  api,readProjectNote,readProjectImage:projectImage,openWebLink:url=>api('openWebLink',url),notice,canIntake:()=>Boolean(project),
+  renderMarkdown:(root,text,record)=>{
+    renderSafeMarkdown(root,text,80,'htmlAndMathml',false,bibliographies.get(record.projectId))
+    if(record.projectId&&record.path)decorateReferences(root,{projectId:record.projectId,path:record.path,text},false,()=>root.isConnected,root)
+    else readerContexts.delete(root)
+  },
+  onIntake:async id=>{
+    if(!project){notice('请先打开要收录的项目，再从最近记录里重开这篇笔记。');return}
+    const grant=await api('readerIntake',id)
+    await noteIntake.open(grant)
+  }
+})
+const noteStamps=mountNoteStamps({
+  insertPng:(file,{alt}={})=>stageEditorImages([file],{type:'stamp',alt}),
+  canInsert:()=>Boolean(mounted&&draft&&!busy&&!saving&&!loading&&!failedOpen&&!closingRequested),
+  onInserted:()=>{if(mounted)focusEditor(mounted)}
+})
+const linkPeek=mountNoteLinkPeek({
+  root:$('editor'),context:()=>project&&rel?{projectId:project.id,from:rel}:null,
+  read:readProjectNote,headings:text=>headingChoices(md.parse(text,{})),blocked:()=>transitionsBlocked()||loading||failedOpen
+})
+const readerPeekRoot=document.querySelector('.nr-paper')
+if(readerPeekRoot)mountNoteLinkPeek({
+  root:readerPeekRoot,context:()=>{
+    const context=readerContexts.get(readerPeekRoot)
+    return context&&noteReader.isOpen()?{projectId:context.projectId,from:context.path}:null
+  },read:readProjectNote,headings:text=>headingChoices(md.parse(text,{})),blocked:()=>!noteReader.isOpen()
+})
+const readerContexts=new WeakMap()
+$('reader-recent').onclick=()=>{if(!transitionsBlocked())void noteReader.recent($('reader-recent'))}
+$('intake-trigger').onclick=()=>{if(!transitionsBlocked())void noteIntake.open()}
+$('read-note').onclick=()=>{
+  if(!project||!draft||transitionsBlocked()||loading)return
+  sync()
+  noteReader.openProject({projectId:project.id,path:rel,text:draft.text,name:rel.split('/').at(-1),label:project.name,trigger:$('read-note')})
+}
+window.notes.onDocumentDrop?.(result=>{
+  if(!result.ok){notice(result.message||'无法打开拖入文件。');return}
+  if(result.value?.kind==='intake'&&noteIntake.isOpen()&&!noteIntake.working()){void noteIntake.open(result.value.grant);return}
+  if(transitionsBlocked()||loading){notice('当前操作完成后，请重新拖入文件。');return}
+  if(result.value?.kind==='read'){noteReader.showExternal(result.value.record,$('reader-recent'));return}
+  if(result.value?.kind==='intake'){
+    if(!project){notice('请先打开接收文件的项目，再拖入要收录的文件。');return}
+    void noteIntake.open(result.value.grant)
+  }
+})
+function decorateReferences(root,context,interactive,current,readerRoot=null){
+  const {projectId:id,path:file,text}=context
+  if(readerRoot)readerContexts.set(readerRoot,context)
+  if(!text.includes('inspiration:include'))return
+  const feature=referencesByProject.get(id)??makeReferenceFeature(id)
+  const previous=referenceScopes.get(root)
+  const scope={id,file,text,current,interactive,rotate:0,files:[],fingerprints:previous?.fingerprints??new Map()}
+  if(!readerRoot)referenceScopes.set(root,scope)
+  void feature.decorate(root,{from:file,text,interactive,current:()=>current()&&(readerRoot||referenceScopes.get(root)===scope)}).then(rows=>{
+    if(!readerRoot&&referenceScopes.get(root)===scope&&current()){
+      scope.files=[...new Set(rows.map(row=>row.to).filter(Boolean))]
+      imageViewer.bindPreview(root,{resolve:ref=>projectImage(id,file,ref),isCurrent:current})
+    }
+  }).catch(()=>{})
+
+}
+const referencesByProject=new Map(),referenceScopes=new WeakMap()
+if(typeof window.notes.externalNoteProbe==='function'){
+  let probing=false
+  setInterval(async()=>{
+    if(probing||document.visibilityState==='hidden'||transitionsBlocked()||loading||composing)return
+    const root=$('preview'),scope=root&&referenceScopes.get(root)
+    if(!scope?.interactive||!scope.files.length||!scope.current()||draft?.text!==scope.text)return
+    const stillCurrent=()=>referenceScopes.get(root)===scope&&scope.current()&&draft?.text===scope.text&&!transitionsBlocked()&&!loading
+    probing=true
+    let changed=false
+    try{
+      for(let i=0;i<Math.min(3,scope.files.length)&&stillCurrent();i++){
+        const file=scope.files[scope.rotate++%scope.files.length]
+        const value=await api('externalNoteProbe',scope.id,file).then(r=>r.fingerprint,e=>'error:'+e.code)
+        if(!stillCurrent())return
+        if(!scope.fingerprints.has(file)||scope.fingerprints.get(file)!==value)changed=true
+        scope.fingerprints.set(file,value)
+      }
+      if(changed&&stillCurrent())decorateReferences(root,{projectId:scope.id,path:scope.file,text:scope.text},true,scope.current)
+    }finally{probing=false}
+  },3500)
+}
+function makeReferenceFeature(id){
+  const feature=createTransclusions({
+    read:file=>readSavedReference(id,file),
+    render:(shell,text,from)=>{
+      renderSafeMarkdown(shell,text,60,'htmlAndMathml',false,bibliographies.get(id))
+      for(const img of shell.querySelectorAll('[data-note-image]'))
+        void projectImage(id,from,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
+    },
+    repair:record=>{if(project?.id===id)void openReference(record)},
+    replace:async(record,excerpt)=>{
+      if(project?.id!==id||rel!==record.from||!mounted||mounted.kind!=='split'||transitionsBlocked())return
+      if(!replaceReference(record,excerpt))notice('引用所在位置已变更，请等待预览更新后再试。')
+    }
+  })
+  if(referencesByProject.size>=16)referencesByProject.delete(referencesByProject.keys().next().value)
+  referencesByProject.set(id,feature)
+  return feature
+}
+function replaceReference(record,source){
+  if(mounted?.kind!=='split'||rel!==record.from||draft.text.slice(record.start,record.end)!==record.raw)return false
+  mounted.editor.dispatch({changes:{from:record.start,to:record.end,insert:source},
+    selection:{anchor:record.start+source.length},annotations:isolateHistory.of('full'),scrollIntoView:true,userEvent:'input.paste'})
+  afterCommand(mounted)
+  return true
+}
+async function openReference(repair=null){
+  if(!project||!draft||transitionsBlocked()||loading||failedOpen)return
+  sync()
+  const original=draft
+  const requested=repair?null:sourceSelection(mounted,draft.text)
+  if(mounted?.kind!=='split')await setEditorMode('split')
+  if(mounted?.kind!=='split'||draft!==original||transitionsBlocked())return
+  if(!requested&&!repair){
+    notice('已切换到双栏，请在原文放置光标，再插入正文引用。')
+    return
+  }
+  if(repair&&(repair.from!==rel||draft.text.slice(repair.start,repair.end)!==repair.raw)){
+    notice('引用位置已变化，请等待预览更新。');return
+  }
+  const doc=mounted.editor.state.doc
+  const at=repair?.start??doc.lineAt(requested.to).to
+  openEditDialog('embed-note',mounted)
+  const d=editDialog
+  d.embed={from:at,to:repair?.end??at,text:draft.text,repair}
+  $('edit-title').textContent=repair?'重新定位正文引用':'引用另一篇正文'
+  $('edit-apply').textContent=repair?'更新引用':'插入引用'
+  $('heading-current').hidden=true;for(const id of ['edit-label','edit-href'])$(id).parentElement.hidden=true
+  $('heading-project').click()
+}
+async function commitReference(d){
+  const h=d.heading,range=d.embed
+  if(!h||!range||h.file===rel||h.project!==project?.id||d.record!==mounted||d.source!==draft||draft.text!==range.text)
+    throw new Error('请重新选择另一篇笔记的标题。')
+  if(h.row.anchorConflict)throw new Error('目标固定锚点重复，无法安全定位。')
+  if(!h.row.anchor&&!d.confirmed){
+    d.confirmed=true
+    $('edit-error').textContent='需要在「'+h.file+'」添加固定锚点。再次确认才会写入。'
+    $('edit-apply').textContent='确认写入并'+(range.repair?'更新':'插入')
+    return false
+  }
+  const target=tabs.find(h.project,h.file)?.draft
+  if(!h.row.anchor&&(target?.dirty||recovery.find(h.project,h.file)))
+    throw new Error('目标笔记有草稿，请先处理后再创建锚点。')
+  setLinkWriting(d,true)
+  try{
+    const latest=await readSavedReference(h.project,h.file)
+    if(editDialog!==d||d.record!==mounted||draft.text!==range.text||latest.text!==h.text||latest.version!==h.version)
+      throw new Error('文件已变更，请重新选择标题。')
+    let fixed=h.row.anchor
+    if(!fixed){
+      do{fixed='section-'+crypto.randomUUID().replaceAll('-','').slice(0,16)}while(latest.text.includes(fixed))
+    }
+    const marker=makeTransclusion(rel,h.file,fixed)
+    if(!marker)throw new Error('无法创建这条正文引用。')
+    const pad=range.repair?'':range.from?'\n\n':''
+    const suffix=range.repair?'':range.to<draft.text.length?'\n\n':'\n'
+    const insert=pad+marker+suffix
+    const proposed=draft.text.slice(0,range.from)+insert+draft.text.slice(range.to)
+    if(!findTransclusions(proposed).some(x=>x.start===range.from+pad.length&&x.href===headingHref(rel,h.file,fixed)))
+      throw new Error('请在普通正文中插入引用，不能放入代码块或列表内部。')
+    if(!h.row.anchor){
+      if(target?.dirty||recovery.find(h.project,h.file))throw new Error('目标新增了草稿，未写入固定锚点。')
+      const anchor=anchorInsertion(latest.text,h.row,fixed)
+      const next=latest.text.slice(0,anchor.from)+anchor.insert+latest.text.slice(anchor.from)
+      if(!findHeading(headingChoices(md.parse(next,{})),fixed))throw new Error('无法安全地插入固定锚点。')
+      const saved=await api('save',h.project,h.file,latest.version,next,[])
+      if(target){target.edit(next);target.saved(next,saved.version)}
+    }
+    d.record.editor.dispatch({changes:{from:range.from,to:range.to,insert},selection:{anchor:range.from+insert.length},
+      annotations:isolateHistory.of('full'),scrollIntoView:true,userEvent:'input.paste'})
+    return true
+  }finally{setLinkWriting(d,false)}
+}
+$('external-note-check').onclick=()=>{if(draft&&externalChanges.has(draft)&&!transitionsBlocked()){sync();showDialog('conflict')}}
+if(typeof window.notes.externalNoteProbe==='function'){
+  const monitor=createExternalNoteRefresh({
+    getScope:()=>project&&!transitionsBlocked()&&!loading&&!failedOpen&&!exporting?
+      {projectId:project.id,active:tabs.find(project.id,rel)??null,tabs:currentTabs()}:null,
+    read:(id,file)=>api('read',id,file),probe:(id,file)=>api('externalNoteProbe',id,file),syncActive:sync,
+    onClean:async({tab,result,active})=>{
+      const target=tab.draft
+      const changed=target.text!==result.text
+      const visible=active&&target===draft
+      const keepFocus=visible&&changed?captureExternalCaret(mounted):null
+      if(visible&&changed)navigation.remember()
+      tab.draft.edit(result.text);tab.draft.saved(result.text,result.version);externalChanges.delete(target)
+      if(visible&&changed){
+        await paintEditor(tab.mark)
+        if(draft===target)restoreExternalCaret(mounted,keepFocus)
+      }
+      if(visible)status()
+    },
+    onConflict:({tab,kind,active})=>{
+      externalChanges.set(tab.draft,kind)
+      if(active&&tab.draft===draft)status()
+    },
+    onAvailable:({tab,active})=>{
+      externalChanges.delete(tab.draft)
+      if(active&&tab.draft===draft)status()
+    }
+  })
+  monitor.start()
+}
+
 void run(async()=>{
   projects=await api('projects')
   await recovery.init()

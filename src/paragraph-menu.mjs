@@ -6,7 +6,7 @@ const groups=[
     ['para-before','在上方插入段落','Ctrl+Shift+Enter'],['para-after','在下方插入段落','Ctrl+Enter']
   ]],
   ['插入区块',[
-    ['table','插入表格','Ctrl+T'],['formula-block','公式块','Ctrl+Shift+M'],['code','代码块','Ctrl+Shift+K'],
+    ['table','插入表格','Ctrl+T'],['embed-note','引用另一篇正文…'],['note-stamp','插入手账印章…'],['formula-block','公式块','Ctrl+Shift+M'],['code','代码块','Ctrl+Shift+K'],
     ['quote','引用','Ctrl+Shift+Q'],['rule','水平分割线'],
     ['table/row-add','在下方插入表格行'],['table/column-add','在右侧插入表格列'],
     ['table/row-delete','删除当前表格行'],['table/column-delete','删除当前表格列'],

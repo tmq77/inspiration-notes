@@ -1,7 +1,24 @@
-const {contextBridge,ipcRenderer}=require('electron')
+const {contextBridge,ipcRenderer,webUtils}=require('electron')
 const ask=(name,...args)=>ipcRenderer.invoke('notes:'+name,...args)
 contextBridge.exposeInMainWorld('notes',Object.freeze({
   projects:()=>ask('projects'),open:()=>ask('open'),
+  intakePick:kind=>ask('intakePick',kind),intakeInspect:(id,rel,token,mode)=>ask('intakeInspect',id,rel,token,mode),
+  intakeCommit:token=>ask('intakeCommit',token),
+  readerPick:()=>ask('readerPick'),readerRecent:()=>ask('readerRecent'),readerReopen:id=>ask('readerReopen',id),
+  readerClear:()=>ask('readerClear'),readerImage:(id,url)=>ask('readerImage',id,url),readerFollow:(id,url)=>ask('readerFollow',id,url),
+  readerIntake:id=>ask('readerIntake',id),externalNoteProbe:(id,rel)=>ask('externalNoteProbe',id,rel),
+  onDocumentDrop:handler=>{
+    window.addEventListener('drop',event=>{
+      if(!event.isTrusted)return
+      const files=Array.from(event.dataTransfer?.files||[])
+      if(!files.length||files.every(f=>f.type.startsWith('image/')||/\.(?:png|jpe?g|gif|webp|bmp|avif|svg)$/i.test(f.name)))return
+      const paths=files.map(f=>webUtils.getPathForFile(f)).filter(Boolean)
+      if(paths.length!==files.length)return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      void ask('documentDrop',paths).then(handler,()=>handler({ok:false,message:'暂时无法读取拖入的文件。'}))
+    },true)
+  },
   transferInspect:()=>ask('transferInspect'),transferExport:ids=>ask('transferExport',ids),transferImport:token=>ask('transferImport',token),
   transferProgress:()=>ask('transferProgress'),transferReveal:token=>ask('transferReveal',token),
   readEditorClipboard:()=>ask('readEditorClipboard'),copyRichText:payload=>ask('copyRichText',payload),

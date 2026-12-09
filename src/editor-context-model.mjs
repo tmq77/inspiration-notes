@@ -10,6 +10,7 @@ export function editorContextRows({selected=false,code=false,table=null,format=f
     if(selected&&highlight)items.push(row('highlight','高亮',null,'pen'))
     if(link)items.push(row('link','插入／编辑链接…','K','link'))
     if(format&&!table)items.push(row('table','插入表格…','T','preview'))
+    if(format&&!table)items.push(row('embed-note','引用另一篇正文…',null,'link'),row('note-stamp','插入手账印章…',null,'spark'))
     if(format&&!table&&selected)items.push(row('extract-note','拆成新笔记…',null,'file-plus'))
     if(items.length)groups.push({label:'格式',items})
     if(table){

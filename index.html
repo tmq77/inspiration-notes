@@ -12,6 +12,8 @@
     <div class="treebar">
       <h2>文件</h2>
       <div class="treeactions">
+        <button type="button" class="icon-btn" id="reader-recent" aria-label="打开 Markdown 文件" title="打开 Markdown 文件" data-icon="file"></button>
+        <button type="button" class="icon-btn" id="intake-trigger" aria-label="批量收录" title="批量收录" data-icon="import" disabled></button>
         <button type="button" class="icon-btn" id="note-tags-trigger" aria-label="项目标签" title="项目标签" data-icon="tag" disabled></button>
         <button type="button" class="icon-btn" id="template-open" title="从模板新建" aria-label="从模板新建" data-icon="template" disabled></button>
         <button type="button" class="icon-btn" id="folder" title="新建文件夹" aria-label="新建文件夹" data-icon="folder-plus" disabled></button>
@@ -60,6 +62,7 @@
           <button type="button" id="visual" aria-label="所见即所得" data-icon="pen" aria-pressed="true" disabled></button>
           <button type="button" id="split" aria-label="双栏" data-icon="split" aria-pressed="false" disabled></button>
         </div>
+        <button type="button" class="btn" id="read-note" aria-label="纯阅读模式" data-icon="book" disabled></button>
         <button type="button" class="icon-btn" id="export-note" aria-label="导出笔记" data-icon="export" disabled></button>
         <button type="button" class="btn" id="save-all" aria-label="保存全部" data-icon="save-all" disabled></button>
         <button type="button" class="solid" id="save" aria-label="保存" aria-keyshortcuts="Control+S Meta+S" data-tooltip="保存 · Ctrl+S / ⌘S" data-icon="save" disabled></button>
@@ -97,7 +100,7 @@
         </section>
       </div>
     </div>
-    <footer><span id="path"></span><span id="font-feedback" role="status" hidden></span><span id="word-stats" hidden></span><span id="status" aria-live="polite"></span></footer>
+    <footer><span id="path"></span><button type="button" id="external-note-check" class="btn external-note-check" hidden>比较磁盘版本</button><span id="font-feedback" role="status" hidden></span><span id="word-stats" hidden></span><span id="status" aria-live="polite"></span></footer>
   </main>
 </div>
 <div id="format-menu" class="tree-menu format-menu" role="group" aria-label="Markdown 格式" hidden></div>

@@ -1,0 +1,31 @@
+.note-transclusion{
+  border:1px solid var(--line);
+  border-inline-start:3px solid var(--brand-mid);
+  border-radius:8px;
+  margin-block:1em 1.25em;
+  background:var(--raised);
+  overflow-wrap:anywhere
+}
+.note-transclusion-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;
+  padding:7px 12px;border-block-end:1px solid var(--line);background:var(--wash);
+  border-radius:6px 6px 0 0;
+  font:600 12px/1.5 var(--note-system)
+}
+.note-transclusion-label{color:var(--accent);white-space:nowrap}
+.note-transclusion .note-transclusion-source{min-width:0;color:var(--muted);text-decoration:underline;text-underline-offset:.15em}
+.note-transclusion-action{
+  margin-inline-start:auto;padding:3px 7px;color:var(--accent);border:1px solid var(--control-edge);
+  border-radius:6px;font:inherit;background:var(--raised)
+}
+.note-transclusion-action:hover{background:var(--active)}
+.note-transclusion-body{padding:14px 15px}
+.note-transclusion-body>:first-child{margin-block-start:0}
+.note-transclusion-body>:last-child{margin-block-end:0}
+.note-transclusion .note-transclusion-warning,.note-transclusion .note-transclusion-loading{
+  color:var(--muted);font-size:.9em;margin:0;padding:11px 13px
+}
+@media(forced-colors:active){
+  .note-transclusion,.note-transclusion-bar{border-color:CanvasText}
+  .note-transclusion-action{border-color:ButtonText}
+}

@@ -5,6 +5,9 @@ const { TextDecoder } = require('node:util')
 const { noReplace } = require('./no-replace.cjs')
 const { validateAttachments,writeAttachments } = require('./attachments.cjs')
 const MAX_NOTE = 8 * 1024 * 1024
+const MAX_TEMPLATE = 256 * 1024
+const TEMPLATE_DIR = '.inspiration/templates'
+const reserved = name => name?.toLowerCase()==='.inspiration'
 const IMAGES = { '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.gif': 'gif', '.webp': 'webp', '.bmp': 'bmp', '.avif': 'avif' }
 function error(code, message) { return Object.assign(new Error(message), { code }) }
 function key(p) { return process.platform === 'win32' ? p.toLowerCase() : p }
@@ -17,6 +20,15 @@ function validName(name) {
 function parts(rel) {
   if (typeof rel !== 'string' || rel.length > 4096) throw invalid()
   return rel === '' ? [] : rel.split('/').map(validName)
+}
+function markdownName(value) {
+  const name=validName(value)
+  if(name.startsWith('.'))throw invalid()
+  return /\.md$/i.test(name)?name:validName(name+'.md')
+}
+function content(value,max){
+  if(typeof value!=='string'||Buffer.byteLength(value)>max)throw error('LIMIT','内容超出大小限制。')
+  return value
 }
 function isNote(rel) { if (typeof rel !== 'string' || !/\.md$/i.test(rel)) throw invalid() }
 function version(buffer) { return createHash('sha256').update(buffer).digest('hex') }
@@ -65,14 +77,16 @@ class Workspace {
       return {...p,name:path.basename(actual)||actual}
     })
   }
-  async resolve(id,rel,kind) {
+  async resolve(id,rel,kind,{templates=false}={}) {
     const p=this.roots.find(x=>x.id===id)
     if(!p) throw invalid()
     const original=p.root
     if(key(await fs.realpath(original))!==key(original)) throw invalid()
     let current=original, stat=await fs.lstat(original)
     if(!stat.isDirectory()||stat.isSymbolicLink()) throw invalid()
-    for(const name of parts(rel)) {
+    const segments=parts(rel)
+    if(!templates&&reserved(segments[0]))throw invalid()
+    for(const name of segments) {
       current=path.join(current,name); stat=await fs.lstat(current)
       if(stat.isSymbolicLink()||key(await fs.realpath(current))!==key(current)) throw invalid()
     }
@@ -120,6 +134,7 @@ class Workspace {
   mkdir(id,parent,name) {
     return this.run(async()=>{
       name=validName(name)
+      if(!parent&&reserved(name))throw invalid()
       await fs.mkdir(path.join(await this.resolve(id,parent,'dir'),name))
       return parent?parent+'/'+name:name
     })
@@ -130,6 +145,86 @@ class Workspace {
       if(!/\.md$/i.test(name))name=validName(name+'.md')
       await fs.writeFile(path.join(await this.resolve(id,parent,'dir'),name),'',{flag:'wx'})
       return parent?parent+'/'+name:name
+    })
+  }
+  async templateFolder(id,create=false){
+    // Resolve each directory before creating a child; never recursively follow a link.
+    let parent=await this.resolve(id,'','dir')
+    for(const rel of ['.inspiration',TEMPLATE_DIR]){
+      if(create)await fs.mkdir(path.join(parent,rel.split('/').at(-1))).catch(e=>{if(e.code!=='EEXIST')throw e})
+      parent=await this.resolve(id,rel,'dir',{templates:true})
+    }
+    return parent
+  }
+  async templateList(id){
+    let dir
+    try{dir=await this.templateFolder(id)}catch(e){if(e.code==='ENOENT'){await this.resolve(id,'','dir');return []}throw e}
+    const names=[]
+    for await(const entry of await fs.opendir(dir)){
+      if(!entry.isFile()||!/\.md$/i.test(entry.name))continue
+      try{markdownName(entry.name)}catch{continue}
+      names.push(entry.name)
+      if(names.length>1000)throw error('LIMIT','模板数量超出限制（1000 个）。')
+    }
+    return names.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))
+  }
+  async templateRead(id,name){
+    isNote(name);markdownName(name)
+    const file=await this.resolve(id,TEMPLATE_DIR+'/'+name,'file',{templates:true})
+    const data=await readSmall(file,MAX_TEMPLATE)
+    return {name,text:decode(data).replace(/\r\n?/g,'\n'),version:version(data)}
+  }
+  async writeNew(parent,name,value){
+    const temp=path.join(parent,'.inspiration-'+randomUUID()+'.tmp')
+    try{
+      await fs.writeFile(temp,value,{flag:'wx'})
+      await this.moveNoReplace(temp,path.join(parent,name))
+    }finally{await fs.rm(temp,{force:true}).catch(()=>{})}
+  }
+  noteFromTemplate(id,parent,title,text){
+    return this.run(async()=>{
+      const name=markdownName(title)
+      await this.writeNew(await this.resolve(id,parent,'dir'),name,content(text,MAX_NOTE))
+      return parent?parent+'/'+name:name
+    })
+  }
+  templateSave(id,oldName,base,title,text){
+    return this.run(async()=>{
+      const name=markdownName(title),value=content(text,MAX_TEMPLATE)
+      const result={name,text:value,version:version(Buffer.from(value))}
+      if(oldName===null){
+        if(base!==null)throw invalid()
+        await this.writeNew(await this.templateFolder(id,true),name,value)
+        return result
+      }
+      isNote(oldName);markdownName(oldName)
+      if(oldName!==name&&oldName.toLowerCase()===name.toLowerCase())
+        throw error('INVALID','暂不支持只改名称大小写，请先使用其他名称。')
+      const parent=await this.templateFolder(id)
+      const check=async()=>{
+        const original=await this.templateRead(id,oldName).catch(e=>{if(e.code==='ENOENT')throw conflict();throw e})
+        if(original.version!==base)throw error('CONFLICT','模板已被外部修改，未覆盖磁盘内容。')
+      }
+      await check()
+      if(oldName!==name){
+        await this.writeNew(parent,name,value)
+        try{await check();await fs.unlink(path.join(parent,oldName))}
+        catch(e){
+          const copy=await this.templateRead(id,name).catch(()=>null)
+          if(copy?.version===result.version)await fs.unlink(path.join(parent,name)).catch(()=>{})
+          throw e
+        }
+        return result
+      }
+      const temp=path.join(parent,'.inspiration-'+randomUUID()+'.tmp')
+      try{
+        const file=path.join(parent,name)
+        const stat=await fs.stat(file)
+        await fs.writeFile(temp,value,{flag:'wx',mode:stat.mode&0o777})
+        await check()
+        await fs.rename(temp,file)
+      }finally{await fs.rm(temp,{force:true}).catch(()=>{})}
+      return result
     })
   }
   relocate(id,rel,kind,newParent,newName) {

@@ -98,7 +98,7 @@ else {
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
     registerNavigationActions(handle,{workspace,shell,clipboard})
-    for(const method of ['list','mkdir','create','read','save','image','relocate'])handle(method,(...args)=>workspace[method](...args))
+    for(const method of ['list','mkdir','create','read','save','image','relocate','templateList','templateRead','templateSave','noteFromTemplate'])handle(method,(...args)=>workspace[method](...args))
     ipcMain.on('notes:close-state',(e,token,value)=>{
       if(!authorized(e)||closeQuery?.token!==token||!closeQuery)return
       const valid=value&&typeof value.blocked==='boolean'&&Array.isArray(value.dirty)&&value.dirty.every(x=>typeof x==='string')&&

@@ -22,6 +22,9 @@ import './paper-controls.css'
 import './writing-view.css'
 import './quick-open.css'
 import './draft-rescue.css'
+import './templates.css'
+import './scrollbars.css'
+import {createTemplateManager,createTemplatePicker} from './template-panels.mjs'
 import { DraftBackups,serializeBackup,fromBackup } from './draft-backups.mjs'
 import { createRecoveryPanel } from './recovery-panel.mjs'
 import { saveBatch } from './save-batch.mjs'
@@ -81,7 +84,17 @@ const quick=createQuickOpen({
 $('quick-trigger').onclick=()=>void quick.begin()
 $('history-back').onclick=()=>navigateHistory(-1)
 $('history-forward').onclick=()=>navigateHistory(1)
-initThemeSettings({$,preserve:navigation.preserveViewport,beforeOpen:()=>{
+const templatePicker=createTemplatePicker({
+  $,api,parse:text=>md.parse(text,{}),preview:renderTemplatePreview,targetPath:displayPath,
+  pending:(id,file)=>tabs.list(id).some(tab=>tab.rel.toLowerCase()===file.toLowerCase()&&tab.draft.dirty)||Boolean(recovery.find(id,file)),
+  create:async(id,file)=>{if(project?.id===id)await loadNote(file,{focusTab:'editor'})}
+})
+const templateManager=createTemplateManager({
+  $,api,getProject:()=>project,
+  use:item=>{$('settings').close();templatePicker.open(project,selected,item)}
+})
+$('template-open').onclick=()=>{if(!transitionsBlocked()&&!loading&&!failedOpen)templatePicker.open(project,selected)}
+initThemeSettings({$,templates:templateManager,isOtherDialogOpen:templatePicker.isOpen,preserve:navigation.preserveViewport,beforeOpen:()=>{
   if(transitionsBlocked()||composing)return false
   sync();hideProjectMenu();hideFormat();dismissManagementMenu();writingView.closeMenu()
 }})
@@ -144,7 +157,7 @@ function status(){
 }
 function buttons(){
   $('project').disabled=busy||saving||Boolean(imagePending);$('open').disabled=$('project').disabled
-  for(const k of ['folder','note'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
+  for(const k of ['folder','note','template-open'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
   for(const k of ['format','outline-toggle'])$(k).disabled=!draft||busy||Boolean(loading||failedOpen)
   for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen);$(k).setAttribute('aria-pressed',String(k===mode))}
   status()
@@ -155,7 +168,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -470,9 +483,23 @@ function assetFor(p,file,url,d=draft){
   if(!p||!file)return Promise.resolve('')
   return api('image',p.id,file,url).catch(()=>'')
 }
+function renderSafeMarkdown(root,text){
+  root.innerHTML=DOMPurify.sanitize(md.render(text),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
+}
+function renderTemplatePreview(root,text){
+  renderSafeMarkdown(root,text)
+  const relative=value=>value&&!/^(?:[a-z][a-z\d+.-]*:|[#/])/i.test(value)
+  let hasRelative=[...root.querySelectorAll('a[href]')].some(a=>relative(a.getAttribute('href')))
+  for(const img of root.querySelectorAll('img')){
+    hasRelative||=Boolean(relative(img.dataset.noteImage))
+    img.replaceWith(node('span','template-missing-img','〔图片：'+(img.alt||'创建后查看')+'〕'))
+  }
+  if(!text)root.append(node('p','template-empty','空白笔记，创建后可继续编辑。'))
+  return hasRelative
+}
 function previewInto(root,text){
   const p=project,file=rel
-  root.innerHTML=DOMPurify.sanitize(md.render(text),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
+  renderSafeMarkdown(root,text)
   for(const img of root.querySelectorAll('[data-note-image]')){
     img.removeAttribute('src')
     void assetFor(p,file,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
@@ -740,6 +767,10 @@ function openManagementMenu(item,anchor,x,y,{tab=false}={}){
     section('整理')
     action('重命名','pen',()=>beginManagement('rename',item),'F2')
     action('移动到…','folder',()=>beginManagement('move',item))
+  }
+  if(item.type==='dir'){
+    section('笔记')
+    action('从模板新建','template',()=>templatePicker.open(p,item.rel))
   }
   if(item.type==='file'){
     section('笔记')
@@ -1010,6 +1041,10 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat)void quick.begin()
     return
   }
+  if(templatePicker.isOpen()){
+    if((e.ctrlKey||e.metaKey)&&['Tab','w','s','n','p',','].includes(e.key==='Tab'?'Tab':e.key.toLowerCase()))e.preventDefault()
+    return
+  }
   if(quick.isOpen()||recovery.isOpen()||$('save-summary').open)return
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='Comma'||e.key===',')){
     e.preventDefault();e.stopImmediatePropagation()
@@ -1070,7 +1105,8 @@ window.addEventListener('focus',()=>{if(project&&!busy)void drawTree()})
 window.addEventListener('pagehide',()=>navigation.remember())
 window.notes.onCloseCheck?.(()=>{
   sync()
-  if(saving||busy||imagePending||composing)return {blocked:true,dirty:[]}
+  if(templateManager.blocked()){templateManager.unlocked();return {blocked:true,dirty:[]}}
+  if(saving||busy||imagePending||composing||templatePicker.working())return {blocked:true,dirty:[]}
   closingRequested=true
   document.querySelector('.window').inert=true
   for(const modal of document.querySelectorAll('dialog'))modal.inert=true

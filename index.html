@@ -12,6 +12,7 @@
     <div class="treebar">
       <h2>文件</h2>
       <div class="treeactions">
+        <button type="button" class="icon-btn" id="template-open" title="从模板新建" aria-label="从模板新建" data-icon="template" disabled></button>
         <button type="button" class="icon-btn" id="folder" title="新建文件夹" aria-label="新建文件夹" data-icon="folder-plus" disabled></button>
         <button type="button" class="icon-btn" id="note" title="新建笔记" aria-label="新建笔记" data-icon="file-plus" disabled></button>
       </div>
@@ -119,6 +120,7 @@
       <h2 id="settings-title">设置</h2>
       <button type="button" id="settings-color-nav" class="settings-section" aria-current="page" aria-controls="settings-color" data-icon="palette">主题配色</button>
       <button type="button" id="settings-type-nav" class="settings-section" aria-controls="settings-type" data-icon="format">笔记排版</button>
+      <button type="button" id="settings-template-nav" class="settings-section" aria-controls="settings-template" data-icon="template">模板</button>
     </aside>
     <form id="theme-form" class="settings-main" novalidate>
       <header class="settings-head">
@@ -183,10 +185,63 @@
             </article>
           </section>
         </div>
+        <section id="settings-template" class="template-layout template-manage" hidden>
+          <aside class="template-rail">
+            <div class="template-subhead"><strong>项目模板</strong><button type="button" class="icon-btn" id="template-new" data-icon="file-plus" aria-label="新建空白模板" title="新建空白模板"></button></div>
+            <p id="template-project"></p>
+            <div id="template-manage-list" class="template-list"></div>
+          </aside>
+          <section class="template-content" aria-label="模板编辑器">
+            <div class="template-subhead"><strong id="template-manage-title">编辑模板</strong><span id="template-badge" class="template-pill"></span></div>
+            <label for="template-name">模板名称</label><input id="template-name" maxlength="250" autocomplete="off" placeholder="例如：团队周会">
+            <label for="template-source">模板 Markdown</label>
+            <div id="template-variables" class="template-variables" aria-label="插入变量"></div>
+            <textarea id="template-source" rows="9" spellcheck="false" placeholder="# {{标题}}"></textarea>
+            <p class="template-hint">变量在新建笔记时填入。修改模板不会改变已创建的笔记。</p>
+            <p class="template-feedback" id="template-manage-status" role="status"></p>
+            <div class="template-manage-actions">
+              <button type="button" class="btn" id="template-discard" hidden>放弃修改</button>
+              <button type="button" class="btn" id="template-use">使用模板</button>
+              <button type="button" class="btn solid" id="template-save">保存模板</button>
+              <button type="button" class="btn solid" id="template-clone" hidden>复制为项目模板</button>
+            </div>
+          </section>
+        </section>
       </div>
-      <footer class="settings-footer"><button type="button" class="btn" id="theme-reset">恢复默认</button><span id="theme-live" role="status"></span><button type="button" class="btn" id="theme-cancel">取消</button><button type="submit" class="solid" id="theme-apply">应用主题</button></footer>
+      <footer id="appearance-footer" class="settings-footer"><button type="button" class="btn" id="theme-reset">恢复默认</button><span id="theme-live" role="status"></span><button type="button" class="btn" id="theme-cancel">取消</button><button type="submit" class="solid" id="theme-apply">应用主题</button></footer>
     </form>
   </div>
+</dialog>
+<dialog id="template-create" class="template-dialog" aria-labelledby="template-create-heading">
+  <form id="template-create-form" class="template-frame" novalidate>
+    <header class="settings-head">
+      <div><span class="settings-kicker">笔记模板</span><h2 id="template-create-heading">从模板新建</h2><p>选一个结构，预览确认后再创建笔记。</p></div>
+      <button type="button" class="icon-btn" id="template-create-close" data-icon="close" aria-label="关闭新建模板笔记"></button>
+    </header>
+    <div class="template-layout template-picker">
+      <aside class="template-rail">
+        <div class="template-subhead"><strong>选择模板</strong></div>
+        <p id="template-create-project"></p>
+        <div id="template-create-list" class="template-list"></div>
+      </aside>
+      <section class="template-content template-preview-content" aria-label="笔记预览">
+        <label for="template-create-name">笔记标题</label>
+        <input id="template-create-name" maxlength="250" autocomplete="off" placeholder="例如：项目周会纪要">
+        <div class="template-subhead"><strong>笔记预览</strong><div class="modes template-preview-modes" role="group" aria-label="预览模式">
+          <button type="button" id="template-render-tab" aria-pressed="true">渲染预览</button><button type="button" id="template-raw-tab" aria-pressed="false">Markdown</button>
+        </div></div>
+        <div id="template-preview-scroll" class="template-preview-scroll" tabindex="0" aria-label="预览内容">
+          <div id="template-preview-paper" class="paper"></div><pre id="template-preview-raw" hidden></pre>
+        </div>
+        <p class="template-hint" id="template-warnings" role="status"></p>
+        <p class="template-feedback" id="template-create-status" role="status"></p>
+      </section>
+    </div>
+    <footer class="template-create-footer">
+      <div class="template-target"><span data-icon="folder"></span><div><small>创建位置</small><strong id="template-target"></strong></div></div>
+      <button type="button" class="btn" id="template-create-cancel">取消</button><button type="submit" class="btn solid" id="template-create-submit">创建笔记</button>
+    </footer>
+  </form>
 </dialog>
 <dialog id="quick-open" class="quick-dialog" aria-labelledby="quick-title">
   <div class="quick-head">

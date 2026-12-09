@@ -221,7 +221,7 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 .project-popover .open-folder{border-top:1px solid var(--line);margin-top:4px;border-radius:0 0 5px 5px;color:var(--accent)}
 .row:hover,.icon-btn:not(:disabled):hover{background:var(--hover)}
 .row[data-target=true]:not([aria-current=true]){background:var(--hover)}
-.paper-tabs{position:relative;grid-row:1;height:44px;display:flex;align-items:end;gap:4px;padding:4px 9px 0;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--line);background:var(--strip);scrollbar-width:thin;scrollbar-color:var(--control-edge) transparent}
+.paper-tabs{position:relative;grid-row:1;height:44px;display:flex;align-items:end;gap:4px;padding:4px 9px 0;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--line);background:var(--strip)}
 .paper-tab{display:flex;align-items:center;flex:0 0 auto;max-width:260px;height:34px;padding:0 4px 0 6px;border:1px solid transparent;border-radius:8px 8px 0 0;background:var(--hover);color:var(--ink)}
 .paper-tab[data-active=true]{background:var(--paper);color:var(--accent);border-color:var(--line);border-bottom-color:var(--paper);box-shadow:inset 0 2px var(--accent)}
 .tab-open,.tab-close{height:26px;display:flex;align-items:center;border-radius:4px}

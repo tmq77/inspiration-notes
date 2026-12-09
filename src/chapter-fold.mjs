@@ -11,6 +11,19 @@ const hiddenClass='chapter-fold-hidden'
 function makeButton(closed,click){
   const b=document.createElement('button')
   b.type='button';b.contentEditable='false';b.className='chapter-fold-toggle'
+  const ns='http://www.w3.org/2000/svg'
+  const glyph=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'path')
+  glyph.setAttribute('viewBox','0 0 16 16')
+  glyph.setAttribute('class','chapter-fold-glyph')
+  glyph.setAttribute('aria-hidden','true')
+  glyph.setAttribute('focusable','false')
+  line.setAttribute('d','M6 3.8 10.2 8 6 12.2')
+  line.setAttribute('fill','none')
+  line.setAttribute('stroke','currentColor')
+  line.setAttribute('stroke-width','1.6')
+  line.setAttribute('stroke-linecap','round')
+  line.setAttribute('stroke-linejoin','round')
+  glyph.append(line);b.append(glyph)
   function update(value){
     b.setAttribute('aria-expanded',String(!value))
     b.setAttribute('aria-label',value?'展开本节':'折叠本节')

@@ -1,0 +1,39 @@
+name: Windows package
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - 'package*.json'
+      - 'vite.config.mjs'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install chromium
+      - run: npm run test:ui
+      - run: npm run pack:win
+      - uses: actions/upload-artifact@v7
+        with:
+          name: inspiration-notes-win-x64-setup
+          path: release/*Setup*.exe
+          if-no-files-found: error
+          retention-days: 14

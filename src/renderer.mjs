@@ -1,0 +1,304 @@
+import { Crepe } from '@milkdown/crepe'
+import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
+import '@milkdown/crepe/theme/common/style.css'
+import '@milkdown/crepe/theme/frame.css'
+import { basicSetup, EditorView } from 'codemirror'
+import { markdown } from '@codemirror/lang-markdown'
+import MarkdownIt from 'markdown-it'
+import DOMPurify from 'dompurify'
+import { Draft } from './draft.mjs'
+import './theme.css'
+
+const $=id=>document.getElementById(id)
+const md=new MarkdownIt({html:false})
+const rawScan=new MarkdownIt({html:true})
+const imageRule=md.renderer.rules.image
+md.renderer.rules.image=(tokens,i,...args)=>{
+  const token=tokens[i];token.attrSet('data-note-image',token.attrGet('src')||'');token.attrSet('src','')
+  return imageRule(tokens,i,...args)
+}
+md.core.ruler.after('inline','notes_tasks',state=>{
+  for(let i=2;i<state.tokens.length;i++){
+    const t=state.tokens[i]
+    if(t.type!=='inline'||state.tokens[i-2]?.type!=='list_item_open')continue
+    const first=t.children?.[0]
+    if(first?.type!=='text')continue
+    const m=/^\[([ xX])\]\s+/.exec(first.content)
+    if(m){ first.content=(m[1]===' '?'☐ ':'☑ ')+first.content.slice(m[0].length) }
+  }
+})
+const parentOf=rel=>rel.includes('/')?rel.slice(0,rel.lastIndexOf('/')):''
+const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('/',p.root.includes('\\')?'\\':'/'):
+  (p.root.includes('\\')?'\\':'/')+rel.replaceAll('/',p.root.includes('\\')?'\\':'/'):''):''
+let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
+let mounted=null,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0
+function errorText(e){return e?.message||'操作未完成。'}
+async function api(name,...args){
+  const r=await window.notes[name](...args)
+  if(!r.ok)throw Object.assign(new Error(r.message),{code:r.code})
+  return r.value
+}
+function notice(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4800)}
+function node(tag,klass,label){const n=document.createElement(tag);if(klass)n.className=klass;if(label)n.textContent=label;return n}
+function sync(){
+  if(mounted?.kind==='visual'&&mounted.changed&&draft===mounted.draft){draft.edit(mounted.editor.getMarkdown());status()}
+}
+function status(){
+  $('status').textContent=saving?'正在保存…':draft?.dirty?'● 未保存':draft?'✓ 已保存':'未打开笔记'
+  window.notes.dirty(Boolean(draft?.dirty||saving))
+  $('path').textContent=displayPath(project,rel);$('path').title=$('path').textContent
+  $('save').disabled=!draft||busy||saving||!draft.dirty
+}
+function buttons(){
+  $('project').disabled=busy;$('open').disabled=busy
+  for(const k of ['folder','note'])$(k).disabled=!project||busy
+  for(const k of ['visual','split']){$(k).disabled=!draft||busy;$(k).setAttribute('aria-pressed',String(k===mode))}
+  status()
+}
+async function run(fn){
+  if(busy||saving)return
+  busy=true;buttons()
+  try { await fn() } catch(e){notice(errorText(e))}
+  finally {busy=false;buttons()}
+}
+function confirmDiscard(){
+  sync()
+  return !draft?.dirty||window.confirm('这篇笔记还有未保存的改动。要放弃改动并继续吗？')
+}
+function paintProject(){
+  const b=$('project');b.replaceChildren()
+  const n=project?.name||'未打开项目'
+  const desc=node('span');desc.append(node('strong','',n),node('small','',project?.root||'选择一个本地文件夹'))
+  b.append(node('span','badge',n.slice(0,1).toUpperCase()),desc,node('span','','⌄'))
+  $('selection').textContent=project?'新建位置：'+displayPath(project,selected):''
+}
+function treeButton(label,icon,depth,current,click,open){
+  const b=node('button','row');b.type='button';b.style.paddingLeft=(8+depth*16)+'px'
+  b.setAttribute('aria-current',String(current))
+  if(open!==undefined)b.setAttribute('aria-expanded',String(open))
+  const mark=node('span','treeicon',icon);mark.setAttribute('aria-hidden','true')
+  b.append(mark,node('span','',label));b.onclick=click;return b
+}
+async function drawTree(){
+  const epoch=++treeEpoch,p=project;paintProject()
+  const root=document.createDocumentFragment()
+  if(!p){$('tree').replaceChildren(node('div','empty','打开文件夹后，原有目录和笔记会显示在这里。'));return}
+  root.append(treeButton('项目根目录','⌂',0,selected===''&&!rel,()=>{
+    if(!busy){selected='';void drawTree()}
+  }))
+  async function walk(folder,depth) {
+    let list
+    try { list=await api('list',p.id,folder) }
+    catch(e){root.append(node('div','empty',errorText(e)));return}
+    if(epoch!==treeEpoch)return
+    if(folder===''&&!list.length)root.append(node('div','empty','空目录。可以新建文件夹或笔记。'))
+    for(const item of list){
+      if(item.type==='dir'){
+        const isOpen=expanded.has(item.rel)
+        root.append(treeButton(item.name,isOpen?'▾ ▱':'▸ ▱',depth,selected===item.rel,()=>{
+          if(busy)return
+          selected=item.rel
+          if(isOpen)expanded.delete(item.rel);else expanded.add(item.rel)
+          void drawTree()
+        },isOpen))
+        if(isOpen)await walk(item.rel,depth+1)
+      }else root.append(treeButton(item.name,'▤',depth,item.rel===rel,()=>void run(async()=>{
+        if(item.rel!==rel&&confirmDiscard())await loadNote(item.rel)
+      })))
+    }
+  }
+  await walk('',1);if(epoch===treeEpoch)$('tree').replaceChildren(root)
+}
+async function openProject(p){
+  if(!p||p.id===project?.id)return
+  project=p;selected='';rel='';draft=null;expanded=new Set([''])
+  try{localStorage.setItem('activeProject',p.id)}catch{}
+  await paintEditor();await drawTree()
+}
+async function loadNote(file){
+  const result=await api('read',project.id,file)
+  rel=file;selected=parentOf(file);draft=new Draft(result);draft.setMode(mode)
+  for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
+  await paintEditor();await drawTree()
+}
+function assetFor(p,file,url){
+  if(!p||!file)return Promise.resolve('')
+  return api('image',p.id,file,url).catch(()=>'')
+}
+function previewInto(root,text){
+  const p=project,file=rel
+  root.innerHTML=DOMPurify.sanitize(md.render(text),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
+  for(const img of root.querySelectorAll('[data-note-image]')){
+    img.removeAttribute('src')
+    void assetFor(p,file,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
+  }
+}
+function unsupported(text){
+  const tokens=rawScan.parse(text,{})
+  return /^(---|\+\+\+)\s*\n/.test(text) || /^\s*\[\^[^\]]+\]:/m.test(text)
+    || tokens.some(t=>t.type==='html_block'||t.children?.some(c=>c.type==='html_inline'))
+}
+async function destroyEditor(){
+  const old=mounted;mounted=null
+  if(old?.kind==='visual')await old.editor.destroy().catch(()=>{})
+  else if(old?.kind==='split')old.editor.destroy()
+}
+function visualFallback(host,reason){
+  const n=node('div','empty',reason)
+  const b=node('button','btn','切到双栏');b.onclick=()=>$('split').click()
+  n.append(document.createElement('br'),b)
+  const paper=node('article','paper');previewInto(paper,draft.text);host.replaceChildren(n,paper)
+}
+async function paintEditor(){
+  const epoch=++editorEpoch
+  await destroyEditor()
+  if(epoch!==editorEpoch)return
+  const root=$('editor');root.replaceChildren();root.className='editor'
+  $('crumb').textContent=project?[project.name,...(rel?rel.split('/'):[])].join('  /  '):'灵感'
+  $('toolbar').hidden=!draft;buttons()
+  if(!draft){root.append(node('div','empty',project?'从左侧打开笔记，或新建一篇。':'打开文件夹，开始记笔记。'));return}
+  const d=draft,p=project,file=rel
+  $('modeHint').textContent=mode==='split'?'Markdown 原文 · 实时预览':'所见即所得'
+  if(mode==='split'){
+    root.classList.add('split')
+    const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
+    paper.id='preview'
+    left.append(node('div','paneTitle','01 / MARKDOWN 原文'),source)
+    right.append(node('div','paneTitle','02 / 实时预览'),paper);root.append(left,right)
+    previewInto(paper,d.text)
+    const editor=new EditorView({parent:source,doc:d.text,extensions:[
+      basicSetup,markdown(),EditorView.lineWrapping,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
+      EditorView.updateListener.of(update=>{if(update.docChanged){d.edit(update.state.doc.toString());previewInto(paper,d.text);status()}})
+    ]})
+    mounted={kind:'split',editor};return
+  }
+  const pane=node('section','pane'),paper=node('article','paper');root.append(pane);pane.append(paper)
+  if(unsupported(d.text)){visualFallback(pane,'此笔记含不适合直接可视化编辑的语法。双栏模式可保留原文。');return}
+  const F=Crepe.Feature
+  const config={root:paper,defaultValue:d.text,preserveSource:true,
+    features:{[F.AI]:false,[F.Latex]:false},
+    featureConfigs:{[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageBlock]:{
+      proxyDomURL:url=>assetFor(p,file,url),
+      onUpload:async()=>{notice('请把图片放在项目文件夹内，再填相对路径。');return ''}
+    }}}
+  const editor=new Crepe(config)
+  let live=false
+  const record={kind:'visual',editor,draft:d,changed:false}
+  editor.on(listener=>listener.updated(()=>{
+    if(live&&mounted===record){record.changed=true;sync()}
+  }))
+  try{
+    await editor.create()
+    const normalized=editor.editor.action(ctx=>ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc))
+    if(md.render(normalized).trim()!==md.render(d.text).trim()){
+      await editor.destroy();visualFallback(pane,'可视化转换会改变此笔记的部分内容。请用双栏编辑，保留原文。');return
+    }
+    mounted=record;live=true
+  }catch{
+    await editor.destroy().catch(()=>{})
+    visualFallback(pane,'无法用可视化编辑器打开此笔记。原文仍可在双栏编辑。')
+  }
+}
+async function save(){
+  if(busy||saving||!draft||!project)return
+  sync();if(!draft.dirty)return
+  const d=draft,snapshot=d.text
+  saving=true;status()
+  try{
+    const result=await api('save',project.id,rel,d.version,snapshot)
+    d.saved(snapshot,result.version);notice('已保存到原文件。')
+  }catch(e){notice(errorText(e));if(e.code==='CONFLICT')showDialog('conflict')}
+  finally{saving=false;status()}
+}
+function showDialog(kind){
+  dialogKind=kind;$('field').value='';$('error').textContent='';$('choices').replaceChildren()
+  const choose=kind==='projects',conflict=kind==='conflict'
+  $('confirm').hidden=choose||conflict;$('field').hidden=choose||conflict;$('fieldLabel').hidden=choose||conflict
+  $('modalTitle').textContent={projects:'切换项目',folder:'新建文件夹',note:'新建 Markdown 笔记',conflict:'原文件已变更'}[kind]
+  $('modalInfo').textContent=choose?'每个项目对应一个本地文件夹。':conflict?'原文件没有被覆盖。可以继续编辑，或把当前草稿另存为副本。':'新建位置：'+displayPath(project,selected)
+  $('fieldLabel').textContent=kind==='folder'?'文件夹名称':'笔记名称'
+  $('field').placeholder=kind==='folder'?'例如 随手记':'例如 今天.md'
+  if(choose)for(const p of projects){
+    const b=node('button','btn',p.root+(p.id===project?.id?'（当前）':''));b.type='button'
+    b.onclick=()=>{if(p.id===project?.id||confirmDiscard()){$('modal').close();void run(()=>openProject(p))}}
+    $('choices').append(b)
+  }
+  if(conflict){const b=node('button','btn','另存为副本');b.type='button';b.onclick=()=>{
+    $('modal').close();showDialog('note')
+    dialogKind='copy';$('modalTitle').textContent='另存为副本';$('field').value=rel.split('/').at(-1).replace(/\.md$/i,'')+'-副本.md'
+  };$('choices').append(b)}
+  $('modal').showModal()
+  if(!choose&&!conflict)$('field').focus()
+}
+$('form').onsubmit=async ev=>{
+  ev.preventDefault();if(busy||saving||!project)return
+  let name=$('field').value.trim()
+  if(!name){$('error').textContent='请输入名称。';return}
+  const k=dialogKind
+  if(k!=='folder'&&k!=='note'&&k!=='copy')return
+  if(k==='note'&&!confirmDiscard())return
+  busy=true;buttons();$('confirm').disabled=true
+  try{
+    if(k==='folder'){
+      expanded.add(selected);selected=await api('mkdir',project.id,selected,name);expanded.add(selected);await drawTree()
+    }else if(k==='copy'){
+      sync();const oldDraft=draft,snapshot=oldDraft.text
+      const file=await api('create',project.id,parentOf(rel),name)
+      const blank=await api('read',project.id,file)
+      await api('save',project.id,file,blank.version,snapshot)
+      await loadNote(file)
+    }else{
+      const file=await api('create',project.id,selected,name)
+      await loadNote(file)
+    }
+    $('modal').close()
+  }catch(e){$('error').textContent=errorText(e)}
+  finally{busy=false;$('confirm').disabled=false;buttons()}
+}
+$('cancel').onclick=()=>$('modal').close()
+$('project').onclick=()=>showDialog('projects')
+$('open').onclick=()=>void run(async()=>{
+  const p=await api('open')
+  if(!p)return
+  projects=await api('projects')
+  if(p.id===project?.id||confirmDiscard())await openProject(p)
+})
+$('folder').onclick=()=>showDialog('folder')
+$('note').onclick=()=>showDialog('note')
+$('save').onclick=()=>void save()
+for(const m of ['visual','split'])$(m).onclick=()=>void run(async()=>{
+  if(mode===m||!draft)return
+  sync();mode=m;draft.setMode(m);await paintEditor()
+})
+window.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(!$('modal').open)void save()}
+})
+document.addEventListener('click',e=>{
+  const a=e.target instanceof Element?e.target.closest('a'):null
+  if(!a)return
+  e.preventDefault()
+  const raw=a.getAttribute('href')
+  if(!raw||!project||!rel)return
+  if(raw.startsWith('#')){
+    const title=decodeSafe(raw.slice(1))
+    ;[...$('editor').querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h=>h.textContent===title||h.textContent.toLowerCase().replace(/\s+/g,'-')===title)?.scrollIntoView()
+    return
+  }
+  const url=decodeSafe(raw.split('#')[0])
+  if(!url||/^[/\\]|[:?#\\]/.test(url)||!/\.md$/i.test(url)){notice('首版仅在应用内打开项目里的相对 Markdown 链接。');return}
+  const stack=parentOf(rel).split('/').filter(Boolean)
+  for(const part of url.split('/')){
+    if(part==='..'){if(!stack.length)return notice('链接超出当前项目。');stack.pop()}
+    else if(part&&part!=='.')stack.push(part)
+  }
+  void run(async()=>{const file=stack.join('/');if(file!==rel&&confirmDiscard())await loadNote(file)})
+})
+function decodeSafe(s){try{return decodeURIComponent(s)}catch{return null}}
+window.addEventListener('focus',()=>{if(project&&!busy)void drawTree()})
+void run(async()=>{
+  projects=await api('projects')
+  let last
+  try{last=localStorage.getItem('activeProject')}catch{}
+  if(projects.length)await openProject(projects.find(p=>p.id===last)||projects[0])
+  else{paintProject();await drawTree()}
+})

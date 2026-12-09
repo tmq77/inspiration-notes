@@ -1,0 +1,10 @@
+const {contextBridge,ipcRenderer}=require('electron')
+const ask=(name,...args)=>ipcRenderer.invoke('notes:'+name,...args)
+contextBridge.exposeInMainWorld('notes',Object.freeze({
+  projects:()=>ask('projects'),open:()=>ask('open'),
+  list:(id,rel)=>ask('list',id,rel),read:(id,rel)=>ask('read',id,rel),
+  mkdir:(id,rel,name)=>ask('mkdir',id,rel,name),create:(id,rel,name)=>ask('create',id,rel,name),
+  save:(id,rel,version,text)=>ask('save',id,rel,version,text),
+  image:(id,note,url)=>ask('image',id,note,url),
+  dirty:value=>ipcRenderer.send('notes:dirty',value===true)
+}))

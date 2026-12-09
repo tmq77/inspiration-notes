@@ -105,6 +105,13 @@
     </div>
     <div id="edit-link" class="edit-fields">
       <label>链接文字<input id="edit-label" type="text" autocomplete="off" maxlength="500"></label>
+      <div class="heading-picker-actions"><button type="button" class="btn" id="heading-current">当前笔记的标题</button><button type="button" class="btn" id="heading-project">选择项目笔记</button></div>
+      <div id="heading-picker" class="heading-picker" hidden>
+        <label id="heading-picker-label" for="heading-picker-search">搜索</label>
+        <input id="heading-picker-search" autocomplete="off">
+        <div id="heading-picker-results" class="heading-picker-results" role="group" aria-label="链接目标"></div>
+        <p id="heading-picker-status" role="status"></p>
+      </div>
       <label>链接地址<input id="edit-href" type="text" autocomplete="off" placeholder="https://example.com 或 ./笔记.md" maxlength="2048"></label>
     </div>
     <div id="edit-error" class="error" aria-live="polite"></div>
@@ -145,6 +152,8 @@
   <h2 id="export-title">导出当前笔记</h2>
   <p id="export-note-name"></p>
   <p id="export-state" role="status"></p>
+  <label class="export-metadata"><input id="export-metadata" type="checkbox">包含文档元数据</label>
+  <p class="export-detail">默认不包含开头的 YAML。其他笔记不会随单篇文件一起导出。</p>
   <div class="export-options">
     <button class="btn export-choice" id="export-pdf" type="button"><strong>导出 PDF</strong><small>A4 排版，适合打印和分享</small></button>
     <button class="btn export-choice" id="export-html" type="button"><strong>导出 HTML</strong><small>一个文件，图片可离线查看</small></button>

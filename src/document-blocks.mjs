@@ -123,14 +123,22 @@ function parseDefinition(state,source){
 }
 function collect(state){
   if(state.inlineMode||state.env[nestedNote])return
-  const data=state.env[footnotes],headings=[],seen=new Set(),serial=new Map(),tokens=state.tokens
+  const data=state.env[footnotes],headings=[],seen=new Set(),serial=new Map(),usedSlugs=new Set(),nextSlug=new Map(),parents=[],tokens=state.tokens
   for(let i=0;i<tokens.length;i++){
     const token=tokens[i]
     if(token.type==='heading_open'&&tokens[i+1]?.type==='inline'){
       const label=plainHeading(tokens[i+1].children),depth=Number(token.tag.at(1))
-      const id=makeId(slug(label),seen,serial)
+      const base=slug(label),id=makeId(base,seen,serial)
+      let n=nextSlug.get(base)??0, fragment=n?base+'-'+n:base
+      while(usedSlugs.has(fragment))fragment=base+'-'+(++n)
+      usedSlugs.add(fragment);nextSlug.set(base,n+1)
+      while(parents.length&&parents.at(-1).depth>=depth)parents.pop()
+      const row={label,depth,id,slug:fragment,line:token.map[0],parents:parents.map(x=>x.label)}
+      parents.push(row)
       token.attrSet('id',id)
-      headings.push({label,depth,id})
+      token.attrSet('data-note-heading',fragment)
+      token.meta={...token.meta,noteHeading:row}
+      headings.push(row)
     }
     if(token.type==='inline'){
       for(const child of token.children||[]){
@@ -180,6 +188,13 @@ function collect(state){
     section.meta={entries}
     output.push(section)
   }
+}
+
+export function headingChoices(tokens){
+  return tokens.filter(t=>t.type==='heading_open'&&t.meta?.noteHeading).map(t=>t.meta.noteHeading)
+}
+export function findHeading(rows,fragment){
+  return rows.find(row=>row.slug===fragment)||rows.find(row=>row.id===fragment)
 }
 
 export function documentBlocks(md){

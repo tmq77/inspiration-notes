@@ -92,14 +92,24 @@ export function rankNotes(paths,raw){
  return hits.sort((a,b)=>a.score-b.score).map(x=>x.rel)
 }
 const quote=s=>encodeURIComponent(s).replace(/[!'()*]/g,ch=>'%'+ch.charCodeAt(0).toString(16).toUpperCase())
-export function makeNoteLink(from,to){
+function noteRelativeHref(from,to){
  if(!validPath(from)||!validPath(to))return null
  const a=parentParts(from),b=to.split('/')
  let same=0
  while(same<a.length&&a[same]===b[same])same++
  const path=[...Array(a.length-same).fill('..'),...b.slice(same).map(quote)].join('/')
+ return path.startsWith('../')?path:'./'+path
+}
+export function headingHref(from,to,heading){
+ const file=noteRelativeHref(from,to)
+ if(!file||typeof heading!=='string')return null
+ return (from===to&&heading?'':file)+(heading?'#'+quote(heading):'')
+}
+export function makeNoteLink(from,to){
+ const href=noteRelativeHref(from,to)
+ if(!href)return null
  const title=noteName(to).slice(0,-3).replace(/[\[\]\\]/g,ch=>'\\'+ch)
- return '['+title+']('+(path.startsWith('../')?path:'./'+path)+')'
+ return '['+title+']('+href+')'
 }
 export function resolveNoteLink(from,raw){
  if(!validPath(from)||typeof raw!=='string'||raw.length>16000)return null
@@ -114,4 +124,13 @@ export function resolveNoteLink(from,raw){
  }
  const result=stack.join('/')
  return validPath(result)?result:null
+}
+
+export function parseNoteDestination(from,raw){
+ if(!validPath(from)||typeof raw!=='string'||raw.length>16000)return null
+ const i=raw.indexOf('#')
+ let heading=''
+ try{if(i>=0)heading=decodeURIComponent(raw.slice(i+1))}catch{return null}
+ const file=raw.startsWith('#')?from:resolveNoteLink(from,raw)
+ return file?{file,heading}:null
 }

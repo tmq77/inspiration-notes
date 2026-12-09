@@ -22,7 +22,7 @@ const groups=[
     ['list-indent','增加列表缩进','Tab'],['list-outdent','减少列表缩进','Shift+Tab']
   ]],
   ['文档结构',[
-    ['reference-link','链接引用'],['footnote','脚注'],['toc','内容目录 [TOC]'],['front-matter','YAML Front Matter']
+    ['reference-link','链接引用'],['citation','学术引用…'],['footnote','脚注'],['toc','内容目录 [TOC]'],['front-matter','YAML Front Matter']
   ]],
   ['代码工具',[
     ['code-copy','复制当前代码'],['code-language','更改代码语言…'],['code-settings','行号、换行与缩进…']

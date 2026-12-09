@@ -62,19 +62,27 @@ class Workspace {
     } catch(e) { if(e.code!=='ENOENT' && !(e instanceof SyntaxError)) throw e }
   }
   projects() { return this.roots.map(p=>({...p,name:path.basename(p.root)||p.root})) }
-  add(root) {
+  async add(root) { return (await this.addMany([root]))[0] }
+  addMany(roots,{requireNew=false}={}) {
     return this.run(async () => {
-      const actual = await fs.realpath(root)
-      if (!(await fs.stat(actual)).isDirectory()) throw invalid()
-      const old=this.projects().find(p=>key(p.root)===key(actual))
-      if(old) return old
-      const p={id:randomUUID(),root:actual}
+      const after=this.roots.slice(), selected=[]
+      for(const root of roots){
+        const actual=await fs.realpath(root)
+        if (!(await fs.stat(actual)).isDirectory()) throw invalid()
+        let p=after.find(p=>key(p.root)===key(actual))
+        if(requireNew&&(p||key(actual)!==key(root)))throw error('CONFLICT','项目位置发生变化，未登记新的项目。')
+        if(!p){p={id:randomUUID(),root:actual};after.push(p)}
+        selected.push({...p,name:path.basename(actual)||actual})
+      }
+      if(after.length===this.roots.length)return selected
       await fs.mkdir(path.dirname(this.settings),{recursive:true})
       const tmp=this.settings+'.'+randomUUID()+'.tmp'
-      try { await fs.writeFile(tmp, JSON.stringify([...this.roots,p]), {flag:'wx'}); await fs.rename(tmp,this.settings) }
-      finally { await fs.rm(tmp,{force:true}).catch(()=>{}) }
-      this.roots.push(p)
-      return {...p,name:path.basename(actual)||actual}
+      try {
+        await fs.writeFile(tmp,JSON.stringify(after),{flag:'wx'})
+        await fs.rename(tmp,this.settings)
+      }finally{await fs.rm(tmp,{force:true}).catch(()=>{})}
+      this.roots=after
+      return selected
     })
   }
   async resolve(id,rel,kind,{templates=false}={}) {

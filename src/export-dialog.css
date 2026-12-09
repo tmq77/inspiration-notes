@@ -18,3 +18,13 @@
 #plot-labels{padding:6px 4px;color:var(--accent);font-size:12px}
 #plot-labels label{display:block;margin-top:6px}
 #plot-labels input{margin:2px 0;padding:4px 6px}
+
+.export-metadata{display:flex;align-items:center;gap:8px;color:var(--text);margin:5px 0;padding:5px 0;cursor:pointer}
+.export-metadata input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+.export-detail{color:var(--muted);font-size:12px;margin:0 0 13px}
+.heading-picker-actions{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 8px}
+.heading-picker{min-width:0;background:var(--wash);border:1px solid var(--line);border-radius:9px;padding:8px;margin-bottom:8px}
+.heading-picker-results{max-height:190px;overflow:auto;display:grid;gap:3px}
+.heading-picker-results>button{min-width:0;text-align:left;display:grid;gap:2px;overflow-wrap:anywhere}
+.heading-picker-results small,#heading-picker-status{color:var(--muted);font-size:11px}
+.heading-jump{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px}

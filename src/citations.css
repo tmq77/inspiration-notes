@@ -1,0 +1,22 @@
+.citation-dialog{width:min(640px,calc(100vw - 48px));max-height:min(690px,calc(100vh - 48px))}
+.citation-dialog h2{margin:0 0 .65rem}
+.citation-hint,.citation-status{color:var(--muted);margin:.5rem 0;line-height:1.5}
+.citation-toolbar,.citation-list li{display:flex;align-items:center;gap:.65rem}
+.citation-toolbar{flex-wrap:wrap}
+.citation-toolbar input{min-width:12rem;flex:1}
+.citation-entry{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;margin:.85rem 0}
+.citation-entry[hidden]{display:none}
+.citation-entry label{display:grid;gap:.3rem}
+.citation-entry input{min-width:0;width:100%}
+.citation-entry button{justify-self:start}
+.citation-list{padding:0;margin:.65rem 0;overflow:auto;max-height:min(45vh,350px);list-style:none}
+.citation-list li{justify-content:space-between;padding:.55rem .35rem;border-bottom:1px solid var(--line);line-height:1.35}
+.citation-list li div{min-width:0;overflow-wrap:anywhere}
+.citation-list small{display:block;color:var(--muted)}
+.citation-list button{flex:none}
+.note-citation{font-variant-numeric:tabular-nums}
+.note-cite-missing{color:#9b2c20;background:#fff1eb;border-radius:.25em;padding:.06em .22em}
+.note-bibliography{margin-top:2em;border-top:1px solid currentColor}
+.note-bibliography ol{padding-inline-start:1.8em}
+.note-bibliography li{overflow-wrap:anywhere}
+@media print{.note-bibliography h2{break-after:avoid}}

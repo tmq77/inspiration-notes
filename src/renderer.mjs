@@ -20,12 +20,16 @@ import {parsePlot,stripPlotLabels,withPlotLabels} from './plot-model.mjs'
 import {createPlotWizard} from './plot-wizard.mjs'
 import {getWizardAnchors} from './plot-wizard-model.mjs'
 import {buildExportDocument} from './note-export.mjs'
+import {citationMarkdown,hasCitationTokens,mountCitationDialog} from './citations.mjs'
+import './citations.css'
 import './export-dialog.css'
 import {initParagraphMenu} from './paragraph-menu.mjs'
 import './paragraph-menu.css'
 import {markdownCallouts,installCalloutEditor} from './callouts.mjs'
+import {markdownInlineExtensions,installInlineEditor} from './inline-extensions.mjs'
+import './inline-extensions.css'
 import './callouts.css'
-import {documentBlocks,frontMatterRange,hasDocumentBlocks} from './document-blocks.mjs'
+import {documentBlocks,frontMatterRange,hasDocumentBlocks,headingChoices,findHeading} from './document-blocks.mjs'
 import './document-blocks.css'
 import {createCodePreferences,codeExtensions,updateCodeExtensions,codeBlockDefaultPlugin,applyCodePresentation} from './code-preferences.mjs'
 import './code-preferences.css'
@@ -50,14 +54,15 @@ import { DraftBackups,serializeBackup,fromBackup } from './draft-backups.mjs'
 import { createRecoveryPanel } from './recovery-panel.mjs'
 import { saveBatch } from './save-batch.mjs'
 import { createQuickOpen } from './quick-open.mjs'
-import { NoteNavigation,makeNoteLink,resolveNoteLink } from './note-navigation.mjs'
+import { NoteNavigation,makeNoteLink,headingHref,parseNoteDestination,rankNotes } from './note-navigation.mjs'
+import {initProjectTransfer} from './project-transfer.mjs'
 import { createWritingView } from './writing-view.mjs'
 import { initThemeSettings } from './theme-settings.mjs'
 
 const $=id=>document.getElementById(id)
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 $('brandmark').innerHTML=brandSvg
-const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(markdownCallouts).use(documentBlocks)
+const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(markdownCallouts).use(documentBlocks).use(citationMarkdown).use(markdownInlineExtensions)
 watchPlots($('editor'),{
   copyImage:window.notes.copyPlotImage?data=>api('copyPlotImage',data):null,
   editPlot:editGraph,
@@ -106,6 +111,54 @@ let mounted=null,lightEditor=false,toastTimer,dialogKind='',treeEpoch=0,editorEp
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
 let codeLanguageEdit=null,plotRecord=null,exporting=false,editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
 const openSequence=new OpenSequence()
+const bibliographies=new Map(),bibliographyLoads=new Map()
+let citationPosition=null
+const citationDialog=mountCitationDialog({
+  api,getProject:()=>project?.id,
+  onChange:(entries,id)=>{
+    bibliographies.set(id,entries)
+    if(id===project?.id&&mounted?.kind==='split'&&!mounted.manual&&/\[@/.test(draft?.text??'')){
+      const paper=$('preview')
+      if(paper)renderQueue.schedule({record:mounted,paper,text:draft.text})
+    }
+  },
+  onInsert:insertCitation
+})
+async function refreshCitations(id){
+  if(typeof window.notes.citationList!=='function')return []
+  if(bibliographyLoads.has(id))return bibliographyLoads.get(id)
+  const task=api('citationList',id).then(entries=>{
+    bibliographies.set(id,entries)
+    return entries
+  }).finally(()=>bibliographyLoads.delete(id))
+  bibliographyLoads.set(id,task)
+  return task
+}
+function citationCount(text,key){
+  let count=0
+  function visit(tokens){
+    for(const token of tokens){
+      if(token.type==='note_citation'&&token.meta.keys.includes(key))count++
+      if(token.children)visit(token.children)
+    }
+  }
+  visit(md.parse(text,{}))
+  return count
+}
+async function insertCitation(key){
+  const pos=citationPosition
+  if(!pos||draft!==pos.draft||project?.id!==pos.project)return false
+  if(mounted?.kind!=='split')await setEditorMode('split')
+  if(mounted?.kind!=='split'||draft!==pos.draft)return false
+  const ed=mounted.editor,at=pos.at
+  const before=draft.text.slice(0,at),after=draft.text.slice(at)
+  const insertion=(before&&!/\s$/.test(before)?' ':'')+'[@'+key+']'
+  if(citationCount(before+insertion+after,key)<=citationCount(draft.text,key))throw new Error('请将引用插在普通正文里，不能放进代码或链接。')
+  ed.dispatch({changes:{from:at,insert:insertion},selection:{anchor:at+insertion.length},scrollIntoView:true,userEvent:'input'})
+  afterCommand(mounted)
+  citationPosition=null
+  return true
+}
 const renderQueue=createPreviewQueue({paint:work=>{
   if(mounted!==work.record||draft!==work.record.draft||loading||!work.paper.isConnected)return
   work.record.previewText=work.text
@@ -113,6 +166,10 @@ const renderQueue=createPreviewQueue({paint:work=>{
   const mark=work.record.previewMark
   work.record.previewMark=null
   if(mark?.view==='preview')navigation.mount(mark,{preserve:true})
+  if(work.record.pendingAnchor){
+    jumpRenderedHeading(work.paper,work.record.pendingAnchor)
+    work.record.pendingAnchor=null
+  }
   work.paper.parentElement?.removeAttribute('aria-busy')
 }})
 const tabs=new TabBook(),trees=new Map()
@@ -227,7 +284,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -474,6 +531,12 @@ async function openProject(p,{skipLast=false}={}){
   if(project)trees.set(project.id,{selected,expanded})
   navigation.unmount({clear:true})
   project=p;rel='';draft=null;mode='visual'
+  void refreshCitations(p.id).then(()=>{
+    if(project?.id===p.id&&mounted?.kind==='split'&&!mounted.manual&&/\[@/.test(draft?.text??'')){
+      const paper=$('preview')
+      if(paper)renderQueue.schedule({record:mounted,paper,text:draft.text})
+    }
+  }).catch(()=>{})
   selected=trees.get(p.id)?.selected??''
   expanded=trees.get(p.id)?.expanded??new Set([''])
   try{localStorage.setItem('activeProject',p.id)}catch{}
@@ -515,6 +578,10 @@ async function loadNote(file,options={}){
     nextDraft.setMode(nextMode)
     tabs.open(ticket.project,file,nextDraft)
     rel=file;selected=parentOf(file);draft=nextDraft;mode=nextMode
+    if(/\[@/.test(draft.text)&&!bibliographies.has(ticket.project)){
+      try{await refreshCitations(ticket.project)}catch(err){if(current())notice('文献库读取失败：'+errorText(err))}
+      if(!current())return
+    }
     for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
     await paintEditor(bookmark)
     if(current()){
@@ -522,6 +589,7 @@ async function loadNote(file,options={}){
       void drawTree()
       if(options.focusTab==='editor'&&mounted)focusEditor(mounted)
       else if(options.focusTab)focusActiveTab()
+      if(options.heading&&!jumpToHeading(options.heading))notice('未找到链接指向的标题。')
     }
   }catch(e){
     if(!current())return
@@ -542,8 +610,8 @@ function assetFor(p,file,url,d=draft){
   if(!p||!file)return Promise.resolve('')
   return api('image',p.id,file,url).catch(()=>'')
 }
-function renderSafeMarkdown(root,text,mathBudget=220,mathOutput='htmlAndMathml',plotPositions=false){
-  root.innerHTML=DOMPurify.sanitize(md.render(text,{plotPositions}),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
+function renderSafeMarkdown(root,text,mathBudget=220,mathOutput='htmlAndMathml',plotPositions=false,noteBibliography=[]){
+  root.innerHTML=DOMPurify.sanitize(md.render(text,{plotPositions,noteBibliography}),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
   for(const el of root.querySelectorAll('[data-note-math]')){
     const original=el.textContent
     const html=mathBudget-->0?typesetMath(original,el.dataset.noteMath==='block',mathOutput):null
@@ -568,7 +636,7 @@ function renderTemplatePreview(root,text){
 }
 function previewInto(root,text,mathBudget){
   const p=project,file=rel
-  renderSafeMarkdown(root,text,mathBudget,'htmlAndMathml',root.id==='preview'&&!mounted?.manual)
+  renderSafeMarkdown(root,text,mathBudget,'htmlAndMathml',root.id==='preview'&&!mounted?.manual,bibliographies.get(p?.id))
   for(const img of root.querySelectorAll('[data-note-image]')){
     img.removeAttribute('src')
     void assetFor(p,file,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
@@ -690,7 +758,9 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   if(!draft){writingView.setFocus(false);root.append(emptyEditor());navigation.mount();return}
   const d=draft,p=project,file=rel
   const heavy=lightEditor||shouldDeferPreview(d.text)
-  if(mode==='split'||lightEditor||heavy&&!forceVisual){
+  const cites=!heavy&&/\[@/.test(d.text)&&hasCitationTokens(md.parse(d.text,{}))
+  if(cites&&forceVisual)notice('含学术引用的笔记用双栏编辑，右侧显示参考文献。')
+  if(mode==='split'||lightEditor||cites||heavy&&!forceVisual){
     root.classList.add('split');root.classList.toggle('large-editor',lightEditor)
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
@@ -738,7 +808,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
         const {doc,selection}=editor.state,line=doc.lineAt(selection.main.head)
         const scope=previewExcerpt(doc,line.number,selection.main.head-line.from)
         previewInto(paper,scope.text,36)
-        previewStatus.textContent=(scope.clipped?'局部预览 · ':'全文预览 · ')+'第 '+scope.from+'–'+scope.to+' 行'
+        previewStatus.textContent=(scope.clipped?'局部预览 · ':'全文预览 · ')+'第 '+scope.from+'–'+scope.to+' 行'+(scope.clipped&&/\[@/.test(scope.text)?' · 引用按当前片段编号':'')
         previewStatus.dataset.preview='ready'
         right.scrollTop=0
       }
@@ -778,6 +848,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     }}}
   const editor=new Crepe(config)
   installCalloutEditor(editor)
+  await installInlineEditor(editor)
   editor.editor.use(codeBlockDefaultPlugin(()=>codePrefs.get().defaultLanguage))
   let live=false
   const record={kind:'visual',editor,draft:d,syncedDoc:null,codeBundle}
@@ -1064,6 +1135,11 @@ $('open').onclick=async()=>{
   await run(async()=>{picked=await api('open');if(picked)projects=await api('projects')})
   if(picked)requestProject(picked)
 }
+const projectTransfer=initProjectTransfer({
+  menu:$('project-menu'),trigger:$('project'),api,projects:()=>projects,active:()=>project?.id,
+  dirty:id=>{sync();return Boolean(tabs.dirty(id).length)},blocked:transitionsBlocked,closeMenu:()=>hideProjectMenu(true),
+  imported:async()=>{projects=await api('projects');if(!project&&projects.length)await openProject(projects[0]);else await drawTree()}
+})
 $('folder').onclick=()=>{if(!transitionsBlocked())showDialog('folder')}
 $('note').onclick=()=>{if(!transitionsBlocked())showDialog('note')}
 $('save').onclick=()=>void save()
@@ -1071,12 +1147,14 @@ const exportDialog=$('export-dialog')
 function exportState(text,working){
   $('export-state').textContent=text
   exportDialog.setAttribute('aria-busy',String(working))
-  for(const id of ['export-pdf','export-html','export-cancel'])$(id).disabled=working
+  for(const id of ['export-pdf','export-html','export-cancel','export-metadata'])$(id).disabled=working
 }
 $('export-note').onclick=()=>{
   if(transitionsBlocked()||closingRequested||!draft)return
   sync();hideFormat();dismissManagementMenu()
+  $('toast').hidden=true
   $('export-note-name').textContent=rel.split('/').at(-1)
+  $('export-metadata').checked=false
   exportState(draft.dirty?'会导出当前未保存的改动，不修改原 Markdown。':'导出全文，包括正文和可以读取的本地图片。',false)
   exportDialog.showModal()
 }
@@ -1087,15 +1165,19 @@ async function exportNote(format){
   sync()
   const file=rel,p=project,title=file.split('/').at(-1).replace(/\.md$/i,'')
   const text=draft.text,snapshot={images:new Map(draft.images)}
+  const includeMetadata=$('export-metadata').checked
   exporting=true;buttons();exportState('正在准备全文与本地附件…',true)
   try{
-    const {html,missing}=await buildExportDocument({title,text,render:renderSafeMarkdown,asset:ref=>assetFor(p,file,ref,snapshot)})
+    const noteBibliography=/\[@/.test(text)&&hasCitationTokens(md.parse(text,{}))?await refreshCitations(p.id):[]
+    const {html,missing}=await buildExportDocument({title,text,includeMetadata,
+      render:(root,source,budget,output)=>renderSafeMarkdown(root,source,budget,output,false,noteBibliography),
+      asset:ref=>assetFor(p,file,ref,snapshot)})
     exportState(missing?'有 '+missing+' 张图片无法嵌入，导出中会标记。正在等待选择保存位置…':'文件已准备好，正在等待选择保存位置…',true)
     const result=await api('exportDocument',format,title,html)
     if(result){exportDialog.close();notice('已导出 '+result.name+(missing?'（'+missing+' 张图片未嵌入）':'。'))}
     else exportState('没有写入文件。可重新选择导出格式。',false)
   }catch(e){exportState(errorText(e),false)}
-  finally{exporting=false;for(const id of ['export-pdf','export-html','export-cancel'])$(id).disabled=false;exportDialog.setAttribute('aria-busy','false');buttons()}
+  finally{exporting=false;for(const id of ['export-pdf','export-html','export-cancel','export-metadata'])$(id).disabled=false;exportDialog.setAttribute('aria-busy','false');buttons()}
 }
 $('export-pdf').onclick=()=>void exportNote('pdf')
 $('export-html').onclick=()=>void exportNote('html')
@@ -1115,6 +1197,7 @@ function openEditDialog(id,record){
   const link=id==='link'?linkSelection(record):null
   if(id==='link'&&!link){notice('请选择同一段内的链接文字。');return}
   editDialog={id,record,link}
+  hideHeadingPicker()
   const table=id==='table'
   $('edit-title').textContent=table?'插入表格':link.href?'编辑链接':'插入链接'
   $('edit-table').hidden=!table;$('edit-link').hidden=table
@@ -1141,15 +1224,125 @@ $('edit-form').onsubmit=e=>{
     afterCommand(d.record)
   }catch(err){$('edit-error').textContent=errorText(err)}
 }
+let headingPicker=null
+function hideHeadingPicker(){
+  headingPicker=null
+  $('heading-picker').hidden=true
+  $('heading-picker-results').replaceChildren()
+  $('heading-picker-status').textContent=''
+}
+function renderHeadingPicker(){
+  const ctx=headingPicker
+  if(!ctx||ctx.dialog!==editDialog)return
+  const query=$('heading-picker-search').value.trim()
+  const buttons=[]
+  const add=(label,detail,action)=>{
+    const b=node('button','btn',label);b.type='button'
+    if(detail)b.append(node('small','',detail))
+    b.onclick=action
+    buttons.push(b)
+  }
+  if(ctx.kind==='notes'){
+    for(const file of rankNotes(ctx.paths,query).slice(0,80)){
+      add(file.split('/').at(-1),parentOf(file)||'项目根目录',()=>void chooseHeadingFile(ctx,file))
+    }
+  }else{
+    const select=(anchor,label)=>{
+      const href=headingHref(rel,ctx.file,anchor)
+      if(!href)return
+      $('edit-href').value=href
+      if(!$('edit-label').value.trim())$('edit-label').value=label
+      hideHeadingPicker();$('edit-apply').focus()
+    }
+    if(ctx.file!==rel&&!query)add('链接到整篇笔记',ctx.file,()=>select('',ctx.file.split('/').at(-1).slice(0,-3)))
+    const keys=query.toLowerCase().split(/\s+/)
+    for(const row of ctx.rows.filter(r=>keys.every(k=>[...r.parents,r.label].join(' ').toLowerCase().includes(k))).slice(0,160)){
+      const location=[...row.parents,'第 '+(row.line+1)+' 行'].join(' / ')
+      add(row.label,'H'+row.depth+' · '+location,()=>select(row.slug,row.label))
+    }
+  }
+  $('heading-picker-results').replaceChildren(...buttons)
+  $('heading-picker-status').textContent=buttons.length?'':'没有找到匹配项。'
+}
+function startHeadingPicker(kind){
+  if(!editDialog||!project||!draft)return
+  sync()
+  const ctx={kind,dialog:editDialog,project:project.id,paths:[],rows:[]}
+  headingPicker=ctx
+  $('heading-picker').hidden=false
+  $('heading-picker-label').textContent=kind==='notes'?'搜索项目笔记':'搜索标题'
+  $('heading-picker-search').value=''
+  $('heading-picker-search').focus()
+  $('heading-picker-results').replaceChildren()
+  $('heading-picker-status').textContent='正在读取…'
+  return ctx
+}
+async function chooseHeadingFile(ctx,file){
+  if(!ctx||headingPicker!==ctx)return
+  const next={...ctx,kind:'headings',file,rows:[]}
+  headingPicker=next
+  $('heading-picker-label').textContent='搜索标题'
+  $('heading-picker-search').value=''
+  $('heading-picker-search').focus()
+  $('heading-picker-results').replaceChildren()
+  $('heading-picker-status').textContent='正在读取标题…'
+  try{
+    const activeDraft=file===rel?draft:tabs.find(ctx.project,file)?.draft
+    const text=activeDraft?.text??(await api('read',ctx.project,file)).text
+    if(headingPicker!==next||project?.id!==ctx.project)return
+    next.rows=headingChoices(md.parse(text,{}))
+    renderHeadingPicker()
+  }catch(e){if(headingPicker===next)$('heading-picker-status').textContent=errorText(e)}
+}
+$('heading-current').onclick=()=>void chooseHeadingFile(startHeadingPicker('headings'),rel)
+$('heading-project').onclick=async()=>{
+  const ctx=startHeadingPicker('notes')
+  if(!ctx)return
+  try{
+    const paths=await api('notePaths',ctx.project)
+    if(headingPicker!==ctx)return
+    ctx.paths=paths.paths;renderHeadingPicker()
+  }catch(e){if(headingPicker===ctx)$('heading-picker-status').textContent=errorText(e)}
+}
+$('heading-picker-search').oninput=renderHeadingPicker
+$('heading-picker').addEventListener('keydown',e=>{
+  if(e.isComposing)return
+  const search=$('heading-picker-search')
+  const b=[...$('heading-picker-results').children]
+  if(e.key==='Enter'&&e.target===search){
+    e.preventDefault();b[0]?.click()
+  }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    if(!b.length)return
+    e.preventDefault()
+    const i=b.indexOf(document.activeElement)
+    if(e.key==='ArrowUp'&&i===0)search.focus()
+    else b[i<0?(e.key==='ArrowDown'?0:b.length-1):Math.max(0,Math.min(b.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus()
+  }
+})
 $('edit-cancel').onclick=()=>$('edit-dialog').close()
 $('edit-dialog').addEventListener('close',()=>{
   if($('edit-dialog').open)return
-  const d=editDialog;editDialog=null
+  const d=editDialog;editDialog=null;hideHeadingPicker()
   if(d?.record===mounted)focusEditor(d.record)
 })
 async function runEditorAction(id){
   if(!draft||busy||saving||imagePending===draft)return
   try{
+    if(id==='citation'){
+      sync()
+      const p=project,d=draft
+      let placement=sourceSelection(mounted,d.text)
+      if(!placement&&mounted?.kind!=='split'){
+        await setEditorMode('split')
+        if(d===draft&&mounted)focusEditor(mounted)
+        notice('已切换到双栏；请在原文中放置光标，再插入引用。')
+        return
+      }
+      if(!placement)return
+      citationPosition={project:p.id,draft:d,at:placement.to}
+      await citationDialog.open()
+      return
+    }
     if(id==='code-settings'){
       $('settings-open').click()
       if($('settings').open)$('settings-code-nav').click()
@@ -1382,30 +1575,62 @@ window.addEventListener('keydown',e=>{
   else if(id==='mode')void setEditorMode(mounted?.kind==='split'?'visual':'split',true)
   else runEditorAction(id)
 },true)
+function jumpTarget(el){
+  if(!el)return false
+  const prior=$('editor').querySelector('.heading-jump')
+  prior?.classList.remove('heading-jump')
+  el.classList.add('heading-jump')
+  el.scrollIntoView({block:'center'})
+  setTimeout(()=>el.classList.remove('heading-jump'),1700)
+  return true
+}
+function jumpRenderedHeading(scope,fragment){
+  const targets=[...scope.querySelectorAll('[id],[data-note-heading]')]
+  return jumpTarget(targets.find(el=>el.id===fragment)||targets.find(el=>el.dataset.noteHeading===fragment))
+}
+function jumpToHeading(fragment){
+  if(!draft)return false
+  const paper=$('editor').querySelector('.paper')
+  if(paper&&jumpRenderedHeading(paper,fragment))return true
+  if(paper&&!mounted)return false
+  const rows=headingChoices(md.parse(draft.text,{}))
+  const row=findHeading(rows,fragment)
+  if(!row)return false
+  if(mounted?.kind==='split'){
+    const r=mounted,e=r.editor,l=e.state.doc.line(Math.min(row.line+1,e.state.doc.lines))
+    e.dispatch({selection:{anchor:l.from},effects:EditorView.scrollIntoView(l.from,{y:'center'})})
+    if(!r.manual)r.pendingAnchor=fragment
+    return true
+  }
+  if(mounted?.kind==='visual'){
+    const headings=[...paper.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(x=>!x.closest('.milkdown-code-block'))
+    return jumpTarget(headings[rows.indexOf(row)])
+  }
+  return false
+}
 document.addEventListener('click',e=>{
-  const a=e.target instanceof Element?e.target.closest('a'):null
-  if(!a)return
+  const a=e.target instanceof Element?e.target.closest('a[href]'):null
+  if(!a||!$('editor').contains(a))return
+  const editable=Boolean(a.closest('[contenteditable="true"]'))
+  if(editable&&!e.ctrlKey&&!e.metaKey){e.preventDefault();return}
   e.preventDefault()
   const raw=a.getAttribute('href')
   if(!raw||!project||!rel)return
-  if(raw.startsWith('#')){
-    const title=decodeSafe(raw.slice(1))
-    const pane=a.closest('.paper')||$('editor')
-    const id=[...pane.querySelectorAll('[id]')].find(el=>el.id===title)
-    ;(id||[...pane.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h=>h.textContent===title||h.textContent.toLowerCase().replace(/\s+/g,'-')===title))?.scrollIntoView()
+  if(/^https?:\/\//i.test(raw)){
+    void api('openWebLink',raw).catch(err=>notice(errorText(err)))
     return
   }
-  const target=resolveNoteLink(rel,raw)
-  if(!target){notice('仅在应用内打开当前项目里的相对 Markdown 链接。');return}
-  openTreeNote(target)
-})
-function decodeSafe(s){try{return decodeURIComponent(s)}catch{return null}}
+  const dest=parseNoteDestination(rel,raw)
+  if(!dest){notice('只能打开网页或当前项目内的相对 Markdown 链接。');return}
+  if(dest.file!==rel){openTreeNote(dest.file,false,{heading:dest.heading});return}
+  if(dest.heading&&!jumpToHeading(dest.heading))notice('未找到链接指向的标题。')
+},true)
 window.addEventListener('focus',()=>{if(project&&!busy)void drawTree()})
 window.addEventListener('pagehide',()=>navigation.remember())
 window.notes.onCloseCheck?.(()=>{
   sync()
   if(templateManager.blocked()){templateManager.unlocked();return {blocked:true,dirty:[]}}
-  if(saving||busy||exporting||imagePending||composing||templatePicker.working())return {blocked:true,dirty:[]}
+  if(saving||busy||exporting||imagePending||composing||templatePicker.working()||citationDialog.working()||projectTransfer.working())return {blocked:true,dirty:[]}
   closingRequested=true
   document.querySelector('.window').inert=true
   for(const modal of document.querySelectorAll('dialog'))modal.inert=true

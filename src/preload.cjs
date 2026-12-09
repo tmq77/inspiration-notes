@@ -2,6 +2,9 @@ const {contextBridge,ipcRenderer}=require('electron')
 const ask=(name,...args)=>ipcRenderer.invoke('notes:'+name,...args)
 contextBridge.exposeInMainWorld('notes',Object.freeze({
   projects:()=>ask('projects'),open:()=>ask('open'),
+  transferInspect:()=>ask('transferInspect'),transferExport:ids=>ask('transferExport',ids),transferImport:token=>ask('transferImport',token),
+  citationList:id=>ask('citationList',id),citationAdd:(id,entry)=>ask('citationAdd',id,entry),citationImport:id=>ask('citationImport',id),
+  openWebLink:url=>ask('openWebLink',url),
   draftList:()=>ask('draftList'),draftGet:(id,rel)=>ask('draftGet',id,rel),
   draftPut:(id,rel,value)=>ask('draftPut',id,rel,value),draftRemove:(id,rel)=>ask('draftRemove',id,rel),
   notePaths:id=>ask('notePaths',id),reveal:(id,rel,kind)=>ask('reveal',id,rel,kind),copyText:text=>ask('copyText',text),

@@ -2,6 +2,8 @@ import {mountPlot} from './plot-view.mjs'
 import stylesheet from './note-export.css?raw'
 import calloutStyles from './callouts.css?raw'
 import documentStyles from './document-blocks.css?raw'
+import citationStyles from './citations.css?raw'
+import inlineStyles from './inline-extensions.css?raw'
 import codeStyles from './code-preferences.css?raw'
 
 const imageData=/^data:image\/(?:png|jpeg|gif|webp|bmp|avif);base64,[a-z0-9+/=]+$/i
@@ -10,13 +12,24 @@ const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const security="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
 
-export async function buildExportDocument({title,text,render,asset}){
+export async function buildExportDocument({title,text,render,asset,includeMetadata=false}){
   const root=document.createElement('article')
   await pause()
   // Always render the immutable full snapshot, not the visible preview or excerpt.
   render(root,text,Infinity,'mathml')
+  if(!includeMetadata)for(const metadata of root.querySelectorAll('.note-frontmatter'))metadata.remove()
+  const aliases=new Map([...root.querySelectorAll('[data-note-heading]')].map(el=>[el.dataset.noteHeading,el.id]))
+  const ids=new Set([...root.querySelectorAll('[id]')].map(el=>el.id))
   for(const a of root.querySelectorAll('a[href]')){
-    if(!/^(?:https?:|mailto:|#)/i.test(a.getAttribute('href')))a.removeAttribute('href')
+    const href=a.getAttribute('href')
+    if(href.startsWith('#')){
+      let fragment
+      try{fragment=decodeURIComponent(href.slice(1))}catch{}
+      if(!ids.has(fragment)&&aliases.has(fragment))a.setAttribute('href','#'+encodeURIComponent(aliases.get(fragment)))
+    }else if(!/^(?:https?:|mailto:)/i.test(href)){
+      a.removeAttribute('href')
+      a.title='目标不在这份单篇导出中'
+    }
   }
   let missing=0,total=0
   const embeds=new Map()
@@ -55,6 +68,6 @@ export async function buildExportDocument({title,text,render,asset}){
     const heading=document.createElement('h1');heading.textContent=title
     root.prepend(heading)
   }
-  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
+  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
   return {html,missing}
 }

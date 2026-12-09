@@ -86,7 +86,11 @@ const assert=require('node:assert/strict');
    const renamed=path.join(roots[0],'旧笔记.md')
    assert.equal(await fs.readFile(renamed,'utf8'),bytesBeforeRename)
    await page.locator('#modal').waitFor({state:'hidden'})
-   await page.locator('.cm-content').fill('# 重命名后保存')
+   // Select in CodeMirror itself rather than changing a remounted contenteditable's DOM selection.
+   await page.locator('.cm-content').focus()
+   await page.keyboard.press('Control+a')
+   await page.keyboard.insertText('# 重命名后保存')
+   await page.locator('#preview h1').getByText('重命名后保存',{exact:true}).waitFor()
    await page.locator('#save').click()
    await page.getByText('✓ 已保存',{exact:true}).waitFor()
    assert.equal((await fs.readFile(renamed,'utf8')).trimEnd(),'# 重命名后保存')

@@ -7,6 +7,9 @@ const { Workspace } = require('./workspace.cjs')
 const { closeDecision } = require('./window-close.cjs')
 const {registerExportActions}=require('./export-actions.cjs')
 const {printNote}=require('./print-note.cjs')
+const {registerProjectTransfer}=require('./project-transfer-ipc.cjs')
+const {normalizeWebLink}=require('./project-transfer.cjs')
+const {registerCitationActions}=require('./citations-ipc.cjs')
 const windowIcon=nativeImage.createFromDataURL(require('./brand-window.cjs'))
 const dist = path.join(__dirname,'../dist')
 const trusted = 'inspiration://notes/index.html'
@@ -27,7 +30,7 @@ function handle(channel, fn) {
     try { return {ok:true,value:await fn(...args)} }
     catch(e) {
       const msg={ENOENT:'文件或目录已不存在。',EACCES:'没有访问权限。',EPERM:'操作被系统拒绝，或文件正被占用。',EEXIST:'当前目录已存在同名文件或文件夹。',ENOTDIR:'所选路径不是目录。'}
-      return {ok:false,code:e.code,message:msg[e.code]||(['INVALID','LIMIT','ENCODING','CONFLICT','NOREPLACE','IMAGE','REVEAL'].includes(e.code)?e.message:'操作失败，原文件未被替换。')}
+      return {ok:false,code:e.code,message:msg[e.code]||(['INVALID','LIMIT','ENCODING','CONFLICT','NOREPLACE','IMAGE','REVEAL','EXISTS'].includes(e.code)?e.message:'操作失败，原文件未被替换。')}
     }
   })
 }
@@ -100,8 +103,19 @@ else {
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
     registerNavigationActions(handle,{workspace,shell,clipboard})
+    handle('openWebLink',url=>shell.openExternal(normalizeWebLink(url)))
+    const pickPath=async options=>{
+      const picked=await dialog.showOpenDialog(win,options)
+      return picked.canceled?null:picked.filePaths[0]
+    }
+    const savePath=async options=>{
+      const picked=await dialog.showSaveDialog(win,options)
+      return picked.canceled?null:picked.filePath
+    }
+    registerProjectTransfer(handle,{workspace,pickArchive:pickPath,pickDestination:pickPath,saveArchive:savePath,privateRoot:app.getPath('userData')})
+    registerCitationActions(handle,{workspace,pickBib:()=>pickPath({title:'导入 BibTeX',properties:['openFile'],filters:[{name:'BibTeX',extensions:['bib']}]})})
     registerExportActions(handle,{
-      choose:async options=>{const picked=await dialog.showSaveDialog(win,options);return picked.canceled?null:picked.filePath},
+      choose:savePath,
       printPdf:printNote,
       writeImage:data=>{
         const image=nativeImage.createFromDataURL(data)

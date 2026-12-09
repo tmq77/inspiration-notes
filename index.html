@@ -17,6 +17,7 @@
     <header class="docbar">
       <div class="doc-title"><span class="doc-icon" data-icon="file"></span><div class="doc-meta"><div id="doc-name">工作区</div><div class="crumb" id="crumb"></div></div></div>
       <div class="doc-actions" id="doc-actions" hidden>
+        <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu">格式</button>
         <div class="modes" role="group" aria-label="编辑模式">
           <button type="button" id="visual" data-icon="pen" aria-pressed="true" disabled>所见即所得</button>
           <button type="button" id="split" data-icon="split" aria-pressed="false" disabled>双栏</button>
@@ -28,6 +29,22 @@
     <footer><span id="path"></span><span id="status" aria-live="polite"></span></footer>
   </main>
 </div>
+<div id="format-menu" class="tree-menu format-menu" role="group" aria-label="Markdown 格式" hidden></div>
 <div id="tree-menu" class="tree-menu" role="group" aria-label="文件操作" hidden></div>
 <dialog id="modal" aria-labelledby="modalTitle"><form id="form"><h2 id="modalTitle"></h2><p id="modalInfo"></p><div id="choices" class="choices"></div><div id="move-picker" class="move-picker" hidden><div class="move-nav"><button type="button" class="btn" id="move-up">上一级</button><strong id="move-path"></strong></div><div id="move-folders" class="move-folders"></div></div><label id="fieldLabel" for="field"></label><input id="field" autocomplete="off"><div id="error" class="error" aria-live="polite"></div><div class="actions"><button type="button" class="btn" id="cancel">取消</button><button id="confirm" type="submit" class="btn solid">确定</button></div></form></dialog><div id="toast" class="toast" role="status" hidden></div>
+<dialog id="edit-dialog" aria-labelledby="edit-title">
+  <form id="edit-form">
+    <h2 id="edit-title"></h2>
+    <div id="edit-table" class="edit-fields">
+      <label>列数<input id="edit-cols" type="number" min="1" max="12" step="1" required></label>
+      <label>行数（含表头）<input id="edit-rows" type="number" min="2" max="25" step="1" required></label>
+    </div>
+    <div id="edit-link" class="edit-fields">
+      <label>链接文字<input id="edit-label" type="text" autocomplete="off" maxlength="500"></label>
+      <label>链接地址<input id="edit-href" type="text" autocomplete="off" placeholder="https://example.com 或 ./笔记.md" maxlength="2048"></label>
+    </div>
+    <div id="edit-error" class="error" aria-live="polite"></div>
+    <div class="actions"><button type="button" class="btn" id="edit-cancel">取消</button><button type="submit" class="solid" id="edit-apply">插入</button></div>
+  </form>
+</dialog>
 <script type="module" src="/src/renderer.mjs"></script></body></html>

@@ -134,3 +134,8 @@ dialog input{display:block;width:100%;border:1px solid #dce1ed;border-radius:7px
 .move-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .move-row .icon{width:15px;height:15px;color:var(--accent)}
 .paper .image-inline img,.paper .image-block img{max-width:100%;height:auto}
+.format-menu{min-width:200px;max-height:min(435px,72vh);overflow:auto}
+.format-menu button{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.format-menu kbd{font:11px "Segoe UI",sans-serif;color:var(--muted)}
+.edit-fields{display:grid;gap:10px}
+#edit-table{grid-template-columns:1fr 1fr}

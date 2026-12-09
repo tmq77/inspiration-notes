@@ -1,0 +1,104 @@
+import { undo as cmUndo,redo as cmRedo,isolateHistory } from '@codemirror/commands'
+import { commandsCtx,editorViewCtx,parserCtx } from '@milkdown/kit/core'
+import {
+  createCodeBlockCommand,toggleBlockquoteCommand,toggleBulletListCommand,toggleEmphasisCommand,
+  toggleOrderedListCommand,toggleStrongCommand,wrapInHeadingCommand
+} from '@milkdown/kit/preset/commonmark'
+import { toggleTaskListCommand } from '@milkdown/kit/preset/gfm'
+import { undo as pmUndo,redo as pmRedo,closeHistory } from '@milkdown/kit/prose/history'
+import { Selection } from '@milkdown/kit/prose/state'
+import { editSource,sourceBlock,sourceLink,linkText } from './editing.mjs'
+
+const actions={bold:toggleStrongCommand,italic:toggleEmphasisCommand,code:createCodeBlockCommand,
+  quote:toggleBlockquoteCommand,bullet:toggleBulletListCommand,ordered:toggleOrderedListCommand,task:toggleTaskListCommand}
+const cmSelection=editor=>editor.state.selection.main
+export function focusEditor(record){
+  if(record.kind==='split')record.editor.focus()
+  else record.editor.editor.action(ctx=>ctx.get(editorViewCtx).focus())
+}
+function applyCM(editor,edit){
+  if(!edit)return false
+  const {from,to,insert,anchor,head}=edit
+  editor.dispatch({changes:{from,to,insert},selection:{anchor,head},scrollIntoView:true,
+    userEvent:'input.format',annotations:isolateHistory.of('full')})
+  return true
+}
+export function runEdit(record,id){
+  const {editor}=record
+  if(record.kind==='split'){
+    if(id==='undo'||id==='redo')return (id==='undo'?cmUndo:cmRedo)(editor)
+    const {from,to}=cmSelection(editor)
+    return applyCM(editor,editSource(id,editor.state.doc.toString(),from,to))
+  }
+  return editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx)
+    if(id==='undo'||id==='redo')return (id==='undo'?pmUndo:pmRedo)(view.state,view.dispatch)
+    const commands=ctx.get(commandsCtx)
+    if(/^h[0-6]$/.test(id))return commands.call(wrapInHeadingCommand.key,Number(id[1]))
+    if(actions[id])return commands.call(actions[id].key)
+    return false
+  })
+}
+function visualLink(view){
+  const {from,to,$from,$to}=view.state.selection
+  const parent=$from.parent,type=view.state.schema.marks.link
+  if(!$from.sameParent($to)||!type)return null
+  const start=$from.start()
+  const runs=[]
+  parent.forEach((child,offset)=>{
+    if(!child.isText)return
+    const mark=type.isInSet(child.marks)
+    if(!mark)return
+    const prev=runs.at(-1)
+    if(prev&&prev.to===start+offset&&prev.href===mark.attrs.href)prev.to+=child.nodeSize
+    else runs.push({from:start+offset,to:start+offset+child.nodeSize,href:mark.attrs.href,title:mark.attrs.title})
+  })
+  const existing=runs.find(r=>from>=r.from&&to<=r.to)
+  const bounds=existing||{from,to,href:'',title:null}
+  return {...bounds,label:view.state.doc.textBetween(bounds.from,bounds.to,' ')}
+}
+export function linkSelection(record){
+  if(record.kind==='split'){
+    const {from,to}=cmSelection(record.editor)
+    if(record.editor.state.doc.sliceString(from,to).includes('\n'))return null
+    return sourceLink(record.editor.state.doc.toString(),from,to)
+  }
+  return record.editor.editor.action(ctx=>visualLink(ctx.get(editorViewCtx)))
+}
+export function putLink(record,selection,label,href){
+  const {from,to}=selection
+  if(record.kind==='split'){
+    const insert=linkText(label,href)
+    return applyCM(record.editor,{from,to,insert,anchor:from+insert.length})
+  }
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx)
+    const {schema}=view.state
+    const type=schema.marks.link
+    const mark=type.create({href,title:selection.title||''})
+    let tr=closeHistory(view.state.tr)
+    if(from!==to&&label===selection.label){
+      tr.removeMark(from,to,type).addMark(from,to,mark)
+    }else{
+      tr.replaceWith(from,to,schema.text(label,[mark]))
+    }
+    view.dispatch(tr.scrollIntoView());return true
+  })
+}
+export function putTable(record,text){
+  if(record.kind==='split'){
+    const {to}=cmSelection(record.editor)
+    return applyCM(record.editor,sourceBlock(record.editor.state.doc.toString(),to,text))
+  }
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx),state=view.state
+    const table=ctx.get(parserCtx)(text)?.firstChild
+    if(table?.type.name!=='table')throw new Error('无法创建表格。')
+    const {$to}=state.selection
+    const at=$to.depth?$to.after(1):$to.pos
+    const tr=closeHistory(state.tr).insert(at,table)
+    if(!tr.docChanged)return false
+    tr.setSelection(Selection.near(tr.doc.resolve(at+1),1))
+    view.dispatch(tr.scrollIntoView());return true
+  })
+}

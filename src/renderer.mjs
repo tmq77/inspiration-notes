@@ -1,6 +1,8 @@
 import { Crepe } from '@milkdown/crepe'
 import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
 import { prepareImages,stagedPayload } from './image-draft.mjs'
+import { cleanHref,formatActions,keyboardCommand,tableMarkdown } from './editing.mjs'
+import { focusEditor,linkSelection,putLink,putTable,runEdit } from './editor-actions.mjs'
 import '@milkdown/crepe/theme/common/style.css'
 import '@milkdown/crepe/theme/frame.css'
 import { basicSetup, EditorView } from 'codemirror'
@@ -42,6 +44,7 @@ const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
 let mounted=null,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
+let editDialog=null,composing=false
 function errorText(e){return e?.message||'操作未完成。'}
 async function api(name,...args){
   const r=await window.notes[name](...args)
@@ -144,6 +147,7 @@ async function openProject(p){
 }
 async function loadNote(file){
   const result=await api('read',project.id,file)
+  clearTimeout(toastTimer);$('toast').hidden=true
   rel=file;selected=parentOf(file);draft=new Draft(result);draft.setMode(mode)
   for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
   await paintEditor();await drawTree()
@@ -487,13 +491,108 @@ $('open').onclick=()=>void run(async()=>{
 $('folder').onclick=()=>showDialog('folder')
 $('note').onclick=()=>showDialog('note')
 $('save').onclick=()=>void save()
-for(const m of ['visual','split'])$(m).onclick=()=>void run(async()=>{
+async function setEditorMode(m,focus=false){
   if(mode===m||!draft)return
-  sync();mode=m;draft.setMode(m);await paintEditor()
+  await run(async()=>{
+    sync();mode=m;draft.setMode(m);await paintEditor()
+    if(focus&&mounted)focusEditor(mounted)
+  })
+}
+for(const m of ['visual','split'])$(m).onclick=()=>void setEditorMode(m)
+function afterCommand(record){
+  if(record.kind==='visual'){record.changed=true;sync()}
+  focusEditor(record)
+}
+function openEditDialog(id,record){
+  const link=id==='link'?linkSelection(record):null
+  if(id==='link'&&!link){notice('请选择同一段内的链接文字。');return}
+  editDialog={id,record,link}
+  const table=id==='table'
+  $('edit-title').textContent=table?'插入表格':link.href?'编辑链接':'插入链接'
+  $('edit-table').hidden=!table;$('edit-link').hidden=table
+  for(const key of ['edit-cols','edit-rows'])$(key).disabled=!table
+  for(const key of ['edit-label','edit-href'])$(key).disabled=table
+  $('edit-error').textContent=''
+  $('edit-apply').textContent=table||!link.href?'插入':'确认'
+  $('edit-cols').value='2';$('edit-rows').value='3'
+  $('edit-label').value=link?.label||'';$('edit-href').value=link?.href||''
+  $('edit-dialog').showModal();$(table?'edit-cols':'edit-href').focus()
+}
+$('edit-form').onsubmit=e=>{
+  e.preventDefault()
+  const d=editDialog
+  if(!d||d.record!==mounted)return
+  try{
+    if(d.id==='table'){
+      if(!putTable(d.record,tableMarkdown(Number($('edit-rows').value),Number($('edit-cols').value))))throw new Error('无法在当前位置插入表格。')
+    }else{
+      const href=cleanHref($('edit-href').value)
+      putLink(d.record,d.link,$('edit-label').value.trim()||href,href)
+    }
+    $('edit-dialog').close()
+    afterCommand(d.record)
+  }catch(err){$('edit-error').textContent=errorText(err)}
+}
+$('edit-cancel').onclick=()=>$('edit-dialog').close()
+$('edit-dialog').addEventListener('close',()=>{
+  if($('edit-dialog').open)return
+  const d=editDialog;editDialog=null
+  if(d?.record===mounted)focusEditor(d.record)
 })
+function runEditorAction(id){
+  if(!mounted||busy||saving||imagePending===draft)return
+  try{
+    if(id==='table'||id==='link')openEditDialog(id,mounted)
+    else if(runEdit(mounted,id))afterCommand(mounted)
+  }catch(e){notice(errorText(e))}
+}
+function hideFormat(){
+  $('format-menu').hidden=true;$('format').setAttribute('aria-expanded','false')
+}
+for(const [id,label,key] of formatActions){
+  const b=node('button');b.type='button'
+  b.append(node('span','',label),node('kbd','',key))
+  b.onclick=()=>{hideFormat();runEditorAction(id)}
+  $('format-menu').append(b)
+}
+$('format').onclick=()=>{
+  if(!$('format-menu').hidden){hideFormat();return}
+  if(!mounted){notice('请切换到可编辑的模式。');return}
+  const rect=$('format').getBoundingClientRect(),panel=$('format-menu')
+  panel.hidden=false
+  panel.style.left=Math.max(6,Math.min(rect.left,innerWidth-panel.offsetWidth-6))+'px'
+  panel.style.top=rect.bottom+4+'px'
+  $('format').setAttribute('aria-expanded','true');panel.firstElementChild.focus()
+}
+document.addEventListener('pointerdown',e=>{
+  if(!$('format-menu').contains(e.target)&&!$('format').contains(e.target))hideFormat()
+})
+$('format-menu').addEventListener('keydown',e=>{
+  if(e.key==='Escape'){hideFormat();if(mounted)focusEditor(mounted)}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault()
+    const menu=$('format-menu'),next=e.key==='ArrowDown'
+    ;(next?e.target.nextElementSibling||menu.firstElementChild:e.target.previousElementSibling||menu.lastElementChild).focus()
+  }
+})
+window.addEventListener('resize',hideFormat)
+window.addEventListener('compositionstart',()=>{composing=true},true)
+window.addEventListener('compositionend',()=>{composing=false},true)
+window.addEventListener('blur',()=>{composing=false})
 window.addEventListener('keydown',e=>{
-  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(!$('modal').open)void save()}
-})
+  if(composing||$('modal').open||$('edit-dialog').open)return
+  const id=keyboardCommand(e)
+  if(!id)return
+  const scoped=e.target instanceof Element&&e.target.closest('.ProseMirror,.cm-content')&&!e.target.closest('input,textarea,select')
+  if(!['save','new','mode'].includes(id)&&(!scoped||!mounted))return
+  if(id==='new'&&!project||id==='mode'&&!draft)return
+  e.preventDefault();e.stopImmediatePropagation()
+  if(e.repeat&&!['undo','redo'].includes(id))return
+  if(id==='save')void save()
+  else if(id==='new')$('note').click()
+  else if(id==='mode')void setEditorMode(mode==='visual'?'split':'visual',true)
+  else runEditorAction(id)
+},true)
 document.addEventListener('click',e=>{
   const a=e.target instanceof Element?e.target.closest('a'):null
   if(!a)return

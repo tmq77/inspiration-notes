@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, net, protocol } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { Workspace } = require('./workspace.cjs')
@@ -47,6 +47,7 @@ if(!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}})
   app.whenReady().then(async()=>{
+    if(process.platform==='win32')Menu.setApplicationMenu(null)
     serveLocal()
     workspace=new Workspace(path.join(app.getPath('userData'),'projects.json'))
     await workspace.load()

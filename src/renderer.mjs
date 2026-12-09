@@ -1,5 +1,6 @@
 import { Crepe } from '@milkdown/crepe'
 import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
+import { prepareImages,stagedPayload } from './image-draft.mjs'
 import '@milkdown/crepe/theme/common/style.css'
 import '@milkdown/crepe/theme/frame.css'
 import { basicSetup, EditorView } from 'codemirror'
@@ -40,7 +41,7 @@ const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('
   (p.root.includes('\\')?'\\':'/')+rel.replaceAll('/',p.root.includes('\\')?'\\':'/'):''):''
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
 let mounted=null,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0
-let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null
+let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
 function errorText(e){return e?.message||'操作未完成。'}
 async function api(name,...args){
   const r=await window.notes[name](...args)
@@ -57,7 +58,7 @@ function status(){
   $('status').dataset.dirty=String(Boolean(draft?.dirty))
   window.notes.dirty(Boolean(draft?.dirty||saving))
   $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
-  $('save').disabled=!draft||busy||saving||!draft.dirty
+  $('save').disabled=!draft||busy||saving||imagePending===draft||!draft.dirty
 }
 function buttons(){
   $('project').disabled=busy;$('open').disabled=busy
@@ -147,7 +148,9 @@ async function loadNote(file){
   for(let folder=selected;folder;folder=parentOf(folder))expanded.add(folder)
   await paintEditor();await drawTree()
 }
-function assetFor(p,file,url){
+function assetFor(p,file,url,d=draft){
+  const found=d?.images.get(url)
+  if(found)return Promise.resolve(found.preview)
   if(!p||!file)return Promise.resolve('')
   return api('image',p.id,file,url).catch(()=>'')
 }
@@ -159,6 +162,81 @@ function previewInto(root,text){
     void assetFor(p,file,img.dataset.noteImage).then(url=>{if(url&&img.isConnected)img.src=url})
   }
 }
+function imageRefs(text){
+  const urls=new Set()
+  function visit(tokens){
+    for(const t of tokens){
+      if(t.type==='image')urls.add(t.attrGet('src'))
+      if(t.children)visit(t.children)
+    }
+  }
+  visit(md.parse(text,{}));return urls
+}
+function pendingAssets(d,text){
+  return stagedPayload(d.images,imageRefs(text))
+}
+function fileTransfer(e){return e.clipboardData||e.dataTransfer}
+function droppedFiles(e){return [...(fileTransfer(e)?.files||[])]}
+function captureInsertion(record,e){
+  const pos=e.type==='drop'?{left:e.clientX,top:e.clientY}:null
+  if(record.kind==='split'){
+    const editor=record.editor,state=editor.state
+    const index=pos?editor.posAtCoords({x:pos.left,y:pos.top}):state.selection.main.head
+    return (batch)=>{
+      const at=editor.state.doc===state.doc&&index!=null?index:editor.state.selection.main.head
+      const before=at>0&&editor.state.doc.sliceString(at-1,at)!=='\n'?'\n\n':''
+      const after=at<editor.state.doc.length?'\n\n':''
+      const insert=before+batch.map(a=>'![]('+a.src+')').join('\n\n')+after
+      const proposed=editor.state.doc.replace(at,at,editor.state.toText(insert)).toString()
+      const refs=imageRefs(proposed)
+      if(!batch.every(a=>refs.has(a.src)))throw new Error('请将图片插入普通正文，而不是代码块或链接中。')
+      editor.dispatch({changes:{from:at,insert},selection:{anchor:at+insert.length},scrollIntoView:true,userEvent:'input.paste'})
+      editor.focus()
+    }
+  }
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx),state=view.state
+    const location=pos?view.posAtCoords(pos)?.pos:state.selection.head
+    return (batch)=>{
+      const at=view.state.doc===state.doc&&location!=null?location:view.state.selection.head
+      const $at=view.state.doc.resolve(at)
+      const nodeType=view.state.schema.nodes.image
+      if(!nodeType||$at.parent.type.spec.code)throw new Error('请将图片插入普通正文，而不是代码块中。')
+      const images=batch.map(a=>nodeType.create({src:a.src,alt:''}))
+      const tr=view.state.tr.insert(at,images)
+      if(!tr.docChanged)throw new Error('这个位置不能插入图片。')
+      view.dispatch(tr.scrollIntoView());view.focus()
+    }
+  })
+}
+async function addImages(e){
+  const files=droppedFiles(e)
+  if(!files.length)return
+  e.preventDefault();e.stopImmediatePropagation()
+  if(!mounted||busy||saving||imagePending){notice('请打开笔记，等当前操作完成后再插入图片。');return}
+  const record=mounted,d=draft
+  const apply=captureInsertion(record,e)
+  imagePending=d;status()
+  let batch=[]
+  try{
+    batch=await prepareImages(files,d.images)
+    if(mounted!==record||draft!==d){notice('编辑区域已切换，请重新插入图片。');return}
+    for(const a of batch)d.images.set(a.src,a)
+    apply(batch)
+    if(record.kind==='visual'){record.changed=true;sync()}
+    notice(batch.length===1?'已插入图片，保存后写入本地。':'已插入 '+batch.length+' 张图片，保存后写入本地。')
+  }catch(err){
+    for(const a of batch)d.images.delete(a.src)
+    notice(errorText(err))
+  }finally{imagePending=null;status()}
+}
+for(const name of ['paste','drop'])$('editor').addEventListener(name,e=>void addImages(e),true)
+window.addEventListener('dragover',e=>{
+  if(e.dataTransfer?.types.includes('Files'))e.preventDefault()
+})
+window.addEventListener('drop',e=>{
+  if(e.dataTransfer?.types.includes('Files'))e.preventDefault()
+})
 function unsupported(text){
   const tokens=rawScan.parse(text,{})
   return /^(---|\+\+\+)\s*\n/.test(text) || /^\s*\[\^[^\]]+\]:/m.test(text)
@@ -208,7 +286,7 @@ async function paintEditor(){
       basicSetup,markdown(),EditorView.lineWrapping,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
       EditorView.updateListener.of(update=>{if(update.docChanged){d.edit(update.state.doc.toString());previewInto(paper,d.text);status()}})
     ]})
-    mounted={kind:'split',editor};return
+    mounted={kind:'split',editor,draft:d};return
   }
   const pane=node('section','pane'),paper=node('article','paper');root.append(pane);pane.append(paper)
   if(unsupported(d.text)){visualFallback(pane,'此笔记含不适合直接可视化编辑的语法。双栏模式可保留原文。');return}
@@ -216,8 +294,17 @@ async function paintEditor(){
   const config={root:paper,defaultValue:d.text,preserveSource:true,
     features:{[F.AI]:false,[F.Latex]:false},
     featureConfigs:{[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageBlock]:{
-      proxyDomURL:url=>assetFor(p,file,url),
-      onUpload:async()=>{notice('请把图片放在项目文件夹内，再填相对路径。');return ''}
+      proxyDomURL:url=>assetFor(p,file,url,d),
+      onUpload:async file=>{
+        if(draft!==d||imagePending||saving)throw new Error('请稍后再插入图片。')
+        imagePending=d;status()
+        try {
+          const [a]=await prepareImages([file],d.images)
+          if(draft!==d)throw new Error('编辑区域已切换。')
+          d.images.set(a.src,a);return a.src
+        } catch(err){notice(errorText(err));throw err}
+        finally{imagePending=null;status()}
+      }
     }}}
   const editor=new Crepe(config)
   let live=false
@@ -238,12 +325,14 @@ async function paintEditor(){
   }
 }
 async function save(){
-  if(busy||saving||!draft||!project)return
+  if(busy||saving||!draft||!project||imagePending===draft)return
   sync();if(!draft.dirty)return
   const d=draft,snapshot=d.text
   saving=true;status()
   try{
-    const result=await api('save',project.id,rel,d.version,snapshot)
+    const pending=pendingAssets(d,snapshot)
+    const result=await api('save',project.id,rel,d.version,snapshot,pending)
+    for(const a of pending)d.images.delete('assets/'+a.name)
     d.saved(snapshot,result.version);notice('已保存到原文件。')
   }catch(e){notice(errorText(e));if(e.code==='CONFLICT')showDialog('conflict')}
   finally{saving=false;status()}
@@ -375,7 +464,7 @@ $('form').onsubmit=async ev=>{
       sync();const oldDraft=draft,snapshot=oldDraft.text
       const file=await api('create',project.id,parentOf(rel),name)
       const blank=await api('read',project.id,file)
-      await api('save',project.id,file,blank.version,snapshot)
+      await api('save',project.id,file,blank.version,snapshot,pendingAssets(oldDraft,snapshot))
       await loadNote(file)
     }else{
       const file=await api('create',project.id,selected,name)

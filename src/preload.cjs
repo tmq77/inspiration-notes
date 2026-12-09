@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('notes',Object.freeze({
   list:(id,rel)=>ask('list',id,rel),read:(id,rel)=>ask('read',id,rel),
   mkdir:(id,rel,name)=>ask('mkdir',id,rel,name),create:(id,rel,name)=>ask('create',id,rel,name),
   relocate:(id,rel,kind,parent,name)=>ask('relocate',id,rel,kind,parent,name),
-  save:(id,rel,version,text)=>ask('save',id,rel,version,text),
+  save:(id,rel,version,text,images)=>ask('save',id,rel,version,text,images),
   image:(id,note,url)=>ask('image',id,note,url),
   dirty:value=>ipcRenderer.send('notes:dirty',value===true)
 }))

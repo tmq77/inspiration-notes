@@ -133,3 +133,4 @@ dialog input{display:block;width:100%;border:1px solid #dce1ed;border-radius:7px
 .move-row:hover{background:#eff1f6}
 .move-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .move-row .icon{width:15px;height:15px;color:var(--accent)}
+.paper .image-inline img,.paper .image-block img{max-width:100%;height:auto}

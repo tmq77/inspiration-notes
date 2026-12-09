@@ -3,6 +3,7 @@ const path = require('node:path')
 const { createHash, randomUUID } = require('node:crypto')
 const { TextDecoder } = require('node:util')
 const { noReplace } = require('./no-replace.cjs')
+const { validateAttachments,writeAttachments } = require('./attachments.cjs')
 const MAX_NOTE = 8 * 1024 * 1024
 const IMAGES = { '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg', '.gif': 'gif', '.webp': 'webp', '.bmp': 'bmp', '.avif': 'avif' }
 function error(code, message) { return Object.assign(new Error(message), { code }) }
@@ -126,25 +127,33 @@ class Workspace {
     isNote(rel); const data=await readSmall(await this.resolve(id,rel,'file'),MAX_NOTE)
     return {text:decode(data).replace(/\r\n?/g,'\n'),version:version(data)}
   }
-  save(id,rel,base,text) {
+  save(id,rel,base,text,staged=[]) {
     return this.run(async()=>{
       isNote(rel)
       if(typeof text!=='string'||Buffer.byteLength(text)>MAX_NOTE) throw error('LIMIT','笔记超出大小限制。')
       const file=await this.resolve(id,rel,'file').catch(e=>{if(e.code==='ENOENT')throw conflict();throw e})
       const old=await readSmall(file,MAX_NOTE)
       if(version(old)!==base) throw conflict()
+      const attachments=validateAttachments(staged,text)
       const src=decode(old)
-      if(src.replace(/\r\n?/g,'\n')===text) return {version:base}
+      if(src.replace(/\r\n?/g,'\n')===text&&!attachments.length) return {version:base}
       const eol=src.includes('\r\n')&&!/(^|[^\r])\n/.test(src)?'\r\n':'\n'
       const bom=old.subarray(0,3).equals(Buffer.from([0xef,0xbb,0xbf]))?'\ufeff':''
       const bytes=Buffer.from(bom+text.replace(/\n/g,eol),'utf8')
       if(bytes.length>MAX_NOTE) throw error('LIMIT','笔记超出大小限制。')
       const tmp=path.join(path.dirname(file),'.inspiration-'+randomUUID()+'.tmp')
+      const rollback=[]
       try {
         await fs.writeFile(tmp,bytes,{flag:'wx',mode:(await fs.stat(file)).mode&0o777})
+        const dir=rel.includes('/')?rel.slice(0,rel.lastIndexOf('/'))+'/assets':'assets'
+        await writeAttachments(attachments,file,()=>this.resolve(id,dir,'dir'),rollback)
         if(await this.resolve(id,rel,'file')!==file || version(await readSmall(file,MAX_NOTE))!==base) throw conflict()
         await fs.rename(tmp,file)
-      } catch(e) { if(e.code==='ENOENT')throw conflict();throw e }
+      } catch(e) {
+        for(const undo of rollback.reverse())await undo()
+        if(e.code==='ENOENT')throw conflict()
+        throw e
+      }
       finally { await fs.rm(tmp,{force:true}).catch(()=>{}) }
       return {version:version(bytes)}
     })

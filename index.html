@@ -41,6 +41,7 @@
       <div class="doc-title"><span class="doc-icon" data-icon="file"></span><div class="doc-meta"><div id="doc-name">工作区</div><div class="crumb" id="crumb"></div></div></div>
       <div class="doc-actions" id="doc-actions" hidden>
         <button type="button" id="outline-toggle" class="btn" aria-expanded="false" aria-controls="outline" data-icon="outline">大纲</button>
+        <button type="button" id="paragraph-button" class="btn" aria-haspopup="menu" aria-expanded="false" aria-controls="paragraph-menu" data-icon="format">段落</button>
         <button type="button" id="format" class="btn" aria-expanded="false" aria-controls="format-menu" data-icon="format">格式</button>
         <div class="width-control">
           <button type="button" id="width-trigger" class="btn" aria-label="正文宽度" aria-expanded="false" aria-controls="width-menu" data-icon="width"><span id="width-value">标准</span></button>
@@ -110,6 +111,17 @@
     <div class="actions"><button type="button" class="btn" id="edit-cancel">取消</button><button type="submit" class="solid" id="edit-apply">插入</button></div>
   </form>
 </dialog>
+<div class="paragraph-menu" id="paragraph-menu" role="menu" aria-label="段落与结构" hidden></div>
+<dialog id="code-language-dialog" aria-labelledby="code-language-title">
+  <form id="code-language-form">
+    <h2 id="code-language-title">更改代码语言</h2>
+    <p>填写用于高亮的语言标识；留空为纯文本。不执行代码。</p>
+    <label for="code-language-input">语言标识</label>
+    <input id="code-language-input" autocomplete="off" spellcheck="false" maxlength="28" placeholder="例如：javascript、python">
+    <p class="error" id="code-language-error" role="status"></p>
+    <div class="actions"><button type="button" class="btn" id="code-language-cancel">取消</button><button type="submit" class="solid btn">应用语言</button></div>
+  </form>
+</dialog>
 <dialog id="plot-dialog" class="plot-config-dialog" aria-labelledby="plot-title">
   <form id="plot-form" class="plot-form">
     <h2 id="plot-title">插入函数图</h2>
@@ -150,6 +162,7 @@
       <h2 id="settings-title">设置</h2>
       <button type="button" id="settings-color-nav" class="settings-section" aria-current="page" aria-controls="settings-color" data-icon="palette">主题配色</button>
       <button type="button" id="settings-type-nav" class="settings-section" aria-controls="settings-type" data-icon="format">笔记排版</button>
+      <button type="button" id="settings-code-nav" class="settings-section" aria-controls="settings-code" data-icon="code">代码块</button>
       <button type="button" id="settings-template-nav" class="settings-section" aria-controls="settings-template" data-icon="template">模板</button>
     </aside>
     <form id="theme-form" class="settings-main" novalidate>
@@ -215,6 +228,7 @@
             </article>
           </section>
         </div>
+        <section id="settings-code" hidden aria-label="代码块设置"><div id="settings-code-controls"></div></section>
         <section id="settings-template" class="template-layout template-manage" hidden>
           <aside class="template-rail">
             <div class="template-subhead"><strong>项目模板</strong><button type="button" class="icon-btn" id="template-new" data-icon="file-plus" aria-label="新建空白模板" title="新建空白模板"></button></div>

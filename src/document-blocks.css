@@ -1,0 +1,18 @@
+.note-frontmatter,.note-toc{margin:1rem 0;padding:.7rem .85rem;border:1px solid var(--line,#dcd9e4);border-radius:.6rem;background:var(--raised,#fbfafc);color:var(--ink,#272337)}
+.note-frontmatter-label,.note-toc-label,.note-footnotes-label{font-weight:700;font-size:.83em;color:var(--accent,#55418d);letter-spacing:.02em}
+.note-frontmatter pre{margin:.4rem 0 0;padding:.4rem .55rem;background:var(--wash,#f5f3f8);white-space:pre-wrap;overflow-wrap:anywhere}
+.note-toc ul{list-style:none;margin:.24rem 0 0;padding:0}
+.note-toc li{margin-block:.13rem}
+.note-toc li::before{content:'·';margin-inline-end:.46rem;color:var(--accent,#55418d)}
+.note-toc-depth-2{padding-inline-start:.7rem}
+.note-toc-depth-3{padding-inline-start:1.4rem}
+.note-toc-depth-4{padding-inline-start:2.1rem}
+.note-toc-depth-5{padding-inline-start:2.8rem}
+.note-toc-depth-6{padding-inline-start:3.5rem}
+.note-footnotes{border-top:1px solid var(--line,#dcd9e4);margin-block:1.45rem .5rem;padding-block:.55rem;font-size:.86em}
+.note-footnotes ol{margin:.32rem 0 0;padding-inline-start:1.65rem}
+.note-footnotes li{margin-block:.45rem}
+.note-footnotes li p{margin-block:0 .15rem}
+.note-footnote-ref a{padding-inline:.1rem;text-decoration:none}
+.note-footnote-backlinks a{padding-inline:.19rem;display:inline-block}
+@media print{.note-toc,.note-frontmatter{background:#fff}.note-footnotes li{break-inside:avoid}}

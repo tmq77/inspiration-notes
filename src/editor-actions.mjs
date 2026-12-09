@@ -2,13 +2,14 @@ import { undo as cmUndo,redo as cmRedo,isolateHistory } from '@codemirror/comman
 import { commandsCtx,editorViewCtx,parserCtx } from '@milkdown/kit/core'
 import {
   createCodeBlockCommand,toggleBlockquoteCommand,toggleBulletListCommand,toggleEmphasisCommand,
-  toggleOrderedListCommand,toggleStrongCommand,wrapInHeadingCommand
+  toggleOrderedListCommand,toggleStrongCommand,wrapInHeadingCommand,sinkListItemCommand,liftListItemCommand
 } from '@milkdown/kit/preset/commonmark'
 import {toggleTaskListCommand,addRowAfterCommand,addColAfterCommand} from '@milkdown/kit/preset/gfm'
 import { undo as pmUndo,redo as pmRedo,closeHistory } from '@milkdown/kit/prose/history'
 import { Selection } from '@milkdown/kit/prose/state'
 import {deleteColumn,deleteRow,isInTable,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
 import { editSource,sourceBlock,sourceLink,linkText } from './editing.mjs'
+import {sourceParagraph,sourceStructure,sourceCodeAt,sourceCodeIndent} from './paragraph-source.mjs'
 
 const actions={bold:toggleStrongCommand,italic:toggleEmphasisCommand,code:createCodeBlockCommand,
   quote:toggleBlockquoteCommand,bullet:toggleBulletListCommand,ordered:toggleOrderedListCommand,task:toggleTaskListCommand}
@@ -20,22 +21,45 @@ export function focusEditor(record){
 function applyCM(editor,edit){
   if(!edit)return false
   const {from,to,insert,anchor,head}=edit
-  editor.dispatch({changes:{from,to,insert},selection:{anchor,head},scrollIntoView:true,
+  editor.dispatch({changes:edit.changes??{from,to,insert},selection:{anchor,head},scrollIntoView:true,
     userEvent:'input.format',annotations:isolateHistory.of('full')})
   return true
 }
-export function runEdit(record,id){
+export function runEdit(record,id,{codeLanguage=''}={}){
   const {editor}=record
   if(record.kind==='split'){
     if(id==='undo'||id==='redo')return (id==='undo'?cmUndo:cmRedo)(editor)
     const {from,to}=cmSelection(editor)
-    return applyCM(editor,editSource(id,editor.state.doc.toString(),from,to))
+    const text=editor.state.doc.toString()
+    return applyCM(editor,sourceParagraph(id,text,from,to)??editSource(id,text,from,to,{codeLanguage}))
   }
   return editor.editor.action(ctx=>{
     const view=ctx.get(editorViewCtx)
     if(id==='undo'||id==='redo')return (id==='undo'?pmUndo:pmRedo)(view.state,view.dispatch)
     const commands=ctx.get(commandsCtx)
+    const {state}=view,{$from,$to}=state.selection
     if(/^h[0-6]$/.test(id))return commands.call(wrapInHeadingCommand.key,Number(id[1]))
+    if(id==='heading-up'||id==='heading-down'){
+      if($from.parent.type.name!=='heading')return false
+      const next=Math.min(6,Math.max(1,$from.parent.attrs.level+(id==='heading-up'?-1:1)))
+      return next!==$from.parent.attrs.level&&commands.call(wrapInHeadingCommand.key,next)
+    }
+    if(id==='para-before'||id==='para-after'){
+      const pos=id==='para-before'?($from.depth?$from.before(1):$from.pos):($to.depth?$to.after(1):$to.pos)
+      const tr=closeHistory(state.tr).insert(pos,state.schema.nodes.paragraph.create())
+      tr.setSelection(Selection.near(tr.doc.resolve(pos+1),1))
+      view.dispatch(tr.scrollIntoView());return true
+    }
+    if(id==='list-indent'||id==='list-outdent')return commands.call((id==='list-indent'?sinkListItemCommand:liftListItemCommand).key)
+    if(id.startsWith('task-')){
+      const item=ancestor($from,'list_item')
+      if(!item||typeof item.node.attrs.checked!=='boolean')return false
+      const checked=id==='task-done'||id==='task-toggle'&&!item.node.attrs.checked
+      if(checked===item.node.attrs.checked)return false
+      view.dispatch(closeHistory(state.tr).setNodeMarkup(item.pos,undefined,{...item.node.attrs,checked}).scrollIntoView())
+      return true
+    }
+    if(id==='code')return $from.parent.type.name==='code_block'?false:commands.call(createCodeBlockCommand.key,codeLanguage)
     if(actions[id])return commands.call(actions[id].key)
     return false
   })
@@ -200,4 +224,86 @@ export function captureSourcePlot(record,from,to,normalized){
     if(editor.state.doc!==doc)return false
     return applyCM(editor,{from:start,to:end,insert:value,anchor:start})
   }
+}
+
+
+function ancestor($pos,kind){
+  for(let level=$pos.depth;level>0;level--){
+    const node=$pos.node(level)
+    if(node.type.name===kind)return {node,pos:$pos.before(level)}
+  }
+  return null
+}
+export function insertParagraphBlock(record,markdown,expected){
+  if(record?.kind==='split'){
+    const {editor}=record,{to}=cmSelection(editor)
+    const change=sourceBlock(editor.state.doc.toString(),to,markdown)
+    // Place the caret inside the new block when it has an editable starter.
+    const newline=markdown.indexOf('\n')
+    if(newline>=0)change.anchor=change.head=change.from+change.insert.indexOf(markdown)+newline+1+(markdown.startsWith('> [!')?2:0)
+    return applyCM(editor,change)
+  }
+  if(record?.kind!=='visual')return false
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx),state=view.state
+    const parsed=ctx.get(parserCtx)(markdown)?.firstChild
+    if(!parsed||expected&&!expected.includes(parsed.type.name))return false
+    const {$to}=state.selection,pos=$to.depth?$to.after(1):$to.pos
+    const tr=closeHistory(state.tr).insert(pos,parsed)
+    tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos+1,tr.doc.content.size)),1))
+    view.dispatch(tr.scrollIntoView());return true
+  })
+}
+export function sourceSelection(record,text){
+  if(record?.kind==='split')return cmSelection(record.editor)
+  if(record?.kind!=='visual')return null
+  return record.editor.editor.action(ctx=>{
+    const {state}=ctx.get(editorViewCtx),{$from,$to}=state.selection
+    if(!$from.sameParent($to))return null
+    const p=$from.parent
+    const parent=p.textContent
+    if(!parent)return text.trim()?null:{from:0,to:0}
+    const first=text.indexOf(parent)
+    if(first<0||first!==text.lastIndexOf(parent))return null
+    return {from:first+p.textBetween(0,$from.parentOffset).length,to:first+p.textBetween(0,$to.parentOffset).length}
+  })
+}
+export function insertDocumentStructure(record,id,range){
+  if(record?.kind!=='split')return false
+  const {editor}=record,{from,to}=range??cmSelection(editor),text=editor.state.doc.toString()
+  return applyCM(editor,id==='toc'?sourceBlock(text,to,'[TOC]'):sourceStructure(id,text,from,to))
+}
+export function codeBlockContext(record){
+  if(record?.kind==='split'){
+    const {editor}=record,doc=editor.state.doc
+    const block=sourceCodeAt(doc.toString(),doc.lineAt(editor.state.selection.main.head).from)
+    if(!block)return null
+    return {language:block.language,body:block.body,apply:language=>{
+      if(editor.state.doc!==doc)return false
+      return applyCM(editor,editCodeLine(block,language))
+    }}
+  }
+  if(record?.kind!=='visual')return null
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx),state=view.state
+    const selected=state.selection
+    const block=ancestor(selected.$from,'code_block')??(selected.node?.type.name==='code_block'?{node:selected.node,pos:selected.from}:null)
+    if(!block||/^(?:plot|latex)$/i.test(block.node.attrs.language))return null
+    return {language:block.node.attrs.language,body:block.node.textContent,apply:language=>{
+      if(view.state.doc!==state.doc)return false
+      view.dispatch(closeHistory(view.state.tr).setNodeMarkup(block.pos,undefined,{...block.node.attrs,language}))
+      return true
+    }}
+  })
+}
+function editCodeLine(block,language){
+  const suffix=block.info.trim().slice(block.language.length)
+  const insert=block.prefix+language+suffix
+  return {from:block.from,to:block.headTo,insert,anchor:block.from+insert.length}
+}
+
+export function indentSourceCode(record,outdent,size){
+  if(record?.kind!=='split')return false
+  const {editor}=record,{from,to}=cmSelection(editor)
+  return applyCM(editor,sourceCodeIndent(editor.state.doc.toString(),from,to,size,outdent))
 }

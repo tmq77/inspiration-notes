@@ -1,0 +1,44 @@
+/* Used by the editor, preview and the standalone export; no external assets. */
+.note-callout[data-note-callout]{
+  --callout-ink:#0a5caa;
+  --callout-bg:#eef5fd;
+  display:block;position:relative;padding:11px 14px 11px 16px;margin:13px 0;
+  background:var(--callout-bg);border:0;border-inline-start:4px solid var(--callout-ink);border-radius:8px;
+  color:inherit;break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact
+}
+.note-callout[data-note-callout="tip"]{--callout-ink:#17723c;--callout-bg:#eef8f1}
+.note-callout[data-note-callout="important"]{--callout-ink:#6e3fb3;--callout-bg:#f5f0fc}
+.note-callout[data-note-callout="warning"]{--callout-ink:#865900;--callout-bg:#fbf5e8}
+.note-callout[data-note-callout="caution"]{--callout-ink:#b52237;--callout-bg:#fbedf0}
+.note-callout[data-note-callout]>.callout-heading{
+  display:flex;align-items:center;gap:.5em;margin:0 0 5px;color:var(--callout-ink);
+  font-weight:700;font-style:normal;line-height:1.35;user-select:none
+}
+.note-callout[data-note-callout]>.callout-heading::before{
+  content:"";flex:none;width:1em;height:1em;background:currentColor;
+  mask:var(--callout-icon) center / contain no-repeat;
+  -webkit-mask:var(--callout-icon) center / contain no-repeat
+}
+.note-callout[data-note-callout="note"]{
+  --callout-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='M10 9v4m0-7v.15'/%3E%3C/svg%3E")
+}
+.note-callout[data-note-callout="tip"]{
+  --callout-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M7 15h6m-5 3h4M7 13c0-1-1-2-2-3a5.4 5.4 0 1 1 10 0c-1 1-2 2-2 3'/%3E%3C/svg%3E")
+}
+.note-callout[data-note-callout="important"]{
+  --callout-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3h14v11H8l-4 3v-3H3zM10 6v3m0 2v.15'/%3E%3C/svg%3E")
+}
+.note-callout[data-note-callout="warning"]{
+  --callout-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3 18 17H2zm0 5v4m0 2v.1'/%3E%3C/svg%3E")
+}
+.note-callout[data-note-callout="caution"]{
+  --callout-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2h6l5 5v6l-5 5H7l-5-5V7zm3 4v5m0 3v.1'/%3E%3C/svg%3E")
+}
+.paper .milkdown .ProseMirror blockquote[data-note-callout].note-callout{
+  border:0;border-inline-start:4px solid var(--callout-ink);
+  background:var(--callout-bg);padding:11px 14px 11px 16px;font-style:normal
+}
+.note-callout[data-note-callout]>:last-child,.note-callout .callout-body>:last-child{margin-bottom:0}
+@media(forced-colors:active){
+  .note-callout[data-note-callout]{--callout-ink:CanvasText;--callout-bg:Canvas;border:1px solid CanvasText;border-inline-start-width:4px}
+}

@@ -1,15 +1,14 @@
 import { icon } from './icons.mjs'
 import { hexToHsl,hslToHex,paintSlider } from './colour-controls.mjs'
 
-export function createFontMenu({wrap,trigger,value,list,options,onChange}){
+export function createFontMenu({wrap,trigger,value,list,options,onChange,kinds=['系统','圆体','宋体']}){
   let selected=0,active=0,search='',lastKey=0
-  const kinds=['系统','圆体','宋体']
   const rows=options.map((item,i)=>{
     const row=document.createElement('li'),copy=document.createElement('span')
     row.id=list.id+'-'+item.id;row.setAttribute('role','option');row.className='paper-option'
     const name=document.createElement('strong');name.textContent=item.name
-    const kind=document.createElement('small');kind.textContent=kinds[i]
-    copy.append(name,kind)
+    copy.append(name)
+    if(kinds[i]){const kind=document.createElement('small');kind.textContent=kinds[i];copy.append(kind)}
     row.append(copy,icon('check','option-check'))
     row.addEventListener('pointerdown',e=>e.preventDefault())
     row.addEventListener('click',()=>commit(i))

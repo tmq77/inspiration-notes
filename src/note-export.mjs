@@ -1,5 +1,8 @@
 import {mountPlot} from './plot-view.mjs'
 import stylesheet from './note-export.css?raw'
+import calloutStyles from './callouts.css?raw'
+import documentStyles from './document-blocks.css?raw'
+import codeStyles from './code-preferences.css?raw'
 
 const imageData=/^data:image\/(?:png|jpeg|gif|webp|bmp|avif);base64,[a-z0-9+/=]+$/i
 const EMBED_LIMIT=44*1024*1024
@@ -52,6 +55,6 @@ export async function buildExportDocument({title,text,render,asset}){
     const heading=document.createElement('h1');heading.textContent=title
     root.prepend(heading)
   }
-  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
+  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
   return {html,missing}
 }

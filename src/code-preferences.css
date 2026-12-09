@@ -1,0 +1,18 @@
+.code-preferences{display:grid;gap:8px}
+.code-preference-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.code-preference-copy{min-width:0;display:grid;gap:3px}
+.code-preference-label{font-size:13px;font-weight:650;color:var(--ink)}
+.code-preference-desc{font-size:11px;line-height:1.45;color:var(--muted)}
+.code-preference-row .code-preference-check{appearance:auto;flex:none;width:16px;height:16px;min-width:16px;margin:0;padding:0;border:0;accent-color:var(--accent)}
+.code-preference-select{flex:none;min-width:84px;max-width:min(40%,180px);padding:5px 8px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:var(--raised);font:inherit}
+.code-preference-select:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.milkdown .notes-code-editor.notes-code-no-numbers .cm-gutter.cm-lineNumbers{display:none!important}
+pre[data-notes-code-wrap=true],pre[data-notes-code-wrap=true] > code{white-space:pre-wrap;overflow-wrap:anywhere}
+pre[data-notes-code-numbers=true] > code{display:block}
+pre[data-notes-code-numbers=true] .notes-code-line{display:block;position:relative;min-height:1em;padding-left:4.5ch}
+pre[data-notes-code-numbers=true] .notes-code-line::before{position:absolute;left:0;width:3.5ch;text-align:right;color:var(--muted,#666);content:attr(data-notes-code-line);user-select:none;font-variant-numeric:tabular-nums}
+
+.code-preference-choice{position:relative;flex:none;width:min(170px,42%)}
+.code-preference-choice .code-preference-select{width:100%;max-width:none;font-size:12px;min-height:34px}
+.code-preference-choice .paper-options{top:auto;bottom:calc(100% + 5px);z-index:9}
+.code-preference-choice .paper-option{min-height:30px;font-size:12px}

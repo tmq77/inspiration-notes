@@ -7,10 +7,13 @@ export const formatActions=[
   ['task','任务清单','Ctrl+Shift+X'],['table','插入表格','Ctrl+T']
 ]
 const plain={b:'bold',i:'italic',k:'link',t:'table',s:'save',n:'new',z:'undo',y:'redo','/':'mode'}
-const shifted={k:'code',q:'quote',x:'task',z:'redo'}
+const shifted={k:'code',m:'formula-block',q:'quote',x:'task',z:'redo'}
 export function keyboardCommand(e){
   if(!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing||e.keyCode===229)return null
   const key=e.key.toLowerCase()
+  if(key==='enter')return e.shiftKey?'para-before':'para-after'
+  if(!e.shiftKey&&(key==='='||e.code==='Equal'))return 'heading-up'
+  if(!e.shiftKey&&(key==='-'||e.code==='Minus'))return 'heading-down'
   if(e.shiftKey){
     if(e.code==='BracketLeft'||key==='{')return 'ordered'
     if(e.code==='BracketRight'||key==='}')return 'bullet'
@@ -29,7 +32,7 @@ function lineRange(text,from,to){
 const heading=/^([ \t]{0,3})(?:#{1,6}(?:[ \t]+|$))/
 const markers={quote:/^>[ \t]?/,ordered:/^\d+[.)][ \t]+/,bullet:/^[-+*][ \t]+(?!\[[ xX]\](?:[ \t]|$))/,task:/^[-+*][ \t]+\[[ xX]\](?:[ \t]+|$)/}
 const anyList=/^(?:(?:[-+*][ \t]+(?:\[[ xX]\](?:[ \t]+|$))?)|\d+[.)][ \t]+)/
-export function editSource(command,text,from,to) {
+export function editSource(command,text,from,to,{codeLanguage=''}={}) {
   if(command==='bold'||command==='italic'){
     const mark=command==='bold'?'**':'*'
     const part=text.slice(from,to)
@@ -53,7 +56,7 @@ export function editSource(command,text,from,to) {
     const ticks=String.fromCharCode(96)
     const max=[...old.matchAll(/[\x60]+/g)].reduce((n,m)=>Math.max(n,m[0].length),2)
     const fence=ticks.repeat(max+1)
-    return range(start,end,fence+'\n'+old+'\n'+fence,start+fence.length+1+(from-start),start+fence.length+1+(to-start))
+    return range(start,end,fence+codeLanguage+'\n'+old+'\n'+fence,start+fence.length+codeLanguage.length+1+(from-start),start+fence.length+codeLanguage.length+1+(to-start))
   }
   const lines=old.split('\n')
   let result,delta=0

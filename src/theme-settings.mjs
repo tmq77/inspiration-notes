@@ -11,10 +11,10 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   const dialog=$('settings'),hex=$('theme-hex'),picker=$('theme-picker')
   const apply=$('theme-apply'),feedback=$('theme-error'),live=$('theme-live')
   const font=$('type-font'),size=$('type-size'),leading=$('type-leading'),typeError=$('type-error')
-  const colourNav=$('settings-color-nav'),typeNav=$('settings-type-nav'),templateNav=$('settings-template-nav')
+  const colourNav=$('settings-color-nav'),typeNav=$('settings-type-nav'),templateNav=$('settings-template-nav'),codeNav=$('settings-code-nav')
   const sectionKey='inspiration.settings-page.v1'
   let preview=prefs.current,type=prefs.typography,invalid=false,section='colour'
-  try{const previous=storage?.getItem(sectionKey);if(['type','templates'].includes(previous))section=previous}catch{}
+  try{const previous=storage?.getItem(sectionKey);if(['type','templates','code'].includes(previous))section=previous}catch{}
   const fonts=new TypographyPreview({
     load:async id=>{
       const family=id==='yuan'?'Inspiration Yuan':'Inspiration Song'
@@ -60,14 +60,14 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   function presentSection(next){
     fontMenu.close();colourPanel.close()
     section=next
-    const isType=next==='type',isTemplates=next==='templates'
+    const isType=next==='type',isTemplates=next==='templates',isCode=next==='code'
     $('settings-color').hidden=next!=='colour';$('settings-type').hidden=!isType
-    $('settings-template').hidden=!isTemplates;$('appearance-footer').hidden=isTemplates
-    $('settings-heading').textContent=isTemplates?'模板':isType?'笔记排版':'外观'
-    $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isType?'把正文调到自己读起来舒服的样子。':'选一个主色，整本手账跟着换色。'
+    $('settings-template').hidden=!isTemplates;$('settings-code').hidden=!isCode;$('appearance-footer').hidden=isTemplates||isCode
+    $('settings-heading').textContent=isTemplates?'模板':isCode?'代码块':isType?'笔记排版':'外观'
+    $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isCode?'这些偏好即时保存，只影响代码块。':isType?'把正文调到自己读起来舒服的样子。':'选一个主色，整本手账跟着换色。'
     apply.textContent=isType?'应用排版':'应用主题'
     if(isTemplates&&dialog.open)templates.open();else templates.close()
-    for(const [nav,on] of [[colourNav,next==='colour'],[typeNav,isType],[templateNav,isTemplates]]){
+    for(const [nav,on] of [[colourNav,next==='colour'],[typeNav,isType],[templateNav,isTemplates],[codeNav,isCode]]){
       if(on)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current')
     }
     dialog.querySelector('.settings-scroll').scrollTop=0
@@ -81,6 +81,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   colourNav.onclick=()=>switchSection('colour')
   typeNav.onclick=()=>switchSection('type')
   templateNav.onclick=()=>switchSection('templates')
+  codeNav.onclick=()=>switchSection('code')
   function renderPalette(theme){
     const root=document.documentElement
     for(const [role,value] of Object.entries(palette(theme.seed)))root.style.setProperty('--'+role,value)

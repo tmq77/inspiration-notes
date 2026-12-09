@@ -2,7 +2,7 @@ import { Crepe } from '@milkdown/crepe'
 import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
 import { prepareImages,stagedPayload } from './image-draft.mjs'
 import { cleanHref,formatActions,keyboardCommand,tableMarkdown } from './editing.mjs'
-import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,captureVisualPlot,captureSourcePlot,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
+import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,captureVisualPlot,captureSourcePlot,insertParagraphBlock,insertDocumentStructure,sourceSelection,codeBlockContext,indentSourceCode,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
 import { OpenSequence,ReadingStore } from './navigation-model.mjs'
 import { createNavigation,findDecorations } from './navigation.mjs'
 import '@milkdown/crepe/theme/common/style.css'
@@ -21,6 +21,14 @@ import {createPlotWizard} from './plot-wizard.mjs'
 import {getWizardAnchors} from './plot-wizard-model.mjs'
 import {buildExportDocument} from './note-export.mjs'
 import './export-dialog.css'
+import {initParagraphMenu} from './paragraph-menu.mjs'
+import './paragraph-menu.css'
+import {markdownCallouts,installCalloutEditor} from './callouts.mjs'
+import './callouts.css'
+import {documentBlocks,frontMatterRange,hasDocumentBlocks} from './document-blocks.mjs'
+import './document-blocks.css'
+import {createCodePreferences,codeExtensions,updateCodeExtensions,codeBlockDefaultPlugin,applyCodePresentation} from './code-preferences.mjs'
+import './code-preferences.css'
 import { markdown } from '@codemirror/lang-markdown'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
@@ -49,7 +57,7 @@ import { initThemeSettings } from './theme-settings.mjs'
 const $=id=>document.getElementById(id)
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 $('brandmark').innerHTML=brandSvg
-const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence)
+const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(markdownCallouts).use(documentBlocks)
 watchPlots($('editor'),{
   copyImage:window.notes.copyPlotImage?data=>api('copyPlotImage',data):null,
   editPlot:editGraph,
@@ -96,7 +104,7 @@ const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
 let mounted=null,lightEditor=false,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0,compareEpoch=0,copyParent=''
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
-let plotRecord=null,exporting=false,editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
+let codeLanguageEdit=null,plotRecord=null,exporting=false,editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
 const openSequence=new OpenSequence()
 const renderQueue=createPreviewQueue({paint:work=>{
   if(mounted!==work.record||draft!==work.record.draft||loading||!work.paper.isConnected)return
@@ -110,6 +118,14 @@ const renderQueue=createPreviewQueue({paint:work=>{
 const tabs=new TabBook(),trees=new Map()
 let tabSignature='',guardAction=null
 const storage=(()=>{try{return window.localStorage}catch{return null}})()
+const codePrefs=createCodePreferences({host:$('settings-code-controls'),storage,onChange:prefs=>{
+  const scope=$('editor')
+  applyCodePresentation(scope,prefs)
+  if(mounted?.kind==='visual'){
+    const r=mounted
+    r.editor.editor.action(ctx=>{r.codeBundle=updateCodeExtensions(ctx,r.codeBundle,prefs)})
+  }
+}})
 const reading=new ReadingStore(storage),noteNavigation=new NoteNavigation(storage)
 const navigation=createNavigation({$,reading,parse:text=>md.parse(text,{}),
   context:()=>({project,rel,draft,mounted,loading}),
@@ -199,6 +215,7 @@ function status(){
 function buttons(){
   $('project').disabled=busy||saving||Boolean(imagePending);$('open').disabled=$('project').disabled
   for(const k of ['folder','note','template-open'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
+  $('paragraph-button').disabled=!draft||busy||Boolean(loading||failedOpen)
   $('format').disabled=!draft||busy||Boolean(loading||failedOpen)
   $('outline-toggle').disabled=!draft||lightEditor||Boolean(mounted?.manual)||busy||Boolean(loading||failedOpen)
   for(const k of ['visual','split']){$(k).disabled=!draft||busy||Boolean(loading||failedOpen||lightEditor);$(k).setAttribute('aria-pressed',String(k===(mounted?.kind==='split'||lightEditor?'split':mode)))}
@@ -210,7 +227,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -536,6 +553,7 @@ function renderSafeMarkdown(root,text,mathBudget=220,mathOutput='htmlAndMathml',
       el.title='公式原文'
     }
   }
+  applyCodePresentation(root,codePrefs.get())
 }
 function renderTemplatePreview(root,text){
   renderSafeMarkdown(root,text)
@@ -633,7 +651,7 @@ window.addEventListener('drop',e=>{
 })
 function unsupported(text){
   const tokens=rawScan.parse(text,{})
-  return /^(---|\+\+\+)\s*\n/.test(text) || /^\s*\[\^[^\]]+\]:/m.test(text)
+  return (/\[\^|\[toc\]|^(?:---|\+\+\+)/i.test(text)&&hasDocumentBlocks(md.parse(text,{})))
     || tokens.some(t=>t.type==='html_block'||t.children?.some(c=>c.type==='html_inline'))
 }
 async function destroyEditor(){
@@ -741,9 +759,10 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   const pane=node('section','pane'),paper=node('article','paper');root.append(pane);pane.append(paper)
   if(unsupported(d.text)){visualFallback(pane,'此笔记含不适合直接可视化编辑的语法。双栏模式可保留原文。');navigation.mount(bookmark);return}
   const F=Crepe.Feature
+  const codeBundle=codeExtensions(codePrefs.get())
   const config={root:paper,defaultValue:d.text,preserveSource:true,
     features:{[F.AI]:false,[F.Latex]:true},
-    featureConfigs:{[F.CodeMirror]:{renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):null},
+    featureConfigs:{[F.CodeMirror]:{extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):null},
       [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageBlock]:{
       proxyDomURL:url=>assetFor(p,file,url,d),
       onUpload:async file=>{
@@ -758,8 +777,10 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
       }
     }}}
   const editor=new Crepe(config)
+  installCalloutEditor(editor)
+  editor.editor.use(codeBlockDefaultPlugin(()=>codePrefs.get().defaultLanguage))
   let live=false
-  const record={kind:'visual',editor,draft:d,syncedDoc:null}
+  const record={kind:'visual',editor,draft:d,syncedDoc:null,codeBundle}
   editor.on(listener=>listener.updated(()=>{
     if(live&&mounted===record)sync()
   }))
@@ -1126,13 +1147,73 @@ $('edit-dialog').addEventListener('close',()=>{
   const d=editDialog;editDialog=null
   if(d?.record===mounted)focusEditor(d.record)
 })
-function runEditorAction(id){
-  if(!mounted||busy||saving||imagePending===draft)return
+async function runEditorAction(id){
+  if(!draft||busy||saving||imagePending===draft)return
   try{
-    if(id==='table'||id==='link')openEditDialog(id,mounted)
-    else if(runEdit(mounted,id))afterCommand(mounted)
+    if(id==='code-settings'){
+      $('settings-open').click()
+      if($('settings').open)$('settings-code-nav').click()
+      return
+    }
+    if(['footnote','reference-link','toc','front-matter'].includes(id)){
+      sync()
+      let placement=sourceSelection(mounted,draft.text)
+      if(id==='toc'){const to=frontMatterRange(draft.text)?.to??0;placement={from:to,to}}
+      if(id==='front-matter')placement={from:0,to:0}
+      if(mounted?.kind!=='split')await setEditorMode('split')
+      if(!placement){
+        notice('已切换到双栏以保留源码；请先在原文中放置光标，再选择此命令。')
+        if(mounted)focusEditor(mounted)
+        return
+      }
+      if(insertDocumentStructure(mounted,id,placement))afterCommand(mounted)
+      else notice(id==='front-matter'?'已存在文档元数据，可直接在原文顶部编辑。':'当前位置不能插入此结构。')
+      return
+    }
+    if(!mounted)await setEditorMode('split')
+    const m=mounted
+    if(!m)return
+    if(id==='table'||id==='link'){openEditDialog(id,m);return}
+    if(id==='code-copy'||id==='code-language'){
+      const c=codeBlockContext(m)
+      if(!c){notice('请先把光标放进普通代码块。');return}
+      if(id==='code-copy'){await api('copyText',c.body);notice('已复制当前代码。');focusEditor(m);return}
+      codeLanguageEdit={record:m,context:c};$('code-language-input').value=c.language;$('code-language-error').textContent=''
+      $('code-language-dialog').showModal();$('code-language-input').select()
+      return
+    }
+    let ok
+    if(id.startsWith('table/'))ok=applyTableAction(m,id.slice(6))
+    else if(id==='formula-block')ok=insertParagraphBlock(m,'$$\nx^2\n$$',['code_block'])
+    else if(id==='rule')ok=insertParagraphBlock(m,'---',['hr'])
+    else if(id.startsWith('alert-'))ok=insertParagraphBlock(m,'> [!'+id.slice(6).toUpperCase()+']\n> 在这里输入内容。',['note_callout'])
+    else ok=runEdit(m,id,{codeLanguage:codePrefs.get().defaultLanguage})
+    if(ok)afterCommand(m);else focusEditor(m)
   }catch(e){notice(errorText(e))}
 }
+$('code-language-form').onsubmit=e=>{
+  e.preventDefault()
+  if(codeLanguageEdit?.record!==mounted)return
+  const language=$('code-language-input').value.trim().toLowerCase()
+  if(!/^[a-z0-9+#_.-]{0,28}$/.test(language)||/^(?:plot|latex)$/.test(language)){
+    $('code-language-error').textContent='请输入普通代码语言，例如 javascript、python，或留空。';return
+  }
+  if(!codeLanguageEdit.context.apply(language)){$('code-language-error').textContent='代码块已变更，请重新打开。';return}
+  $('code-language-dialog').close()
+  afterCommand(mounted)
+}
+$('code-language-cancel').onclick=()=>$('code-language-dialog').close()
+$('code-language-dialog').addEventListener('close',()=>{
+  const r=codeLanguageEdit?.record;codeLanguageEdit=null
+  if(r&&r===mounted)focusEditor(r)
+})
+const paragraphMenu=initParagraphMenu({trigger:$('paragraph-button'),panel:$('paragraph-menu'),invoke:runEditorAction,
+  context:()=>({table:tableMenuState(mounted),code:codeBlockContext(mounted)}),
+  beforeOpen:()=>{
+    if(transitionsBlocked()||loading||failedOpen)return false
+    hideFormat();dismissManagementMenu();return true
+  }
+})
 function hideFormat(){
   $('format-menu').hidden=true;$('format').setAttribute('aria-expanded','false')
 }
@@ -1279,12 +1360,15 @@ window.addEventListener('keydown',e=>{
     else if(e.key.toLowerCase()==='w'&&!e.shiftKey)closeTab(rows[i])
     return
   }
-  if($('modal').open||$('edit-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open)return
-  if(e.key==='Escape'&&writingView.focused&&$('find-bar').hidden&&$('format-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
+  if($('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open)return
+  if(e.key==='Escape'&&writingView.focused&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'&&mounted&&!loading&&!failedOpen){
     e.preventDefault();e.stopImmediatePropagation();navigation.openFind();return
+  }
+  if(e.key==='Tab'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&mounted?.kind==='split'&&e.target instanceof Element&&e.target.closest('#source-pane .cm-content')){
+    if(runEdit(mounted,e.shiftKey?'list-outdent':'list-indent')||indentSourceCode(mounted,e.shiftKey,codePrefs.get().indentSize)){e.preventDefault();e.stopImmediatePropagation();return}
   }
   const id=keyboardCommand(e)
   if(!id)return
@@ -1306,7 +1390,9 @@ document.addEventListener('click',e=>{
   if(!raw||!project||!rel)return
   if(raw.startsWith('#')){
     const title=decodeSafe(raw.slice(1))
-    ;[...$('editor').querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h=>h.textContent===title||h.textContent.toLowerCase().replace(/\s+/g,'-')===title)?.scrollIntoView()
+    const pane=a.closest('.paper')||$('editor')
+    const id=[...pane.querySelectorAll('[id]')].find(el=>el.id===title)
+    ;(id||[...pane.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h=>h.textContent===title||h.textContent.toLowerCase().replace(/\s+/g,'-')===title))?.scrollIntoView()
     return
   }
   const target=resolveNoteLink(rel,raw)

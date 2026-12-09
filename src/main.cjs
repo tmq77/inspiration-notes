@@ -52,7 +52,7 @@ function makeWindow() {
   w.webContents.on('will-navigate',e=>e.preventDefault())
   w.webContents.on('will-attach-webview',e=>e.preventDefault())
   w.webContents.on('before-input-event',(_e,input)=>{
-    w.webContents.setIgnoreMenuShortcuts(Boolean((input.control||input.meta)&&!input.alt&&(['tab','w',',','p'].includes(input.key?.toLowerCase())||input.code==='Comma')))
+    w.webContents.setIgnoreMenuShortcuts(Boolean((input.control||input.meta)&&!input.alt&&(['tab','w',',','p','enter','=','-'].includes(input.key?.toLowerCase())||input.code==='Comma')))
   })
   w.on('close',e=>{
     if(allowed)return

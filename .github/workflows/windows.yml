@@ -1,13 +1,5 @@
 name: Windows package
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'index.html'
-      - 'package*.json'
-      - 'vite.config.mjs'
-      - '.github/workflows/windows.yml'
   workflow_dispatch:
 
 permissions:

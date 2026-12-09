@@ -7,9 +7,11 @@ import { markdown } from '@codemirror/lang-markdown'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
 import { Draft } from './draft.mjs'
+import { icon } from './icons.mjs'
 import './theme.css'
 
 const $=id=>document.getElementById(id)
+for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 const md=new MarkdownIt({html:false})
 const rawScan=new MarkdownIt({html:true})
 const imageRule=md.renderer.rules.image
@@ -24,7 +26,13 @@ md.core.ruler.after('inline','notes_tasks',state=>{
     const first=t.children?.[0]
     if(first?.type!=='text')continue
     const m=/^\[([ xX])\]\s+/.exec(first.content)
-    if(m){ first.content=(m[1]===' '?'☐ ':'☑ ')+first.content.slice(m[0].length) }
+    if(m){
+      state.tokens[i-2].attrJoin('class','preview-task')
+      const mark=new state.Token('html_inline','span',0)
+      mark.content=m[1]===' '?'<span class="task-box" role="img" aria-label="未完成"></span>':'<span class="task-box is-checked" role="img" aria-label="已完成">✓</span>'
+      first.content=first.content.slice(m[0].length)
+      t.children.unshift(mark)
+    }
   }
 })
 const parentOf=rel=>rel.includes('/')?rel.slice(0,rel.lastIndexOf('/')):''
@@ -45,8 +53,9 @@ function sync(){
 }
 function status(){
   $('status').textContent=saving?'正在保存…':draft?.dirty?'● 未保存':draft?'✓ 已保存':'未打开笔记'
+  $('status').dataset.dirty=String(Boolean(draft?.dirty))
   window.notes.dirty(Boolean(draft?.dirty||saving))
-  $('path').textContent=displayPath(project,rel);$('path').title=$('path').textContent
+  $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
   $('save').disabled=!draft||busy||saving||!draft.dirty
 }
 function buttons(){
@@ -69,23 +78,30 @@ function paintProject(){
   const b=$('project');b.replaceChildren()
   const n=project?.name||'未打开项目'
   const desc=node('span');desc.append(node('strong','',n),node('small','',project?.root||'选择一个本地文件夹'))
-  b.append(node('span','badge',n.slice(0,1).toUpperCase()),desc,node('span','','⌄'))
-  $('selection').textContent=project?'新建位置：'+displayPath(project,selected):''
+  b.append(node('span','badge',n.slice(0,1).toUpperCase()),desc,icon('down'))
+  b.setAttribute('aria-label',project?'切换项目：'+project.name:'切换项目')
+  b.title=project?.root||'切换项目'
+  const location=displayPath(project,selected)
+  for(const [key,label] of [['folder','新建文件夹'],['note','新建笔记']]){
+    $(key).title=location?label+'：'+location:label
+  }
 }
-function treeButton(label,icon,depth,current,click,open){
-  const b=node('button','row');b.type='button';b.style.paddingLeft=(8+depth*16)+'px'
+function treeButton(label,symbol,depth,current,click,open,target=false){
+  const b=node('button','row');b.type='button';b.style.paddingLeft=(6+depth*15)+'px'
   b.setAttribute('aria-current',String(current))
+  b.dataset.target=String(target)
   if(open!==undefined)b.setAttribute('aria-expanded',String(open))
-  const mark=node('span','treeicon',icon);mark.setAttribute('aria-hidden','true')
-  b.append(mark,node('span','',label));b.onclick=click;return b
+  b.append(open===undefined?node('span'):icon(open?'down':'right','disclosure'),
+    icon(symbol,'file-icon'),node('span','tree-label',label))
+  b.title=label;b.onclick=click;return b
 }
 async function drawTree(){
   const epoch=++treeEpoch,p=project;paintProject()
   const root=document.createDocumentFragment()
   if(!p){$('tree').replaceChildren(node('div','empty','打开文件夹后，原有目录和笔记会显示在这里。'));return}
-  root.append(treeButton('项目根目录','⌂',0,selected===''&&!rel,()=>{
+  root.append(treeButton(p.name,'root',0,false,()=>{
     if(!busy){selected='';void drawTree()}
-  }))
+  },undefined,selected===''))
   async function walk(folder,depth) {
     let list
     try { list=await api('list',p.id,folder) }
@@ -95,14 +111,14 @@ async function drawTree(){
     for(const item of list){
       if(item.type==='dir'){
         const isOpen=expanded.has(item.rel)
-        root.append(treeButton(item.name,isOpen?'▾ ▱':'▸ ▱',depth,selected===item.rel,()=>{
+        root.append(treeButton(item.name,isOpen?'folder-open':'folder',depth,false,()=>{
           if(busy)return
           selected=item.rel
           if(isOpen)expanded.delete(item.rel);else expanded.add(item.rel)
           void drawTree()
-        },isOpen))
+        },isOpen,selected===item.rel))
         if(isOpen)await walk(item.rel,depth+1)
-      }else root.append(treeButton(item.name,'▤',depth,item.rel===rel,()=>void run(async()=>{
+      }else root.append(treeButton(item.name,'file',depth,item.rel===rel,()=>void run(async()=>{
         if(item.rel!==rel&&confirmDiscard())await loadNote(item.rel)
       })))
     }
@@ -144,27 +160,39 @@ async function destroyEditor(){
   else if(old?.kind==='split')old.editor.destroy()
 }
 function visualFallback(host,reason){
-  const n=node('div','empty',reason)
+  const n=node('div','notice',reason)
   const b=node('button','btn','切到双栏');b.onclick=()=>$('split').click()
-  n.append(document.createElement('br'),b)
+  n.append(b)
   const paper=node('article','paper');previewInto(paper,draft.text);host.replaceChildren(n,paper)
+}
+function emptyEditor(){
+  const section=node('section','empty-state')
+  const mark=node('span','empty-mark');mark.append(icon(project?'file':'folder-open'))
+  const heading=node('h2','',project?'打开或新建笔记':'打开你的笔记文件夹')
+  const detail=node('p','',project?'从左侧打开已有笔记，或者新建一篇。':'选一个本地文件夹，里面的 Markdown 文件会出现在左侧。')
+  const b=node('button','solid',project?'新建笔记':'打开文件夹')
+  b.onclick=()=>$(project?'note':'open').click()
+  section.append(mark,heading,detail,b);return section
+}
+function paneTitle(label,symbol){
+  const n=node('div','paneTitle');n.append(icon(symbol),node('span','',label));return n
 }
 async function paintEditor(){
   const epoch=++editorEpoch
   await destroyEditor()
   if(epoch!==editorEpoch)return
   const root=$('editor');root.replaceChildren();root.className='editor'
-  $('crumb').textContent=project?[project.name,...(rel?rel.split('/'):[])].join('  /  '):'灵感'
-  $('toolbar').hidden=!draft;buttons()
-  if(!draft){root.append(node('div','empty',project?'从左侧打开笔记，或新建一篇。':'打开文件夹，开始记笔记。'));return}
+  $('doc-name').textContent=rel?rel.split('/').at(-1):project?.name||'工作区'
+  $('crumb').textContent=rel?[project.name,...parentOf(rel).split('/').filter(Boolean)].join('  /  '):''
+  $('doc-actions').hidden=!draft;buttons()
+  if(!draft){root.append(emptyEditor());return}
   const d=draft,p=project,file=rel
-  $('modeHint').textContent=mode==='split'?'Markdown 原文 · 实时预览':'所见即所得'
   if(mode==='split'){
     root.classList.add('split')
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
-    left.append(node('div','paneTitle','01 / MARKDOWN 原文'),source)
-    right.append(node('div','paneTitle','02 / 实时预览'),paper);root.append(left,right)
+    left.append(paneTitle('Markdown 原文','code'),source)
+    right.append(paneTitle('实时预览','preview'),paper);root.append(left,right)
     previewInto(paper,d.text)
     const editor=new EditorView({parent:source,doc:d.text,extensions:[
       basicSetup,markdown(),EditorView.lineWrapping,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
@@ -300,5 +328,5 @@ void run(async()=>{
   let last
   try{last=localStorage.getItem('activeProject')}catch{}
   if(projects.length)await openProject(projects.find(p=>p.id===last)||projects[0])
-  else{paintProject();await drawTree()}
+  else{await paintEditor();await drawTree()}
 })

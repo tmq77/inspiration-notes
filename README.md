@@ -20,7 +20,7 @@ npm test
 npm start
 ```
 
-`npm run pack:win` 在 `release/` 生成 Windows x64 安装包。首版构建未配置代码签名。也可在 GitHub 仓库的 Actions → Windows package 下载通过构建的安装包。macOS 尚未发布。
+`npm run pack:win` 在 `release/` 生成 Windows x64 安装包。安装包未配置代码签名。Windows 打包仅在明确授权后手动执行；GitHub Actions 的 Windows package 不会随推送触发。macOS 尚未发布。
 
 ## 验证
 

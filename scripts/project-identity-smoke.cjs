@@ -22,9 +22,26 @@ const assert=require('node:assert/strict')
   try{
     const design=path.join(temp,'青岬设计室'),travel=path.join(temp,'远山手账')
     await fs.mkdir(path.join(design,'草图'),{recursive:true});await fs.mkdir(travel)
-    const designText='# 四月设计手记\n\n先把这周的灵感整理成三张小卡片。\n\n## 纸张与配色\n\n- 暮蓝作为封面\n- 正文用干净的纸白\n'
+    const designText=`# 四月设计手记
+
+收集纸面的留白、街边的色彩，还有那些值得记下的小事。
+
+> 把灵感放在手边。今天记下的一句话，可能是明天第一张草图。
+
+## 这周想做的事
+
+- [x] 整理散落的草图和参考
+- [ ] 做一张暮蓝色的封面
+- [ ] 给周末留一页空白
+
+## 色彩笔记
+
+雾蓝铺底，淡紫收尾。正文留一点纸白，让字和图都能呼吸。
+`
     await fs.writeFile(path.join(design,'入口.md'),designText)
     await fs.writeFile(path.join(design,'草图','版式.md'),'# 版式备忘\n')
+    await fs.writeFile(path.join(design,'色彩手册.md'),'# 色彩手册\n')
+    await fs.writeFile(path.join(design,'周末灵感.md'),'# 周末灵感\n')
     await fs.writeFile(path.join(travel,'入口.md'),'# 五月山路\n\n收拾背包，出发去看云。\n')
     const ws=new Workspace(path.join(temp,'settings.json'))
     const designProject=await ws.add(design);await ws.add(travel)
@@ -57,6 +74,22 @@ const assert=require('node:assert/strict')
     const paperTheme=()=>paper.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).getPropertyValue('--accent').trim()])
     const original=await paperTheme()
     const surface=page.locator('#editor')
+    const workspacePaint=()=>page.evaluate(()=>{
+      const style=selector=>getComputedStyle(document.querySelector(selector))
+      return {
+        windowGradient:style('.window').backgroundImage,
+        surfaces:['.sidebar','.docbar','#tabs','footer','#editor .pane:has(>.paper)'].map(selector=>[style(selector).backgroundColor,style(selector).backgroundImage])
+      }
+    })
+    const originalWorkspace=await workspacePaint()
+    const assertSharedBackdrop=async()=>{
+      const appearance=await workspacePaint()
+      assert.match(appearance.windowGradient,/linear-gradient/,'project gradient should span the entire workspace')
+      for(const [fill,image] of appearance.surfaces){
+        assert.equal(fill,'rgba(0, 0, 0, 0)','chrome should reveal one shared background')
+        assert.equal(image,'none')
+      }
+    }
     await page.locator('#project').click()
     await b('项目外观…',page.locator('#project-menu')).click()
     const dlg=page.getByRole('dialog',{name:'项目外观'})
@@ -76,8 +109,10 @@ const assert=require('node:assert/strict')
     await b('移除渐变色 2',dlg).click()
     assert.equal(await b('添加颜色',dlg).isEnabled(),true)
     assert.equal(await surface.getAttribute('data-project-gradient'),'true')
+    await assertSharedBackdrop()
     await b('取消',dlg).click()
     assert.equal(await surface.getAttribute('data-project-paper'),null)
+    assert.deepEqual(await workspacePaint(),originalWorkspace)
     await page.emulateMedia({colorScheme:'light'})
     await page.locator('#project').click();await b('项目外观…',page.locator('#project-menu')).click()
     await dlg.getByRole('textbox',{name:'项目显示名'}).fill('青岬工作室')
@@ -95,6 +130,7 @@ const assert=require('node:assert/strict')
     assert.equal(savedAppearance.colors.length,2)
     assert.equal(savedAppearance.paper,'dark')
     assert.equal(savedAppearance.grain,true)
+    await assertSharedBackdrop()
     assert.equal(await page.locator('#project-head .project-identity-head-badge svg').count(),1)
 
     async function context(target,label){
@@ -111,8 +147,10 @@ const assert=require('node:assert/strict')
     assert.equal(await pin('入口.md').count(),0)
     assert.equal(await fs.readFile(path.join(design,'设计手记.md'),'utf8'),designText)
     await sw('远山手账');await row('入口.md').waitFor()
+    await row('入口.md').click();await paper.getByText('五月山路',{exact:true}).waitFor()
     assert.equal(await page.locator('#project-pins').isHidden(),true)
     assert.equal(await page.locator('#tabs').evaluate(el=>el.style.getPropertyValue('--project-tint')),'')
+    assert.deepEqual(await workspacePaint(),originalWorkspace)
     await page.locator('#project').click();await b('项目外观…',page.locator('#project-menu')).click()
     await dlg.getByRole('textbox',{name:'或输入 HEX'}).fill('#AA9255')
     await b('应用',dlg).click()
@@ -120,15 +158,24 @@ const assert=require('node:assert/strict')
     await sw('青岬工作室')
     await pin('设计手记.md').click();await paper.getByText('四月设计手记',{exact:true}).waitFor()
     assert.equal(await page.locator('#tabs').evaluate(el=>el.style.getPropertyValue('--project-tint')),'#346A9C')
-    if(process.env.PROJECT_IDENTITY_SCREENSHOT){
-      await page.locator('#toast').waitFor({state:'hidden'})
-      await page.evaluate(()=>document.fonts.ready)
-      await page.screenshot({path:process.env.PROJECT_IDENTITY_SCREENSHOT,animations:'disabled'})
-    }
     await page.reload()
     await pin('设计手记.md').waitFor()
     assert.equal(await surface.getAttribute('data-project-paper'),'dark')
+    await assertSharedBackdrop()
     assert.equal(await page.locator('.sidebar').evaluate(el=>el.style.getPropertyValue('--project-tint')),'#346A9C')
+    if(process.env.PROJECT_IDENTITY_SCREENSHOT){
+      await page.locator('#project').click();await b('项目外观…',page.locator('#project-menu')).click()
+      await dlg.getByText('浅色',{exact:true}).click()
+      await b('应用',dlg).click()
+      await assertSharedBackdrop()
+      assert.equal(await surface.getAttribute('data-project-paper'),'light')
+      await page.locator('#toast').waitFor({state:'hidden'})
+      await paper.getByText('色彩笔记',{exact:true}).waitFor()
+      await page.locator('#word-stats').filter({hasNotText:'统计全文…'}).waitFor({state:'visible'})
+      await page.evaluate(()=>document.fonts.ready)
+      await page.mouse.move(10,4)
+      await page.screenshot({path:process.env.PROJECT_IDENTITY_SCREENSHOT,animations:'disabled'})
+    }
     await context(pin('设计手记.md'),'取消置顶')
     await page.locator('#project-pins').waitFor({state:'hidden'})
     assert.equal(await page.locator('#project-pins').isHidden(),true)

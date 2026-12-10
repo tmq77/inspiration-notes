@@ -1,6 +1,6 @@
 import {icon} from './icons.mjs'
 import {createPortableProjectIdentities,projectIdentityColors,projectIdentityIcons} from './project-identity-model.mjs'
-import {paintProjectPaper,paperChoices,defaultSwatches,isProjectHex} from './project-appearance.mjs'
+import {paintProjectBackdrop,paintProjectPaper,paperChoices,defaultSwatches,isProjectHex} from './project-appearance.mjs'
 import './project-identity.css'
 
 const make=(tag,className,label)=>{
@@ -26,7 +26,11 @@ export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOp
   const surface=document.getElementById('editor')
   const system=globalThis.matchMedia?.('(prefers-color-scheme: dark)')
   const palette=x=>x.paper==='system'?{...x,paper:system?.matches?'dark':'light'}:x
-  const paintPaper=(target,config)=>paintProjectPaper(target,palette(config))
+  const shell=surface?.closest('.window')
+  const paintPaper=(target,config)=>{
+    paintProjectPaper(target,palette(config))
+    if(target===surface)paintProjectBackdrop(shell,config.colors)
+  }
   const head=sidebar?.querySelector('#project-head')
   const switcher=sidebar?.querySelector('#project')
   const headBadge=make('span','badge project-identity-head-badge')
@@ -86,7 +90,7 @@ export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOp
   panel.append(make('strong','project-identity-panel-title','桌面与纸张'))
   const sample=make('div','project-identity-sample')
   const sheet=make('div','project-identity-sample-sheet')
-  sheet.append(make('strong','','一页灵感'),make('small','','配色只影响这个项目的编辑区'))
+  sheet.append(make('strong','','一页灵感'),make('small','','渐变仅用于当前项目，不影响导出'))
   sample.append(sheet);panel.append(sample)
   const paperGroup=fieldset('纸张亮度','project-identity-choices')
   const papers=new Map(paperChoices.map(([value,label])=>[value,option(paperGroup,'project-paper',value,label,make('span'))]))

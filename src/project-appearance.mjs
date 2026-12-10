@@ -5,6 +5,17 @@ const gradient=(colors,fallback)=>{
   const stops=colors.length?colors:[fallback]
   return 'linear-gradient(135deg,'+(stops.length===1?[stops[0],stops[0]]:stops).join(',')+')'
 }
+export function paintProjectBackdrop(target,colors){
+  if(!target)return
+  if(colors.length){
+    target.style.setProperty('--project-backdrop',softBackdrop(colors))
+    target.dataset.projectBackdrop=''
+  }else{
+    target.style.removeProperty('--project-backdrop')
+    delete target.dataset.projectBackdrop
+  }
+}
+const softBackdrop=colors=>gradient(colors.map(color=>'color-mix(in srgb,'+color+' 18%,var(--paper))'),'var(--desk)')
 export function paintProjectPaper(target,config){
   if(!target)return
   const {paper,colors,translucency,grain}=config
@@ -16,7 +27,7 @@ export function paintProjectPaper(target,config){
   target.dataset.projectPaper=paper||'inherit'
   target.dataset.projectGradient=String(Boolean(colors.length))
   target.dataset.projectGrain=String(Boolean(grain))
-  target.style.setProperty('--project-desk',gradient(colors,'var(--desk)'))
+  target.style.setProperty('--project-desk',softBackdrop(colors))
   target.style.setProperty('--project-sheet',gradient(colors.map(color=>'color-mix(in srgb,'+color+' var(--project-tint-amount),var(--paper))'),'var(--paper)'))
   target.style.setProperty('--project-tint-amount',(translucency*.14)+'%')
 }

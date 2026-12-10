@@ -12,7 +12,7 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 ![随纸面变色的代码块、行内代码和宋体引用](docs/screenshots/code-paper.webp)
 
-[简体中文插入菜单](docs/screenshots/insert-menu.webp) · [未保存草稿退出确认](docs/screenshots/exit-dialog.webp) · [Markdown 注释和脚注](docs/screenshots/markdown-annotations.webp)
+[简体中文插入菜单](docs/screenshots/insert-menu.webp) · [未保存草稿退出确认](docs/screenshots/exit-dialog.webp) · [Markdown 注释和脚注](docs/screenshots/markdown-annotations.webp) · [单栏源码模式](docs/screenshots/source-mode.webp)
 
 | 选区浮动工具栏 | 笔记属性 |
 | --- | --- |
@@ -122,7 +122,7 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 设置中的「笔记排版」提供系统默认、975 圆体 SC、思源宋体 SC，以及正文字号和行距。两款内置字体可离线使用，不需要安装到系统；仅用于笔记可视化正文与预览，代码与 Markdown 源码保留等宽。
 
-编辑区可开启专注模式、选择窄版／标准／宽版，或拖动双栏中间的分隔线；双击分隔线恢复对半。按 Ctrl+,（macOS 上对应 ⌘+,）可打开上次使用的设置页。
+编辑区可开启专注模式、选择窄版／标准／宽版，或拖动双栏中间的分隔线；双击分隔线恢复对半。 双栏左边的「源码模式」会暂时收起右侧预览，点「返回双栏」即可恢复。按 Ctrl+,（macOS 上对应 ⌘+,）可打开上次使用的设置页。
 
 Electron 原生窗口菜单「工具」集中放置打开单篇、外部 Markdown 收录、模板、项目标签和小工具。Ctrl+P 按当前项目的文件名或相对路径快速打开笔记；Windows 可用 Alt+←／→ 在笔记历史前后切换。Windows 11 原生标题栏会跟随应用外观，无需更换系统窗口按钮。
 

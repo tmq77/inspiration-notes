@@ -30,3 +30,30 @@
 .split-handle:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .editor[data-resizing="true"]{cursor:col-resize;user-select:none}
 #font-feedback{font-size:11px;color:var(--muted);white-space:nowrap}
+
+.source-mode-toggle{
+  display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;
+  padding:2px 7px;border:1px solid transparent;border-radius:6px;
+  background:transparent;color:var(--muted);font-size:11px;white-space:nowrap;
+}
+.source-mode-toggle .icon{width:13px;height:13px}
+.source-mode-toggle:hover,.source-mode-toggle[aria-pressed=true]{
+  background:var(--active);color:var(--accent);border-color:var(--line)
+}
+.source-mode-toggle:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.editor.split.source-only{grid-template-columns:minmax(0,1fr)}
+.editor.split.source-only > .pane.source{background:var(--paper)}
+.editor.split.source-only .note-editor{
+  width:min(100%,calc(var(--paper-max) + 16px));margin-inline:auto;
+}
+.editor.split.source-only .cm-editor{
+  color:var(--ink);font-family:var(--note-mono);font-size:clamp(13px,1.2vw,15px);
+  line-height:1.75
+}
+.editor.split.source-only .cm-content{padding:18px 22px 58px 10px}
+.editor.split.source-only .cm-gutters{
+  border-color:transparent;background:var(--paper);color:var(--muted)
+}
+.editor.split.source-only :is(.cm-activeLine,.cm-activeLineGutter){
+  background:color-mix(in oklab,var(--paper) 88%,var(--active))
+}

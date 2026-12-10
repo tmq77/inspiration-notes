@@ -46,7 +46,8 @@ const assert=require('node:assert/strict')
     const errors=[];page.on('pageerror',e=>errors.push(e.message))
     await page.exposeFunction('notesSmoke',async(method,args)=>{
       try{
-        return {ok:true,value:await ws[method](...args)}
+        const value=await ws[method](...args)
+        return {ok:true,value:method==='projects'&&process.env.SOURCE_MODE_SCREENSHOT?value.map((p,i)=>({...p,root:'D:/Notes/'+['生活手账','工作笔记'][i]})):value}
       }catch(e){return {ok:false,code:e.code,message:e.message}}
     })
     await page.addInitScript(()=>{
@@ -142,6 +143,35 @@ const assert=require('node:assert/strict')
     await handle.focus();await page.keyboard.press('ArrowLeft')
     assert.equal(await handle.getAttribute('aria-valuenow'),'47')
     assert.match(await page.locator('#preview h1').innerText(),/草稿/)
+    const sourceMode=page.getByRole('button',{name:'源码模式',exact:true})
+    const cm=page.locator('#source-pane .cm-content')
+    const cmHandle=await cm.elementHandle()
+    const sourceWidth=()=>page.locator('#source-pane').evaluate(e=>e.getBoundingClientRect().width)
+    const splitWidth=await sourceWidth()
+    await cm.focus();await page.keyboard.press('Control+Home');await page.keyboard.press('End')
+    await sourceMode.click()
+    assert.equal(await sourceMode.getAttribute('aria-pressed'),'true')
+    assert.equal(await handle.isVisible(),false)
+    assert.equal(await page.locator('#preview').isVisible(),false)
+    assert.ok((await sourceWidth())>splitWidth*1.5)
+    assert.equal(await cmHandle.evaluate(el=>el===document.querySelector('#source-pane .cm-content')),true)
+    await page.keyboard.insertText(' 单栏修改')
+    await cm.getByText(/傍晚.*单栏修改/).waitFor()
+    // A hidden preview should not be rebuilt while typing.
+    await page.waitForTimeout(300)
+    assert.doesNotMatch(await page.locator('#preview h1').textContent(),/单栏修改/)
+    if(process.env.SOURCE_MODE_SCREENSHOT){
+      await page.screenshot({path:process.env.SOURCE_MODE_SCREENSHOT,animations:'disabled'})
+    }
+    await sourceMode.click()
+    assert.equal(await sourceMode.getAttribute('aria-pressed'),'false')
+    await handle.waitFor()
+    assert.equal(await handle.getAttribute('aria-valuenow'),'47')
+    assert.equal(await cmHandle.evaluate(el=>el===document.querySelector('#source-pane .cm-content')),true)
+    await page.locator('#preview h1').getByText(/单栏修改/).waitFor()
+    await page.keyboard.press('Control+z')
+    await page.waitForFunction(()=>!document.querySelector('#preview h1').textContent.includes('单栏修改'))
+
     assert.doesNotMatch(await fs.readFile(first,'utf8'),/草稿/)
     await showNoteTools(page);await page.locator('#save').click()
     await page.getByText('✓ 已保存',{exact:true}).waitFor()

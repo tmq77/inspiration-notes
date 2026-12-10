@@ -193,7 +193,7 @@ const citationDialog=mountCitationDialog({
   api,getProject:()=>project?.id,
   onChange:(entries,id)=>{
     bibliographies.set(id,entries)
-    if(id===project?.id&&mounted?.kind==='split'&&!mounted.manual&&/\[@/.test(draft?.text??'')){
+    if(id===project?.id&&mounted?.kind==='split'&&!mounted.manual&&!mounted.sourceOnly&&/\[@/.test(draft?.text??'')){
       const paper=$('preview')
       if(paper)renderQueue.schedule({record:mounted,paper,text:draft.text})
     }
@@ -236,7 +236,7 @@ async function insertCitation(key){
   return true
 }
 const renderQueue=createPreviewQueue({paint:work=>{
-  if(mounted!==work.record||draft!==work.record.draft||loading||!work.paper.isConnected)return
+  if(mounted!==work.record||work.record.sourceOnly||draft!==work.record.draft||loading||!work.paper.isConnected)return
   work.record.previewText=work.text
   const headings=previewInto(work.paper,work.text)
   const mark=work.record.previewMark
@@ -816,7 +816,7 @@ async function openProject(p,{skipLast=false}={}){
   project=p;rel='';draft=null;mode='visual'
   await identity.load?.(p)
   void refreshCitations(p.id).then(()=>{
-    if(project?.id===p.id&&mounted?.kind==='split'&&!mounted.manual&&/\[@/.test(draft?.text??'')){
+    if(project?.id===p.id&&mounted?.kind==='split'&&!mounted.manual&&!mounted.sourceOnly&&/\[@/.test(draft?.text??'')){
       const paper=$('preview')
       if(paper)renderQueue.schedule({record:mounted,paper,text:draft.text})
     }
@@ -1145,13 +1145,22 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     root.classList.add('split');root.classList.toggle('large-editor',lightEditor)
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
-    left.id='source-pane'
+    left.id='source-pane';right.id='preview-pane'
     const handle=node('div','split-handle');handle.tabIndex=0
     handle.setAttribute('role','separator');handle.setAttribute('aria-label','调整双栏比例')
     handle.setAttribute('aria-controls',left.id);handle.setAttribute('aria-orientation','vertical')
     handle.title='拖动调整双栏比例，双击恢复对半'
     const light=lightEditor,sourceLabel=paneTitle('Markdown 原文','code')
     if(light)sourceLabel.append(node('span','light-editor-tag','大文档模式'))
+    const sourceMode=node('button','source-mode-toggle')
+    sourceMode.type='button'
+    sourceMode.setAttribute('aria-label','源码模式')
+    sourceMode.setAttribute('aria-controls',right.id)
+    sourceMode.setAttribute('aria-pressed','false')
+    sourceMode.title='展开为单栏源码'
+    const sourceModeText=node('span','','源码模式')
+    sourceMode.append(icon('code'),sourceModeText)
+    sourceLabel.append(sourceMode)
     left.append(sourceLabel,source)
     right.append(paneTitle(heavy?'按需预览':'实时预览','preview'),paper);root.append(left,handle,right)
     writingView.connectSplit(root,handle)
@@ -1165,16 +1174,37 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
         record.chapterSync?.invalidate()
         d.edit(update.state.doc.toString())
         if(!record.manual&&update.state.doc.length>=240000)manualPreview()
-        if(!record.manual)renderQueue.schedule({record,paper,text:d.text})
+        if(!record.manual&&!record.sourceOnly)renderQueue.schedule({record,paper,text:d.text})
         else if(previewStatus?.dataset.preview==='ready'){
           previewStatus.textContent='原文已更新，点击按钮重新预览。';previewStatus.dataset.preview='stale'
         }
         navigation.documentChanged();status()
       })
     ]})
-    const record={kind:'split',editor,draft:d,light,manual:false,previewMark:heavy?null:bookmark}
+    const record={kind:'split',editor,draft:d,light,manual:false,sourceOnly:false,previewMark:heavy?null:bookmark}
     if(!heavy)record.chapterSync=mountChapterSync({editor,paper,toggleHost:right.firstElementChild})
     mounted=record
+    sourceMode.onclick=()=>{
+      if(mounted!==record||transitionsBlocked()||loading||failedOpen)return
+      const only=!record.sourceOnly,position=editor.scrollSnapshot()
+      record.sourceOnly=only
+      root.classList.toggle('source-only',only)
+      right.hidden=handle.hidden=only
+      sourceMode.setAttribute('aria-pressed',String(only))
+      sourceMode.title=only?'返回双栏预览':'展开为单栏源码'
+      sourceModeText.textContent=only?'返回双栏':'源码模式'
+      if(only){
+        renderQueue.cancel()
+        record.chapterSync?.destroy();record.chapterSync=null
+      }else if(!record.manual){
+        record.chapterSync=mountChapterSync({editor,paper,toggleHost:right.firstElementChild})
+        right.setAttribute('aria-busy','true')
+        renderQueue.schedule({record,paper,text:d.text},28)
+      }
+      // Same view and document: selection, undo, draft, and the split ratio survive.
+      editor.dispatch({effects:position})
+      editor.focus()
+    }
     inNoteBookmarks.refresh?.()
     function manualPreview(){
       if(record.manual)return
@@ -2510,7 +2540,7 @@ function jumpToHeading(fragment){
   const fixed=isStableHeadingId(fragment)
   const fixedRows=fixed?headingChoices(md.parse(draft.text,{})):null
   if(fixed&&!findHeading(fixedRows,fragment))return false
-  const freshPreview=mounted?.kind!=='split'||mounted.previewText===draft.text
+  const freshPreview=mounted?.kind!=='split'||!mounted.sourceOnly&&mounted.previewText===draft.text
   if(paper&&freshPreview&&jumpRenderedHeading(paper,fragment))return true
   if(paper&&!mounted)return false
   const rows=fixedRows??headingChoices(md.parse(draft.text,{}))
@@ -2591,9 +2621,9 @@ document.addEventListener('auxclick',e=>{
 window.addEventListener('focus',()=>{
   if(project&&!busy)void drawTree()
   const right=$('preview')
-  if(right&&mounted?.kind==='split'&&!mounted.manual&&typeof window.notes.imagePreview==='function')
+  if(right&&mounted?.kind==='split'&&!mounted.manual&&!mounted.sourceOnly&&typeof window.notes.imagePreview==='function')
     for(const image of right.querySelectorAll('[data-note-image]'))showPreviewImage(image,project,rel,draft,true,true)
-  if(mounted?.kind==='split'&&!mounted.manual&&draft?.text.includes('inspiration:include')&&!transitionsBlocked()){
+  if(mounted?.kind==='split'&&!mounted.manual&&!mounted.sourceOnly&&draft?.text.includes('inspiration:include')&&!transitionsBlocked()){
     const paper=$('preview')
     if(paper&&mounted.previewText===draft.text)decorateReferences(paper,{projectId:project.id,path:rel,text:draft.text},true,()=>paper.isConnected&&mounted?.previewText===draft?.text)
   }

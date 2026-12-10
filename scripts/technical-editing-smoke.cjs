@@ -114,6 +114,16 @@ const assert=require('node:assert/strict')
         assert.equal(await fs.readFile(path.join(root,name),'utf8'),files.find(f=>f.name===name).text)
         assert.ok(await page.locator('#outline').isHidden())
       }
+      if(name==='5120KB.md'){
+        const view=await source.elementHandle()
+        const toggle=button('源码模式')
+        await toggle.click()
+        assert.equal(await toggle.getAttribute('aria-pressed'),'true')
+        assert.equal(await button('预览光标附近').isVisible(),false)
+        await toggle.click()
+        assert.equal(await view.evaluate(e=>e===document.querySelector('#source-pane .cm-content')),true)
+        assert.equal(await button('预览光标附近').isVisible(),true)
+      }
       await button('预览光标附近').click()
       await page.locator('#preview').getByText(/末行唯一关键字/).waitFor()
       await page.getByText(/局部预览 · 第/).waitFor()

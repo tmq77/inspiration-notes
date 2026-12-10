@@ -106,6 +106,11 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
       if(await page.locator('#split').getAttribute('aria-pressed')!=='true')await page.locator('#split').click()
       await preview.locator('.note-footnotes li').nth(1).waitFor()
       await page.screenshot({path:process.env.MD_ANNOTATION_SCREENSHOT,animations:'disabled'})
+      if(process.env.SOURCE_MODE_SCREENSHOT){
+        await page.getByRole('button',{name:'源码模式',exact:true}).click()
+        await page.locator('#preview').waitFor({state:'hidden'})
+        await page.screenshot({path:process.env.SOURCE_MODE_SCREENSHOT,animations:'disabled',clip:{x:0,y:0,width:1280,height:570}})
+      }
     }
     assert.deepEqual(errors,[])
     console.log('PASS editable annotations in visual mode; untouched comments on disk; working preview links and clean HTML export')

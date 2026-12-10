@@ -6,7 +6,8 @@
 .window[data-paper-width="narrow"] .paper{padding-inline:clamp(19px,4vw,39px)}
 .window[data-paper-width="wide"] .paper{padding-inline:clamp(18px,3vw,41px)}
 .window[data-focus-mode="true"]{grid-template-columns:minmax(0,1fr)}
-.window[data-focus-mode="true"] :is(.sidebar,#outline,#outline-toggle){display:none}
+.window[data-focus-mode="true"] > .sidebar,
+.window[data-focus-mode="true"] :is(#outline,#outline-toggle){display:none}
 .window[data-focus-mode="true"] .editor-stage{grid-template-columns:minmax(0,1fr)}
 #focus-toggle[aria-pressed=true]{background:var(--active);color:var(--accent);border-color:var(--control-edge)}
 .width-control{position:relative;min-width:0}

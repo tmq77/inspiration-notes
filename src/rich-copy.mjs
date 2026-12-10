@@ -1,10 +1,11 @@
 import MarkdownIt from 'markdown-it'
 import {editorViewCtx,serializerCtx} from '@milkdown/kit/core'
 import {documentBlocks} from './document-blocks.mjs'
+import {markdownInlineInk} from './inline-ink-model.mjs'
 import {markdownInlineExtensions} from './inline-extensions.mjs'
 
 const maxSource=200000
-const md=new MarkdownIt({html:false}).use(markdownInlineExtensions).use(documentBlocks)
+const md=new MarkdownIt({html:false}).use(markdownInlineExtensions).use(documentBlocks).use(markdownInlineInk)
 const escape=md.utils.escapeHtml
 const escapeText=s=>escape(s).replace(/\u0000/g,'�')
 const portableHref=s=>{
@@ -17,6 +18,7 @@ const portableHref=s=>{
 const omitted=new Set(['note_frontmatter','note_document_toc','note_stable_anchor','note_footnote_section','note_footnote_ref','note_unused_footnote'])
 for(const type of omitted)md.renderer.rules[type]=()=>''
 
+md.renderer.rules.note_ink_open=md.renderer.rules.note_ink_close=()=>''
 md.renderer.rules.image=(a,i)=>escapeText(a[i].content)
 md.renderer.rules.text=(a,i)=>escapeText(a[i].content)
 for(const type of ['code_block','fence'])md.renderer.rules[type]=(a,i)=>'<pre><code>'+escapeText(a[i].content)+'</code></pre>\n'

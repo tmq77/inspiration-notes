@@ -32,3 +32,10 @@ test('only narrowly allowed HTML and safe HTTP(S) anchors cross clipboard bridge
  assert.throws(()=>native.writeRichClipboard(clipboard,null),{code:'INVALID'})
  assert.deepEqual(writes,[])
 })
+
+test('standalone inline ink copies readable text without internal markup',()=>{
+ const data=richMarkdownClipboard('<mark data-note-ink="circle" data-note-ink-color="violet">重点 &#38; 笔记</mark>')
+ assert.equal(data.text,'重点 & 笔记')
+ assert.equal(data.html,'<p>重点 &amp; 笔记</p>')
+ assert.equal(native.writeRichClipboard({write:()=>{}},data),true)
+})

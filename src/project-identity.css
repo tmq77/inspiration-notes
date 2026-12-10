@@ -1,0 +1,59 @@
+/* Identifiers are scoped to the sidebar and tabs. Never change the editor's theme tokens. */
+.sidebar[data-project-tint] :is(.row[aria-current=true],.favorite-row[aria-current=true]){
+  background:color-mix(in srgb,var(--project-tint) 13%,var(--sidebar,var(--raised)));
+  color:var(--ink);
+  box-shadow:inset 2px 0 0 color-mix(in srgb,var(--project-tint) 65%,black);
+}
+#tabs[data-project-tint] .paper-tab[data-active=true]{
+  color:var(--ink);
+  box-shadow:inset 0 2px color-mix(in srgb,var(--project-tint) 68%,black);
+}
+:is(.project,.project-choice)>.badge[data-project-tint],.project-heading>.badge[data-project-tint],[data-project-tint].project-identity-preview .badge{
+  background:color-mix(in srgb,var(--project-tint) 16%,white);
+  color:color-mix(in srgb,var(--project-tint) 44%,#181818);
+}
+.project-heading.has-project-identity{
+  display:grid;grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto;
+  column-gap:9px;align-items:center
+}
+.project-identity-head-badge{grid-row:span 2;width:33px;height:33px;border-radius:9px}
+.project-identity-head-badge .icon,.project-choice .badge .icon{width:16px;height:16px}
+.project-identity-pins{margin-block-end:7px}
+.project-identity-pin-row .icon{align-self:start;margin-top:2px}
+.project-identity-open.open-folder{border:0;margin-top:0}
+.project-identity-dialog{
+  width:min(500px,calc(100vw - 27px));max-height:calc(100dvh - 26px);overflow:auto;
+  padding:19px;border:1px solid var(--line);border-radius:16px;color:var(--ink);background:var(--raised)
+}
+.project-identity-dialog:modal{overscroll-behavior:contain}
+.project-identity-dialog::backdrop{overscroll-behavior:contain;overflow:hidden}
+.project-identity-form{display:grid;gap:13px}
+.project-identity-form h2,.project-identity-form p{margin:0}
+.project-identity-form h2{font-size:19px}
+.project-identity-hint{color:var(--muted);overflow-wrap:anywhere}
+.project-identity-preview{
+  min-width:0;display:flex;gap:9px;align-items:center;padding:9px 11px;
+  background:var(--wash);border:1px solid var(--line);border-radius:11px
+}
+.project-identity-preview strong{margin-inline-end:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-identity-preview-label{color:var(--muted);font-size:11px;align-self:center}
+.project-identity-choices{display:flex;flex-wrap:wrap;gap:6px;min-width:0;margin:0;padding:0;border:0}
+.project-identity-choices legend{font-weight:650;margin:0 0 5px;font-size:13px;padding:0}
+.project-identity-option{
+  position:relative;min-height:33px;display:inline-flex;gap:5px;align-items:center;
+  padding:5px 7px;border:1px solid var(--control-edge);border-radius:8px;background:var(--raised);color:var(--ink);font-size:12px;cursor:pointer
+}
+.project-identity-option input{position:absolute;width:1px;height:1px;padding:0;margin:0;opacity:0}
+.project-identity-option:has(:checked){background:var(--active);border-color:var(--accent);color:var(--accent-strong)}
+.project-identity-option:has(:checked)::after{content:'✓';font-weight:bold}
+.project-identity-option:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.project-identity-choice-icon{width:15px;height:15px;display:grid;place-items:center;font-size:10px;font-weight:700}
+.project-identity-choice-icon>.icon{width:14px;height:14px}
+.project-identity-color{width:12px;height:12px;border:1px solid var(--control-edge);border-radius:50%;background:var(--swatch,var(--accent))}
+.project-identity-custom{display:flex;align-items:center;gap:7px}
+.project-identity-custom input{max-width:105px;margin:0;font-variant-numeric:tabular-nums}
+#project-identity-error:empty{display:none}
+@media(forced-colors:active){
+  #tabs[data-project-tint] .paper-tab[data-active=true]{border-top:2px solid Highlight}
+  .sidebar[data-project-tint] :is(.row[aria-current=true],.favorite-row[aria-current=true]){border-inline-start:2px solid Highlight}
+}

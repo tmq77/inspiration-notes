@@ -1,0 +1,24 @@
+.inline-ink-toolbar{
+  position:fixed;inset:auto;margin:0;padding:9px;
+  background:var(--raised,#fff);color:var(--ink,#292537);border:1px solid var(--line,#dad5df);
+  border-radius:12px;box-shadow:0 9px 28px var(--shadow,#24163f23);
+  max-width:calc(100vw - 16px);min-width:148px;
+  font:12px/1.3 system-ui,sans-serif;
+}
+.inline-ink-toolbar:popover-open{display:grid;gap:7px}
+.inline-ink-caption{font-weight:650;padding-inline:3px}
+.inline-ink-options,.inline-ink-swatches{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.inline-ink-options button,.inline-ink-remove{
+  display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 7px;
+  border:1px solid var(--control-edge,#d3cedd);border-radius:7px;background:var(--wash,#f7f5fa);
+  color:inherit;
+}
+.inline-ink-options button:hover,.inline-ink-remove:hover:not(:disabled){background:var(--active,#ebe4f7)}
+.inline-ink-options mark{font-weight:650}
+.inline-ink-color{
+  width:28px;height:28px;border:1px solid var(--control-edge,#c8c3d0);border-radius:50%;padding:0;
+  background:var(--note-ink-fill);color:var(--note-ink-stroke);
+}
+.inline-ink-color[aria-pressed=true]::after{content:'✓';font-weight:bold}
+.inline-ink-remove{justify-self:start}
+.inline-ink-toolbar button:focus-visible{outline:2px solid var(--accent,#674296);outline-offset:2px}

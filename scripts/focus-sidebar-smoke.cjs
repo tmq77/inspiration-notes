@@ -1,0 +1,96 @@
+const {chromium}=require('playwright')
+const {createServer}=require('node:http')
+const {Workspace}=require('../src/workspace.cjs')
+const fs=require('node:fs/promises')
+const path=require('node:path')
+const os=require('node:os')
+const assert=require('node:assert/strict')
+
+;(async()=>{
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'inspiration-sidebar-')),folder=path.join(tmp,'山野图书馆')
+  const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
+  const server=createServer(async(req,res)=>{
+    const local=path.resolve(dist,req.url==='/'?'index.html':'.'+req.url)
+    if(!local.startsWith(dist+path.sep))return res.writeHead(404).end()
+    try{
+      res.setHeader('Content-Type',{'.html':'text/html','.css':'text/css','.js':'text/javascript'}[path.extname(local)]||'application/octet-stream')
+      res.end(await fs.readFile(local))
+    }catch{res.writeHead(404).end()}
+  })
+  let browser
+  try{
+    await fs.mkdir(path.join(folder,'阅读札记'),{recursive:true})
+    await fs.writeFile(path.join(folder,'阅读札记','窗边的书.md'),'# 窗边的书\n\n雨天读书，记两句话。')
+    await fs.writeFile(path.join(folder,'书架计划.md'),'# 书架计划\n\n月底前整理出一个小小的科普专区。\n\n## 下周行动\n\n给新书贴标签，再请大家投票选下一本。')
+    await fs.writeFile(path.join(folder,'读书会备忘.md'),'# 读书会备忘\n\n周四傍晚，带一本想推荐的书来。\n\n- 留十五分钟自由交流。')
+    const ws=new Workspace(path.join(tmp,'settings.json'))
+    await ws.add(folder)
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+    browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-gpu']}:{})
+    const page=await browser.newPage({viewport:{width:1260,height:800},reducedMotion:'reduce'})
+    page.setDefaultTimeout(9000)
+    const errors=[],calls=[];page.on('pageerror',e=>errors.push(e.message))
+    let pendingRead,releaseRead
+    await page.exposeFunction('notesSmoke',async(method,args)=>{
+      calls.push([method,args])
+      if(method==='read'&&pendingRead===args[1])await new Promise(resolve=>{releaseRead=resolve})
+      try{return {ok:true,value:await ws[method](...args)}}
+      catch(e){return {ok:false,code:e.code,message:e.message}}
+    })
+    await page.addInitScript(()=>{
+      window.notes=Object.fromEntries(['projects','open','list','mkdir','create','read','save','image','relocate','notePaths'].map(k=>[k,(...a)=>window.notesSmoke(k,a)]))
+      window.notes.dirty=()=>{}
+    })
+    await page.goto('http://127.0.0.1:'+server.address().port)
+    const selected=page.locator('#tree-files [title="书架计划.md"]'),second=page.locator('#tree-files [title="读书会备忘.md"]')
+    await selected.click()
+    const heading=page.locator('.ProseMirror h1')
+    await heading.getByText('书架计划',{exact:true}).waitFor()
+    const paper=page.locator('#editor .paper')
+    const sidebar=page.locator('.window > .sidebar'),card=page.locator('#focus-sidebar-preview')
+    await page.locator('#focus-toggle').click()
+    await sidebar.waitFor({state:'hidden'})
+    const before=await paper.boundingBox()
+    await page.mouse.move(3,300)
+    await sidebar.waitFor({state:'visible'})
+    assert.deepEqual(await paper.boundingBox(),before,'edge overlay must not reflow paper')
+    await second.hover()
+    await card.getByText('周四傍晚，带一本想推荐的书来。',{exact:true}).waitFor()
+    assert.deepEqual(await paper.boundingBox(),before)
+    assert.equal(await second.getAttribute('aria-describedby'),'focus-sidebar-preview')
+    await card.hover()
+    await page.waitForTimeout(240)
+    assert.equal(await card.isVisible(),true,'preview remains readable when hovered')
+    if(process.env.EVIDENCE_DIR)await page.screenshot({path:path.join(process.env.EVIDENCE_DIR,'097-floating-sidebar.png'),animations:'disabled'})
+    await page.mouse.move(1000,380)
+    await sidebar.waitFor({state:'hidden'})
+    assert.equal(await heading.innerText(),'书架计划')
+
+    await page.keyboard.press('Control+\\')
+    await sidebar.waitFor({state:'visible'})
+    const dir=page.locator('#tree-files [title="阅读札记"]')
+    await dir.hover()
+    await card.getByText('窗边的书.md',{exact:true}).waitFor()
+    await page.keyboard.press('Escape')
+    await sidebar.waitFor({state:'hidden'})
+    assert.equal(await page.locator('.window').getAttribute('data-focus-mode'),'true','close only peeking layer, not focus mode')
+
+    pendingRead='读书会备忘.md'
+    const initialReads=calls.filter(([method,args])=>method==='read'&&args[1]===pendingRead).length
+    await page.mouse.move(3,350);await sidebar.waitFor({state:'visible'});await second.hover()
+    for(let i=0;i<100&&!releaseRead;i++)await new Promise(resolve=>setTimeout(resolve,20))
+    assert.equal(typeof releaseRead,'function','preview uses deferred project-local read')
+    assert.equal(calls.filter(([method,args])=>method==='read'&&args[1]===pendingRead).length,initialReads+1)
+    await dir.hover()
+    await card.getByText('窗边的书.md',{exact:true}).waitFor()
+    pendingRead=null;releaseRead()
+    await page.waitForTimeout(80)
+    assert.equal(await card.getByText('读书会备忘').count(),0,'stale note preview cannot displace current folder preview')
+    await second.click()
+    await sidebar.waitFor({state:'hidden'})
+    await heading.getByText('读书会备忘',{exact:true}).waitFor()
+    assert.equal(await page.locator('.window').getAttribute('data-focus-mode'),'true')
+    assert.deepEqual(errors,[])
+    console.log('PASS: focus sidebar edge and keyboard, no paper reflow, local note/folder previews, stale cancellation and real file navigation.')
+  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));await fs.rm(tmp,{recursive:true,force:true})}
+})().catch(e=>{console.error(e);process.exitCode=1})

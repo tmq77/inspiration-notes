@@ -76,3 +76,46 @@ export function captureVisualTableChart(view,scope){
     view.dispatch(tr.scrollIntoView());return true
   }}
 }
+
+// Move immutable nodes, not copied display text, so every mark and column
+// alignment travels with its cell. The leading row is the Markdown header.
+export function moveVisualTable(view,pos,table,axis,from,to){
+  const {state}=view, {doc}=state
+  if(!view.editable||!Number.isInteger(pos)||pos<0||doc.nodeAt(pos)!==table||table.type.name!=='table')return false
+  const map=TableMap.get(table),source=cellRows({map,table})
+  const rowAxis=axis==='row'
+  if(!source||!rowAxis&&axis!=='column'||!Number.isInteger(from)||!Number.isInteger(to))return false
+  const low=rowAxis?1:0,end=rowAxis?map.height:map.width
+  if(from<low||from>=end||to<low||to>=end||from===to)return false
+  function move(items){
+    const out=items.slice(),[selected]=out.splice(from,1)
+    out.splice(to,0,selected)
+    return out
+  }
+  const before=Array.from({length:map.height},(_,i)=>table.child(i))
+  const rows=rowAxis?move(before):before.map((row,i)=>row.type.createChecked(row.attrs,move(source[i]),row.marks))
+  const next=table.type.createChecked(table.attrs,rows,table.marks)
+  const start=pos+1
+  const tr=closeHistory(state.tr).replaceWith(pos,pos+table.nodeSize,next)
+  const nextMap=TableMap.get(next)
+  const oldHead=state.selection.$head
+  let row=0,column=0
+  // Keep the caret in the corresponding cell where possible.
+  for(let i=oldHead.depth;i>0;i--){
+    if(oldHead.node(i).type.spec.tableRole==='cell'||oldHead.node(i).type.spec.tableRole==='header_cell'){
+      const offset=oldHead.before(i)-start
+      if(map.map.includes(offset)){
+        const old=map.findCell(offset);row=old.top;column=old.left
+      }
+      break
+    }
+  }
+  if(rowAxis)row=to
+  else column=to
+  const cursor=start+nextMap.map[row*map.width+column]+2
+  tr.setSelection(Selection.near(tr.doc.resolve(cursor),1))
+  view.dispatch(tr.scrollIntoView())
+  // Keep typing immediately after the move in a separate undo group.
+  view.dispatch(closeHistory(view.state.tr))
+  return true
+}

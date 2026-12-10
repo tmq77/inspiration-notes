@@ -1,3 +1,4 @@
+import {applyImageGeometry,imageDataDimensions,imageDimensions} from './image-geometry.mjs'
 import {isolateHistory} from '@codemirror/commands'
 import {closeHistory} from '@milkdown/kit/prose/history'
 import {Plugin,NodeSelection} from '@milkdown/kit/prose/state'
@@ -22,7 +23,7 @@ export function applyImageSizing(root,text){
   }
 }
 
-export function installVisualImageSizing(editor){
+export function installVisualImageSizing(editor,{getStagedImage=()=>null}={}){
   let decoratedDoc,decorations
   editor.editor.use($prose(()=>new Plugin({
     props:{decorations(state){
@@ -40,6 +41,12 @@ export function installVisualImageSizing(editor){
           const {alt}=imageAltSize(n.attrs.alt)
           if(alt!==(n.attrs.alt??''))attrs['data-note-clean-alt']=alt
         }
+        const staged=getStagedImage(n.attrs.src)
+        const geometry=staged&&(staged.geometry??imageDimensions(staged.bytes))
+        if(geometry){
+          attrs['data-note-natural-width']=String(geometry.width)
+          attrs['data-note-natural-height']=String(geometry.height)
+        }
         if(Object.keys(attrs).length)items.push(Decoration.node(p,p+n.nodeSize,attrs))
         return false
       })
@@ -48,9 +55,17 @@ export function installVisualImageSizing(editor){
       return decorations
     }},
     view(view){
+      const sources=new WeakMap()
       const clean=img=>{
         const wrapper=img.closest('[data-note-clean-alt]')
         if(wrapper&&img.alt!==wrapper.dataset.noteCleanAlt)img.alt=wrapper.dataset.noteCleanAlt
+        const src=img.getAttribute('src')??'',staged=img.closest('[data-note-natural-width]')
+        const width=staged?.dataset.noteNaturalWidth,height=staged?.dataset.noteNaturalHeight
+        const previous=sources.get(img)
+        if(previous?.src===src&&previous.width===width&&previous.height===height)return
+        sources.set(img,{src,width,height})
+        const geometry=staged?{width:Number(width),height:Number(height)}:imageDataDimensions(src)
+        if(!applyImageGeometry(img,geometry)&&previous){img.removeAttribute('width');img.removeAttribute('height')}
       }
       const observer=new MutationObserver(records=>{
         for(const record of records){
@@ -62,7 +77,7 @@ export function installVisualImageSizing(editor){
         }
       })
       view.dom.querySelectorAll('img').forEach(clean)
-      observer.observe(view.dom,{subtree:true,childList:true,attributes:true,attributeFilter:['alt']})
+      observer.observe(view.dom,{subtree:true,childList:true,attributes:true,attributeFilter:['alt','src']})
       return {destroy:()=>observer.disconnect()}
     }
   })))

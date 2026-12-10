@@ -77,6 +77,12 @@ import './draft-rescue.css'
 import './templates.css'
 import './scrollbars.css'
 import {createTemplateManager,createTemplatePicker} from './template-panels.mjs'
+import {createVisualSyncQueue} from './visual-sync-queue.mjs'
+import {mountProjectIdentity} from './project-identity.mjs'
+import {mountTableDrag} from './table-drag.mjs'
+import {mountFocusSidebar} from './focus-sidebar.mjs'
+import {markdownInlineInk,installInlineInk,mountInlineInk} from './inline-ink.mjs'
+import {setLocalImageSource} from './image-geometry.mjs'
 import { DraftBackups,serializeBackup,fromBackup } from './draft-backups.mjs'
 import { createRecoveryPanel } from './recovery-panel.mjs'
 import { saveBatch } from './save-batch.mjs'
@@ -106,7 +112,7 @@ import './toolbar.css'
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 mountToolbarTips(document.getElementById('doc-actions'),document.getElementById('doc-action-tip'))
 $('brandmark').innerHTML=brandSvg
-const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(installFlowchartFence).use(installCodeLineHighlightFence).use(markdownCallouts).use(documentBlocks).use(citationMarkdown).use(markdownInlineExtensions)
+const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(installFlowchartFence).use(installCodeLineHighlightFence).use(markdownCallouts).use(documentBlocks).use(citationMarkdown).use(markdownInlineExtensions).use(markdownInlineInk)
 watchPlots($('editor'),{
   copyImage:window.notes.copyPlotImage?data=>api('copyPlotImage',data):null,
   editPlot:editGraph,
@@ -114,7 +120,7 @@ watchPlots($('editor'),{
   anchors:source=>getWizardAnchors(stripPlotLabels(source))
 })
 watchFlowcharts($('editor'))
-const rawScan=new MarkdownIt({html:true}).use(documentBlocks)
+const rawScan=new MarkdownIt({html:true}).use(documentBlocks).use(markdownInlineInk)
 const imageRule=md.renderer.rules.image
 md.renderer.rules.image=(tokens,i,...args)=>{
   const token=tokens[i];imageSizingToken(token);token.attrSet('data-note-image',token.attrGet('src')||'');token.attrSet('src','')
@@ -294,6 +300,11 @@ mountOutlineSort({
 mountOutlineExport({list:$('outline-list'),blocked:()=>transitionsBlocked()||Boolean(mounted?.manual)||loading||failedOpen||composing,
   onExport:(line,trigger)=>{trigger.focus({preventScroll:true});openNoteExport(line)}})
 const writingView=createWritingView({$,root:document,preserve:navigation.preserveViewport})
+const focusSidebar=mountFocusSidebar({root:document,scope:()=>project?.id,blocked:()=>transitionsBlocked(),
+  read:(id,file)=>api('read',id,file),list:(id,dir)=>api('list',id,dir)})
+const identity=mountProjectIdentity({storage,sidebar:$('tree'),tabs:$('tabs'),pinnedBefore:$('favorites'),closeProjectMenu:hideProjectMenu,blocked:transitionsBlocked,
+  onOpen:file=>openTreeNote(file),onMenu:(button,item)=>bindRowMenu(button,item,{tab:true}),
+  onChange:()=>{paintProject();identity.paintPins(project,rel)},notify:notice})
 const quick=createQuickOpen({
   $,getProject:()=>project,index:id=>api('notePaths',id),recents:id=>noteNavigation.recent(id),
   allowed:()=>!transitionsBlocked(),
@@ -350,18 +361,37 @@ async function api(name,...args){
 }
 function notice(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4800)}
 function node(tag,klass,label){const n=document.createElement(tag);if(klass)n.className=klass;if(label)n.textContent=label;return n}
-function sync(){
-  const record=mounted
-  if(record?.kind==='visual'&&draft===record.draft){
-    // The Milkdown listener can arrive after the user switches mode/save.
-    // ProseMirror's document is already current; never gate on that callback.
-    const doc=record.editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
-    if(doc===record.syncedDoc)return
-    const text=record.editor.getMarkdown()
-    record.syncedDoc=doc
-    if(text!==draft.text){draft.edit(text);navigation.documentChanged()}
-    status()
+const visualSync=createVisualSyncQueue({
+  current:()=>mounted?.kind==='visual'&&draft===mounted.draft?mounted:null,
+  blocked:()=>composing,
+  write:flushVisual
+})
+function flushVisual(record){
+  // At save/navigation/replacement boundaries, read the current ProseMirror
+  // document, whether or not Milkdown's updated notification has arrived.
+  const doc=record.editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
+  if(doc===record.syncedDoc){
+    if(record.pendingPaint){record.pendingPaint=false;status()}
+    return
   }
+  const text=record.editor.getMarkdown()
+  record.syncedDoc=doc;record.pendingPaint=false
+  if(text!==draft.text){draft.edit(text);navigation.documentChanged()}
+  status()
+}
+function sync(){return visualSync.flush()}
+function noteVisualChange(record){
+  if(!visualSync.note(record))return
+  record.pendingPaint=true
+  if(!saving){
+    $('status').textContent='● 未保存'
+    $('status').dataset.dirty='true'
+  }
+  if(!composing&&!busy&&!saving&&!imagePending&&!loading&&!failedOpen){
+    $('save').disabled=false
+    $('save-all').disabled=false
+  }
+  window.notes.dirty?.(true)
 }
 function refreshWordStats(){
   if(!draft){wordStats.update(null,'');return}
@@ -390,16 +420,17 @@ function refreshWordStats(){
 }
 function status(){
   refreshWordStats()
-  $('status').textContent=saving?'正在保存…':draft?.dirty?'● 未保存':draft?'✓ 已保存':'未打开笔记'
-  $('status').dataset.dirty=String(Boolean(draft?.dirty))
-  window.notes.dirty?.(Boolean(tabs.dirty().length||saving||imagePending))
+  const pending=visualSync.has(mounted),dirty=Boolean(draft?.dirty||pending)
+  $('status').textContent=saving?'正在保存…':dirty?'● 未保存':draft?'✓ 已保存':'未打开笔记'
+  $('status').dataset.dirty=String(dirty)
+  window.notes.dirty?.(Boolean(tabs.dirty().length||pending||saving||imagePending))
   $('project').disabled=$('open').disabled=busy||saving||Boolean(imagePending)
   observeDraft(project?.id,rel,draft)
   paintTabs();paintHistory()
   $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
   $('export-note').disabled=!window.notes.exportDocument||!draft||busy||saving||Boolean(loading||failedOpen||exporting)
-  $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!draft.dirty
-  $('save-all').disabled=!project||busy||saving||Boolean(loading||failedOpen||imagePending)||!tabs.dirty(project.id).length
+  $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!dirty
+  $('save-all').disabled=!project||busy||saving||Boolean(loading||failedOpen||imagePending)||!pending&&!tabs.dirty(project.id).length
   const external=draft&&externalChanges.get(draft)
   $('external-note-check').hidden=!external
   $('external-note-check').textContent=external==='changed'?'比较磁盘版本':'原文件有变动 · 查看'
@@ -424,7 +455,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return composing||identity.isOpen()||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -482,6 +513,7 @@ function paintProject(){
   if(!project)b.querySelector('.badge').append(icon('root'))
   b.setAttribute('aria-label',project?'切换项目：'+project.name:'切换项目')
   b.title=project?.root||'切换项目'
+  identity.paint(project)
   const location=displayPath(project,selected)
   for(const [key,label] of [['folder','新建文件夹'],['note','新建笔记']]){
     $(key).title=location?label+'：'+location:label
@@ -497,6 +529,7 @@ function showProjectMenu(){
     const b=node('button','project-choice');b.type='button';b.title=p.root
     const label=node('span');label.append(node('strong','',p.name),node('small','',p.root))
     b.append(node('span','badge',p.name.slice(0,1).toUpperCase()),label)
+    identity.badge(b.querySelector('.badge'),p)
     if(p.id===project?.id){b.setAttribute('aria-current','true');b.append(icon('check'))}
     b.onclick=()=>{hideProjectMenu(true);requestProject(p)}
     return b
@@ -607,7 +640,7 @@ treeFilterInput.addEventListener('keydown',event=>{
 })
 $('tree-filter-clear').onclick=()=>{resetTreeFilter();treeFilterInput.focus();void drawTree()}
 async function drawTree(){
-  const epoch=++treeEpoch,p=project;paintProject();paintFavorites();paintHistory()
+  const epoch=++treeEpoch,p=project;paintProject();paintFavorites();paintHistory();identity.paintPins(p,rel)
   $('project-reveal').hidden=!p
   $('tree-filter').hidden=!p||typeof window.notes.notePaths!=='function'
   if(treeFilterProject!==p?.id){treeFilterProject=p?.id;resetTreeFilter()}
@@ -861,7 +894,7 @@ function previewInto(root,text,mathBudget){
     isCurrent:()=>draft===d&&project===p&&rel===file})
   for(const img of root.querySelectorAll('[data-note-image]')){
     img.removeAttribute('src')
-    void assetFor(p,file,img.dataset.noteImage,d).then(url=>{if(url&&img.isConnected)img.src=url})
+    void assetFor(p,file,img.dataset.noteImage,d).then(url=>{if(url&&img.isConnected)setLocalImageSource(img,url,d?.images.get(img.dataset.noteImage)?.geometry)})
   }
   if(p&&file&&text.includes('inspiration:include'))
     decorateReferences(root,{projectId:p.id,path:file,text},!mounted?.manual&&Boolean(mounted),()=>draft===d&&project===p&&rel===file&&(mounted?.manual||d.text===text))
@@ -888,6 +921,7 @@ function captureInsertion(record,e){
     const editor=record.editor,state=editor.state
     const index=pos?editor.posAtCoords({x:pos.left,y:pos.top}):state.selection.main.head
     return (batch)=>{
+      if(pos&&(editor.state.doc!==state.doc||index==null))return false
       const at=editor.state.doc===state.doc&&index!=null?index:editor.state.selection.main.head
       const before=at>0&&editor.state.doc.sliceString(at-1,at)!=='\n'?'\n\n':''
       const after=at<editor.state.doc.length?'\n\n':''
@@ -903,6 +937,7 @@ function captureInsertion(record,e){
     const view=ctx.get(editorViewCtx),state=view.state
     const location=pos?view.posAtCoords(pos)?.pos:state.selection.head
     return (batch)=>{
+      if(pos&&(view.state.doc!==state.doc||location==null))return false
       const at=view.state.doc===state.doc&&location!=null?location:view.state.selection.head
       const $at=view.state.doc.resolve(at)
       const nodeType=view.state.schema.nodes.image
@@ -930,7 +965,7 @@ async function stageEditorImages(files,e={type:'annotation'}){
     batch=await prepareImages(files,d.images)
     if(mounted!==record||draft!==d)throw new Error('编辑区域已切换，请重新插入图片。')
     for(const a of batch)d.images.set(a.src,a)
-    if(apply(batch)===false)throw new Error('原表已变更，请关闭窗口后重新出图。')
+    if(apply(batch)===false)throw new Error(e.type==='drop'?'拖放位置已变化，请把图片重新拖到正文。':'原表已变更，请关闭窗口后重新出图。')
     if(record.kind==='visual')sync()
     notice(batch.length===1?'已插入图片，保存后写入本地。':'已插入 '+batch.length+' 张图片，保存后写入本地。')
   }catch(err){
@@ -1086,20 +1121,21 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
       }
     }}}
   const editor=new Crepe(config)
-  installVisualImageSizing(editor)
+  installVisualImageSizing(editor,{getStagedImage:src=>d.images.get(src)})
   installCalloutEditor(editor)
   installStableHeadingEditor(editor)
   installChapterFolds(editor)
   editor.editor.use(visualHeadingNumbers(()=>numberHeadings.checked))
   installVisualCodeLineHighlights(editor)
   await installInlineEditor(editor)
+  installInlineInk(editor)
   editor.editor.use(codeBlockDefaultPlugin(()=>codePrefs.get().defaultLanguage))
   let live=false
   const record={kind:'visual',editor,draft:d,syncedDoc:null,codeBundle}
-  editor.on(listener=>listener.updated(()=>{
-    if(live&&mounted===record)sync()
-  }).stateUpdated((_ctx,state,prev)=>{
-    if(live&&mounted===record&&!state.selection.eq(prev.selection))refreshWordStats()
+  editor.on(listener=>listener.stateUpdated((_ctx,state,prev)=>{
+    if(!live||mounted!==record)return
+    if(state.doc!==prev.doc)noteVisualChange(record)
+    else if(!composing&&!visualSync.has(record)&&!state.selection.eq(prev.selection))refreshWordStats()
   }))
   try{
     await editor.create()
@@ -1127,7 +1163,7 @@ async function writeTab(p,tab){
   status()
 }
 async function save(){
-  if(closingRequested||busy||saving||loading||failedOpen||!draft||!project||imagePending===draft)return
+  if(composing||closingRequested||busy||saving||loading||failedOpen||!draft||!project||imagePending===draft)return
   sync();if(!draft.dirty)return
   const tab=tabs.find(project.id,rel),p=project
   if(!tab)return
@@ -1175,6 +1211,7 @@ function dismissManagementMenu(restore=false){
   menuAnchor=null
 }
 function bindRowMenu(anchor,item,options){
+  anchor.dataset.peekType=item.type
   anchor.oncontextmenu=e=>{e.preventDefault();openManagementMenu(item,anchor,e.clientX,e.clientY,options)}
   anchor.onkeydown=e=>{
     if(e.key==='F2'&&!options?.tab){e.preventDefault();beginManagement('rename',item)}
@@ -1218,6 +1255,7 @@ function openManagementMenu(item,anchor,x,y,{tab=false,root=false}={}){
     action('重命名','pen',()=>beginManagement('rename',item),'F2')
     action('移动到…','folder',()=>beginManagement('move',item))
   }
+  if(root){section('项目');action('项目外观…','palette',()=>identity.open(p))}
   if(item.type==='dir'){
     section('笔记')
     action('从模板新建','template',()=>templatePicker.open(p,item.rel))
@@ -1225,6 +1263,7 @@ function openManagementMenu(item,anchor,x,y,{tab=false,root=false}={}){
   }
   if(item.type==='file'){
     section('笔记')
+    action(identity.hasPin(p,item.rel)?'取消置顶':'置顶笔记','bookmark',()=>identity.togglePin(p,item.rel))
     const saved=noteNavigation.containsFavorite(p.id,item.rel)
     action(saved?'取消收藏':'收藏笔记','star',()=>{noteNavigation.toggleFavorite(p.id,item.rel);paintFavorites()})
     action('在目录中定位','focus',()=>void locateInTree(p,item.rel))
@@ -1283,6 +1322,7 @@ async function manageItem(kind,name){
   reading.remap(project.id,old,next);tabs.remap(project.id,old,next);noteNavigation.remap(project.id,old,next)
   noteTags.refresh({rescan:true})
   inNoteBookmarks.remap(project.id,old,next)
+  identity.remap(project,old,next)
   const lift=key=>within(key,old)?next+key.slice(old.length):key
   expanded=new Set([...expanded].map(lift))
   const affectsNote=rel&&within(rel,old)
@@ -1879,6 +1919,8 @@ const editorContext=mountEditorContext({
   clipboard:{write:text=>api('copyText',text),read:()=>api('readEditorClipboard'),rich:typeof window.notes.copyRichText==='function'},
   onChange:()=>sync(),notify:notice
 })
+mountTableDrag({root:$('editor'),current:()=>mounted,blocked:transitionsBlocked,onChange:sync})
+mountInlineInk({root:$('editor'),current:()=>mounted,blocked:transitionsBlocked,onChange:sync,notify:notice,md})
 function hideFormat(){
   $('format-menu').hidden=true;$('format').setAttribute('aria-expanded','false')
 }
@@ -2005,8 +2047,13 @@ $('format-menu').addEventListener('keydown',e=>{
 })
 window.addEventListener('resize',hideFormat)
 window.addEventListener('compositionstart',()=>{composing=true},true)
-window.addEventListener('compositionend',()=>{composing=false},true)
-window.addEventListener('blur',()=>{composing=false})
+function endComposition(){
+  if(!composing)return
+  composing=false
+  visualSync.resume()
+}
+window.addEventListener('compositionend',endComposition,true)
+window.addEventListener('blur',endComposition)
 window.addEventListener('keydown',e=>{
   if(closingRequested){e.preventDefault();return}
   if(composing||e.isComposing||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.())return
@@ -2041,7 +2088,7 @@ window.addEventListener('keydown',e=>{
     return
   }
   if($('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.()||imageSizing.isOpen?.())return
-  if(e.key==='Escape'&&writingView.focused&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
+  if(e.key==='Escape'&&writingView.focused&&!focusSidebar.isOpen()&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'&&mounted&&!loading&&!failedOpen){
@@ -2083,7 +2130,8 @@ function jumpRenderedHeading(scope,fragment){
   return jumpTarget(targets.find(el=>el.id===fragment)||targets.find(el=>el.dataset.noteHeading===fragment))
 }
 function jumpToHeading(fragment){
-  if(!draft)return false
+  if(!draft||composing)return false
+  sync()
   const paper=$('editor').querySelector('.paper')
   const fixed=isStableHeadingId(fragment)
   const fixedRows=fixed?headingChoices(md.parse(draft.text,{})):null
@@ -2191,6 +2239,7 @@ window.notes.onCloseCheck?.(()=>{
 async function readProjectNote(id,file){
   if(project?.id!==id)throw new Error('当前项目已切换。')
   const open=tabs.find(id,file)?.draft
+  if(open&&open===draft)sync()
   if(open?.dirty)return {rel:file,text:open.text,version:open.version}
   return api('read',id,file)
 }

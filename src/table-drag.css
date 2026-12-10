@@ -1,0 +1,10 @@
+.note-table-drop-rail {
+  position:fixed;z-index:32;pointer-events:none;border-radius:2px;
+  background:var(--accent,#6956a0);box-shadow:0 0 0 1px var(--paper,#fafafa);
+}
+.note-table-drop-rail[data-axis="row"]{height:3px;transform:translateY(-50%)}
+.note-table-drop-rail[data-axis="column"]{width:3px;transform:translateX(-50%)}
+.note-table-drop-rail[hidden]{display:none}
+.milkdown-table-block .cell-handle[data-note-table-dragging]{cursor:grabbing;outline:2px solid var(--accent,#6956a0)}
+.note-table-drag-status{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(forced-colors:active){.note-table-drop-rail{background:Highlight;forced-color-adjust:none}}

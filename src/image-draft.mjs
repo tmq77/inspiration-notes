@@ -33,7 +33,10 @@ export async function prepareImages(files,current){
     const preview=await asDataURL(new Blob([bytes],{type}))
     const probe=new Image();probe.src=preview
     try{await probe.decode()}catch{throw new Error('图片无法读取或格式无效。')}
-    batch.push({name,src:'assets/'+name,bytes,preview})
+    // The validated browser dimensions include image orientation. Keep them
+    // in memory, not in persisted attachments or the Markdown reference.
+    const geometry={width:probe.naturalWidth,height:probe.naturalHeight}
+    batch.push({name,src:'assets/'+name,bytes,preview,geometry})
   }
   return batch
 }

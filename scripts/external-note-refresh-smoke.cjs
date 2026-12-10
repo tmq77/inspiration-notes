@@ -23,10 +23,10 @@ const assert=require('node:assert/strict')
   try{
     const root=path.join(tmp,'外部变动验证')
     await fs.mkdir(root)
-    const first=path.join(root,'手账.md'),second=path.join(root,'草稿.md')
+    const first=path.join(root,'手账.md'),second=path.join(root,'草稿.md'),raceFile=path.join(root,'竞态.md')
     const para=(label,n)=>Array.from({length:n},(_,i)=>label+' '+(i+1)+'。窗外亮着，留在原处。').join('\n\n')
     const original='# 原笔记\n\n'+para('开头',24)+'\n\n## 需要继续写的章节\n\n'+para('继续写',24)+'\n'
-    await fs.writeFile(first,original);await fs.writeFile(second,'# 草稿基线\n')
+    await fs.writeFile(first,original);await fs.writeFile(second,'# 草稿基线\n');await fs.writeFile(raceFile,'# 正在编辑\n\n这段留在本机。\n')
     const ws=new Workspace(path.join(tmp,'settings.json'))
     const p=await ws.add(root)
     const handlers=new Map(),checks=[]
@@ -36,9 +36,14 @@ const assert=require('node:assert/strict')
     const page=await browser.newPage({viewport:{width:1250,height:800},reducedMotion:'reduce'})
     page.setDefaultTimeout(14000)
     const errors=[];page.on('pageerror',e=>errors.push(e.message))
+    let raceRead=null
     await page.exposeFunction('notesSmoke',async(method,args)=>{
       try{
         if(method==='externalNoteProbe')checks.push(args)
+        if(method==='read'&&args[1]==='竞态.md'&&raceRead){
+          const held=raceRead;raceRead=null;held.detect()
+          await held.release
+        }
         return {ok:true,value:await (handlers.get(method)?handlers.get(method)(...args):ws[method](...args))}
       }catch(e){return {ok:false,code:e.code,message:e.message}}
     })
@@ -67,6 +72,32 @@ const assert=require('node:assert/strict')
     })
     await page.waitForFunction(()=>getSelection().toString()==='需要继续写的章节')
     assert.equal(await page.locator('#status').getAttribute('data-dirty'),'false')
+    await nav('竞态.md').click()
+    const raceHeading=editor.getByRole('heading',{name:'正在编辑',exact:true})
+    await raceHeading.waitFor()
+    let detect,reopenRead
+    const detected=new Promise(resolve=>{detect=resolve})
+    raceRead={detect,release:new Promise(resolve=>{reopenRead=resolve})}
+    try{
+      await fs.writeFile(raceFile,'# 磁盘替换候选\n')
+      let readTimeout
+      try{await Promise.race([detected,new Promise((_,reject)=>{readTimeout=setTimeout(()=>reject(Error('外部读取没有开始')),9500)})])}
+      finally{clearTimeout(readTimeout)}
+      await raceHeading.click();await page.keyboard.press('End')
+      // Sends real editor input with an application-level composition gate.
+      // This verifies the race boundary, not the native Windows Pinyin UI.
+      await page.evaluate(()=>window.dispatchEvent(new CompositionEvent('compositionstart')))
+      await page.keyboard.insertText(' 已提交拼音短语')
+      await page.waitForFunction(()=>document.querySelector('.ProseMirror h1')?.textContent.includes('已提交拼音短语'))
+      reopenRead()
+      await page.waitForTimeout(160)
+      assert.equal(await page.locator('#external-note-check').isVisible(),false)
+      assert.match(await editor.locator('h1').textContent(),/已提交拼音短语/)
+      await page.evaluate(()=>window.dispatchEvent(new CompositionEvent('compositionend')))
+      await page.locator('#external-note-check').waitFor()
+      assert.match(await editor.locator('h1').textContent(),/已提交拼音短语/)
+      assert.equal(await fs.readFile(raceFile,'utf8'),'# 磁盘替换候选\n')
+    }finally{reopenRead?.()}
     await nav('草稿.md').click()
     await editor.getByRole('heading',{name:'草稿基线',exact:true}).waitFor()
     await page.locator('#split').click()
@@ -99,9 +130,9 @@ const assert=require('node:assert/strict')
     await page.locator('#cancel').click()
     assert.equal(await visual.getByRole('heading',{name:'外部新增',exact:true}).count(),1)
     assert.equal(await visual.getByRole('heading',{name:'占用旧名字的新文件',exact:true}).count(),0)
-    assert.ok(checks.length>0&&checks.every(([id,rel])=>id===p.id&&['手账.md','草稿.md'].includes(rel)))
+    assert.ok(checks.length>0&&checks.every(([id,rel])=>id===p.id&&['手账.md','草稿.md','竞态.md'].includes(rel)))
     assert.deepEqual(errors,[])
-    console.log('PASS: automatic disk refresh, exact caret/section preservation, dirty side-by-side compare, unchanged files, and safe same-name replacement.')
+    console.log('PASS: automatic disk refresh, exact caret/section preservation, dirty side-by-side compare, unchanged files, and safe same-name replacement, and delayed refresh preserves a composition-gated visual edit.')
   }finally{
     await browser?.close();server.close();await fs.rm(tmp,{force:true,recursive:true})
   }

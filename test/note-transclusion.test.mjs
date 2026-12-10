@@ -81,3 +81,13 @@ test('a formula block cannot smuggle a dynamic link or fake fixed heading',async
   const metadata='---\nnotes: |\n\n  '+link+'\n---\n'
   assert.equal(findTransclusions(metadata).length,0)
 })
+
+test('rebasing preserves canonical inline marks but does not trust foreign HTML lookalikes',async()=>{
+  const mark='<mark data-note-ink="circle" data-note-ink-color="violet">重点 &#38; 测试</mark>'
+  const lookalike='<mark data-note-ink="circle" data-note-ink-color="violet" onclick="alert(4)">不要执行</mark>'
+  const output=await resolveTransclusion({from:current,href:ref,read:async()=>source.replace('这是选中的章节。',mark+' 跟 '+lookalike)})
+  assert.equal(output.ok,true)
+  assert.ok(output.markdown.includes(mark))
+  assert.ok(!output.markdown.includes(lookalike))
+  assert.match(output.markdown,/&lt;mark.*onclick/)
+})

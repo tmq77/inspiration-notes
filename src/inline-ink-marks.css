@@ -1,0 +1,27 @@
+[data-note-ink-color=amber],[data-swatch=amber]{--note-ink-stroke:#8a5510;--note-ink-fill:#ffe48a}
+[data-note-ink-color=rose],[data-swatch=rose]{--note-ink-stroke:#a33758;--note-ink-fill:#ffcddd}
+[data-note-ink-color=violet],[data-swatch=violet]{--note-ink-stroke:#62409b;--note-ink-fill:#e7d6ff}
+[data-note-ink-color=blue],[data-swatch=blue]{--note-ink-stroke:#22599e;--note-ink-fill:#cbe4ff}
+[data-note-ink-color=green],[data-swatch=green]{--note-ink-stroke:#246946;--note-ink-fill:#cdeed8}
+mark[data-note-ink]{
+  color:inherit;background:none;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;
+  print-color-adjust:exact;
+}
+mark[data-note-ink=highlight]{
+  background:linear-gradient(to bottom,transparent 21%,var(--note-ink-fill,#ffe48a) 21%,var(--note-ink-fill,#ffe48a) 92%,transparent 92%);
+  border-radius:.13em .25em .17em .24em;
+}
+mark[data-note-ink=underline]{
+  text-decoration-line:underline;text-decoration-color:var(--note-ink-stroke,#63439b);
+  text-decoration-style:wavy;text-decoration-thickness:1.4px;text-underline-offset:.16em;
+}
+mark[data-note-ink=circle]{
+  border-radius:49% 45% 52% 44% / 55% 47% 53% 45%;
+  box-shadow:0 0 0 1.5px var(--note-ink-stroke,#63439b),inset 0 0 0 .5px var(--note-ink-stroke,#63439b);
+}
+@media(forced-colors:active){
+  mark[data-note-ink=highlight]{background:Highlight;color:HighlightText}
+  mark[data-note-ink=circle]{outline:1px solid Highlight}
+  mark[data-note-ink=underline]{text-decoration-color:Highlight}
+}

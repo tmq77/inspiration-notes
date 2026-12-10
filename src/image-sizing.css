@@ -43,3 +43,7 @@
 }
 .note-image-size-dialog label span{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .note-image-size-dialog form>footer{padding:10px 0 0;background:none}
+
+/* The baseline of an image with no decoded source may differ from a replaced
+   image's baseline even when width and height match. Align both states alike. */
+.paper img[data-note-image][width][height]{vertical-align:middle}

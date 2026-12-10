@@ -1,22 +1,28 @@
-/* Sidebar pictograms share the project tint without losing their ink outline. */
+/* Warm file folders and cool paper remain distinct at sidebar scale. */
 .sidebar svg.file-icon[data-tree-icon]{
-  --tree-tint:var(--project-tint,var(--accent));
-  --tree-ink:color-mix(in srgb,var(--tree-tint) 56%,var(--ink));
-  --tree-wash:color-mix(in srgb,var(--tree-tint) 14%,var(--raised));
-  --tree-front:color-mix(in srgb,var(--tree-tint) 25%,var(--raised));
-  width:17px;height:17px;stroke:var(--tree-ink);stroke-width:1.6
+  --tree-note:var(--project-tint,var(--accent));
+  --tree-paper:color-mix(in srgb,var(--tree-note) 11%,var(--raised));
+  --tree-fold:color-mix(in srgb,var(--tree-note) 29%,var(--raised));
+  --tree-rule:color-mix(in srgb,var(--tree-note) 65%,var(--ink));
+  --tree-folder-back:color-mix(in srgb,#dba557 73%,var(--raised));
+  --tree-folder-front:color-mix(in srgb,#edbc72 77%,var(--raised));
+  --tree-folder-edge:color-mix(in srgb,#9d672e 62%,var(--ink));
+  width:17px;height:17px;stroke:var(--tree-rule);stroke-width:1.35
 }
-.sidebar svg[data-tree-icon] [data-icon-layer=surface]{fill:var(--tree-wash)}
-.sidebar svg[data-tree-icon] [data-icon-layer=accent]{fill:var(--tree-front)}
-.sidebar svg[data-tree-icon] [data-icon-layer=detail]{stroke-width:1.45}
-.sidebar svg[data-tree-icon] [data-icon-layer=mark]{stroke-width:1.55}
-.sidebar .row[aria-current=true] svg[data-tree-icon],
-.sidebar .favorite-row[aria-current=true] svg[data-tree-icon]{
-  --tree-wash:color-mix(in srgb,var(--tree-tint) 20%,var(--raised));
-  --tree-ink:color-mix(in srgb,var(--tree-tint) 48%,var(--ink))
+.sidebar svg[data-tree-icon] [data-icon-layer=folder-back]{fill:var(--tree-folder-back);stroke:var(--tree-folder-edge)}
+.sidebar svg[data-tree-icon] [data-icon-layer=folder-front]{fill:var(--tree-folder-front);stroke:var(--tree-folder-edge)}
+.sidebar svg[data-tree-icon] [data-icon-layer=folder-pocket]{fill:var(--tree-folder-front);stroke:var(--tree-folder-edge)}
+.sidebar svg[data-tree-icon] [data-icon-layer=folder-rim]{stroke:color-mix(in srgb,var(--tree-folder-front) 46%,white);stroke-width:1.2}
+.sidebar svg[data-tree-icon] [data-icon-layer=paper]{fill:var(--tree-paper)}
+.sidebar svg[data-tree-icon] [data-icon-layer=paper-fold]{fill:var(--tree-fold)}
+.sidebar svg[data-tree-icon] [data-icon-layer=paper-rule]{stroke-width:1.6}
+.sidebar :is(.row,.favorite-row)[aria-current=true] svg[data-tree-icon=tree-markdown]{
+  --tree-paper:color-mix(in srgb,var(--tree-note) 21%,var(--raised));
+  --tree-fold:color-mix(in srgb,var(--tree-note) 40%,var(--raised))
 }
 @media(forced-colors:active){
   .sidebar svg.file-icon[data-tree-icon]{stroke:CanvasText}
-  .sidebar svg[data-tree-icon] :is([data-icon-layer=surface],[data-icon-layer=accent]){fill:Canvas}
-  .sidebar :is(.row,.favorite-row)[aria-current=true] svg.file-icon[data-tree-icon]{stroke:currentColor}
+  .sidebar svg.file-icon[data-tree-icon] path{fill:Canvas;stroke:CanvasText}
+  .sidebar svg.file-icon[data-tree-icon] :is([data-icon-layer=folder-rim],[data-icon-layer=paper-rule]){fill:none}
+  .sidebar :is(.row,.favorite-row)[aria-current=true] svg.file-icon[data-tree-icon] path{stroke:Highlight}
 }

@@ -8,6 +8,8 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 ![宽纸页上的设计手记，工具并入标签栏，右端只有大纲、双栏和更多](docs/screenshots/space-theme.webp)
 
+[查看侧栏新版文件夹与笔记图标](docs/screenshots/sidebar-icons.webp)
+
 | 选区浮动工具栏 | 笔记属性 |
 | --- | --- |
 | ![选中文字后可加粗、加链接或手绘标注](docs/screenshots/selection-toolbar.webp) | ![用面板编辑日期、状态和标签](docs/screenshots/note-properties.webp) |

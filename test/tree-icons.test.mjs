@@ -13,11 +13,15 @@ test('tree icons render distinct decorative folder and Markdown layers',()=>{
       assert.equal(svg.attributes['aria-hidden'],'true')
       assert.equal(svg.attributes.focusable,'false')
       assert.equal(svg.attributes['data-tree-icon'],names[i])
-      assert.ok(svg.children.some(p=>p.attributes['data-icon-layer']==='surface'))
+      assert.equal(svg.children.length,3)
       assert.ok(svg.children.every(p=>p.attributes.d&&p.attributes.d!=='undefined'))
     }
     assert.notDeepEqual(icons[0].children.map(p=>p.attributes.d),icons[1].children.map(p=>p.attributes.d))
     assert.notDeepEqual(icons[1].children.map(p=>p.attributes.d),icons[2].children.map(p=>p.attributes.d))
+    const layers=svg=>svg.children.map(p=>p.attributes['data-icon-layer'])
+    assert.deepEqual(layers(icons[0]),['folder-back','folder-front','folder-rim'])
+    assert.deepEqual(layers(icons[1]),['folder-back','folder-pocket','folder-rim'])
+    assert.deepEqual(layers(icons[2]),['paper','paper-fold','paper-rule'])
     assert.equal(icon('folder').children.length,1)
   }finally{globalThis.document=previous}
 })

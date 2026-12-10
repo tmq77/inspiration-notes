@@ -70,7 +70,7 @@ import { markdown } from '@codemirror/lang-markdown'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
 import { Draft } from './draft.mjs'
-import { icon } from './icons.mjs'
+import {icon,noteBadge} from './icons.mjs'
 import { TabBook,tabCaption } from './tabs.mjs'
 import brandSvg from './brand.svg?raw'
 import './theme.css'
@@ -640,7 +640,7 @@ function treeButton(label,symbol,depth,current,click,open,target=false){
   b.dataset.target=String(target)
   if(open!==undefined)b.setAttribute('aria-expanded',String(open))
   b.append(open===undefined?node('span'):icon(open?'down':'right','disclosure'),
-    icon({'file':'tree-markdown','folder':'tree-folder','folder-open':'tree-folder-open'}[symbol]??symbol,'file-icon'),node('span','tree-label',label))
+    symbol==='file'?noteBadge(label):icon(symbol==='folder-open'?'tree-folder-open':'tree-folder','file-icon'),node('span','tree-label',label))
   b.title=label;b.onclick=click;return b
 }
 let treeFilterTimer,treeFilterProject=null

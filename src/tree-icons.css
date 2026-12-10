@@ -1,13 +1,29 @@
-/* Use the same quiet single-stroke treatment as the top toolbar. */
+/* Folders stay light; notes carry a soft first-character identity. */
 .sidebar svg.file-icon[data-tree-icon]{
-  width:17px;height:17px;fill:none;stroke:var(--muted);stroke-width:1.7
+  width:17px;height:17px;fill:none;stroke-width:1.65;
+  stroke:color-mix(in srgb,var(--project-tint,var(--accent)) 57%,var(--ink))
 }
-.sidebar :is(.row,.favorite-row)[aria-current=true] svg.file-icon[data-tree-icon],
-.sidebar .row[data-target=true] svg.file-icon[data-tree-icon]{
-  stroke:var(--accent-strong)
+.sidebar .row[data-target=true] svg.file-icon[data-tree-icon]{stroke:var(--accent-strong)}
+.sidebar .note-file-badge{
+  --note-tone:#7053bd;
+  width:17px;height:17px;aspect-ratio:1;border-radius:5px;display:grid;place-items:center;
+  font-size:10.5px;font-weight:720;line-height:1;user-select:none;
+  background:color-mix(in srgb,var(--note-tone) 18%,var(--raised));
+  color:color-mix(in srgb,var(--note-tone) 70%,var(--ink))
+}
+.sidebar .note-file-badge[data-note-tone=plum]{--note-tone:#9a4ca7}
+.sidebar .note-file-badge[data-note-tone=lagoon]{--note-tone:#267d80}
+.sidebar .note-file-badge[data-note-tone=blue]{--note-tone:#426db4}
+.sidebar .note-file-badge[data-note-tone=leaf]{--note-tone:#4e773d}
+.sidebar .note-file-badge[data-note-tone=berry]{--note-tone:#ad476b}
+.sidebar .row:not([aria-current=true]) .note-file-badge{color:color-mix(in srgb,var(--note-tone) 70%,var(--ink))}
+.sidebar :is(.row,.favorite-row)[aria-current=true] .note-file-badge{
+  background:color-mix(in srgb,var(--note-tone) 26%,var(--raised))
 }
 @media(forced-colors:active){
   .sidebar svg.file-icon[data-tree-icon]{stroke:CanvasText}
-  .sidebar :is(.row,.favorite-row)[aria-current=true] svg.file-icon[data-tree-icon],
-  .sidebar .row[data-target=true] svg.file-icon[data-tree-icon]{stroke:Highlight}
+  .sidebar .note-file-badge,
+  .sidebar :is(.row,.favorite-row)[aria-current=true] .note-file-badge{
+    background:Canvas;color:CanvasText;border:1px solid CanvasText
+  }
 }

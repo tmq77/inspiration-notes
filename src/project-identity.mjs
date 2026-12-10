@@ -1,4 +1,4 @@
-import {icon} from './icons.mjs'
+import {icon,noteBadge} from './icons.mjs'
 import {createPortableProjectIdentities,projectIdentityColors,projectIdentityIcons} from './project-identity-model.mjs'
 import {paintProjectBackdrop,paintProjectPaper,paperChoices,defaultSwatches,isProjectHex} from './project-appearance.mjs'
 import './project-identity.css'
@@ -260,7 +260,7 @@ export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOp
       entry.title='置顶：'+file
       const copy=make('span','favorite-copy')
       copy.append(make('strong','',name),make('small','',pieces.join('/')||'项目根目录'))
-      entry.append(icon('tree-markdown','file-icon'),copy)
+      entry.append(noteBadge(name),copy)
       entry.onclick=()=>{if(active?.id===project.id&&!blocked())onOpen?.(file)}
       onMenu?.(entry,item)
       return entry

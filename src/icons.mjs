@@ -47,10 +47,6 @@ const treeIcons={
   'tree-folder-open':[
     ['folder-outline','M2.75 17V7A2.25 2.25 0 0 1 5 4.75h4.2L11.7 7H18a2.25 2.25 0 0 1 2.25 2.25V11'],
     ['folder-opening','M5 19.5h12.3c1.15 0 1.97-.6 2.34-1.65l1.86-5.13a1.25 1.25 0 0 0-1.18-1.68H7.1c-.95 0-1.59.43-1.92 1.3l-2.02 5.14c-.42 1.06.3 2.02 1.84 2.02Z']
-  ],
-  'tree-markdown':[
-    ['note-outline','M7 3.25h10A2.5 2.5 0 0 1 19.5 5.75v12.5a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1-2.5-2.5V5.75A2.5 2.5 0 0 1 7 3.25Z'],
-    ['note-rule','M8.5 9.5h7m-7 4.75H13']
   ]
 }
 export function icon(name,extra='') {
@@ -74,4 +70,22 @@ export function icon(name,extra='') {
     svg.append(p)
   }
   return svg
+}
+
+const badgeTones=['lavender','plum','lagoon','blue','leaf','berry']
+export function noteBadgeInfo(title){
+  const stem=String(title??'').replace(/\.md$/i,'').normalize('NFKC')
+  const first=stem.match(/[\p{L}\p{N}]/u)?.[0]
+  const glyph=first?([...first.toUpperCase()].length===1?first.toUpperCase():first):'•'
+  let hash=0x811c9dc5
+  for(const char of stem.toLowerCase())hash=Math.imul(hash^char.codePointAt(0),0x01000193)
+  return {glyph,tone:badgeTones[(hash>>>0)%badgeTones.length]}
+}
+export function noteBadge(title){
+  const badge=document.createElement('span'),{glyph,tone}=noteBadgeInfo(title)
+  badge.className='file-icon note-file-badge'
+  badge.dataset.noteTone=tone
+  badge.setAttribute('aria-hidden','true')
+  badge.textContent=glyph
+  return badge
 }

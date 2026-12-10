@@ -120,3 +120,11 @@ test('explicit self links are rebased but other local links are only warned',asy
   const zip=await unzip(f.zip)
   assert.equal(zip.get('周报.md').toString(),'[self](#%E9%87%8D%E5%A4%8D-1)\n[other](../资料.md#重复-1)\n')
 })
+
+test('source ZIP preserves annotations and literal code; it is not a rendered export',async t=>{
+  const source='---\ntitle: 草稿\n---\n\n正文[^one]。<!-- 示例内部备注 -->\n\n`<!-- 文档示例 -->`\n\n[^one]: 可见脚注。\n'
+  const f=await fixture(t,source)
+  const preview=await f.preview()
+  await f.commit(preview.token)
+  assert.deepEqual((await unzip(f.zip)).get('周报.md'),Buffer.from(source))
+})

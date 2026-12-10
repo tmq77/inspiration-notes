@@ -22,3 +22,27 @@
 .inline-ink-color[aria-pressed=true]::after{content:'✓';font-weight:bold}
 .inline-ink-remove{justify-self:start}
 .inline-ink-toolbar button:focus-visible{outline:2px solid var(--accent,#674296);outline-offset:2px}
+
+/* One compact contextual bar, with the larger brush palette disclosed on demand. */
+.inline-ink-toolbar{min-width:0;padding:4px;border-radius:9px}
+.inline-ink-toolbar:popover-open{gap:4px}
+.inline-ink-formats{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.inline-ink-format,.inline-ink-palette-trigger{
+  display:grid;place-items:center;min-width:27px;min-height:29px;padding:2px 4px;
+  border-radius:5px;color:inherit;background:transparent;
+}
+.inline-ink-format:is(:hover,[aria-pressed=true]),.inline-ink-palette-trigger:is(:hover,[aria-expanded=true]){
+  background:var(--active,#ebe4f7);color:var(--accent,#674296)
+}
+.inline-ink-format:disabled,.inline-ink-palette-trigger:disabled{opacity:.44;background:transparent}
+.inline-ink-format[data-selection-format=bold]{font-weight:800}
+.inline-ink-format[data-selection-format=italic]{font-style:italic}
+.inline-ink-format[data-selection-format=underline],.inline-ink-palette-trigger{text-decoration:underline;text-underline-offset:2px}
+.inline-ink-format[data-selection-format=strike]{text-decoration:line-through}
+.inline-ink-palette-trigger{margin-inline-start:2px;color:var(--accent,#674296)}
+.inline-ink-palette{
+  display:grid;gap:7px;padding:7px 4px 3px;border-block-start:1px solid var(--line,#dad5df)
+}
+@media(forced-colors:active){
+  .inline-ink-format[aria-pressed=true],.inline-ink-palette-trigger[aria-expanded=true]{outline:1px solid Highlight}
+}

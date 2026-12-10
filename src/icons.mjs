@@ -40,6 +40,21 @@ const paths = {
   code:'m8 7-5 5 5 5 M16 7l5 5-5 5 M14 5l-4 14',
   preview:'M3 5h18v14H3z M7 10h10 M7 14h6'
 }
+const treeIcons={
+  'tree-folder':[
+    ['surface','M3.5 7a1.75 1.75 0 0 1 1.75-1.75h4.1l2 2h7.4A1.75 1.75 0 0 1 20.5 9v8.25A1.75 1.75 0 0 1 18.75 19H5.25a1.75 1.75 0 0 1-1.75-1.75Z'],
+    ['detail','M3.75 10.5h16.5']
+  ],
+  'tree-folder-open':[
+    ['surface','M3.5 16.75V7a1.75 1.75 0 0 1 1.75-1.75h4.1l2 2h6.15A1.75 1.75 0 0 1 19.25 9v2.35'],
+    ['accent','M5.25 19a1.75 1.75 0 0 1-1.65-2.35l1.65-4.5A1.7 1.7 0 0 1 6.85 11h12.8a1.35 1.35 0 0 1 1.27 1.82l-1.8 5A1.8 1.8 0 0 1 17.45 19Z']
+  ],
+  'tree-markdown':[
+    ['surface','M6.65 3.75h6.7l4.45 4.45v10.3a1.75 1.75 0 0 1-1.75 1.75h-9.4A1.75 1.75 0 0 1 4.9 18.5v-13a1.75 1.75 0 0 1 1.75-1.75Z'],
+    ['detail','M13.15 4v4.4h4.4'],
+    ['mark','M7.55 16.25v-4l1.9 2.15 1.9-2.15v4m2.7-4.05v4.05m-1.55-1.45 1.55 1.45 1.55-1.45']
+  ]
+}
 export function icon(name,extra='') {
   const ns='http://www.w3.org/2000/svg'
   const svg=document.createElementNS(ns,'svg')
@@ -47,8 +62,18 @@ export function icon(name,extra='') {
   svg.setAttribute('class',extra?'icon '+extra:'icon')
   svg.setAttribute('aria-hidden','true')
   svg.setAttribute('focusable','false')
-  const p=document.createElementNS(ns,'path')
-  p.setAttribute('d',paths[name])
-  svg.append(p)
+  if(Object.hasOwn(treeIcons,name)){
+    svg.setAttribute('data-tree-icon',name)
+    for(const [layer,d] of treeIcons[name]){
+      const part=document.createElementNS(ns,'path')
+      part.setAttribute('d',d)
+      part.setAttribute('data-icon-layer',layer)
+      svg.append(part)
+    }
+  }else{
+    const p=document.createElementNS(ns,'path')
+    p.setAttribute('d',paths[name])
+    svg.append(p)
+  }
   return svg
 }

@@ -201,7 +201,17 @@ export function createImageViewer(){
       e.preventDefault();e.stopPropagation();open(img,e.target,config)
     })
     root.addEventListener('pointerleave',e=>{if(!viewing&&e.relatedTarget!==quick)hideQuick()})
-    root.closest('.pane')?.addEventListener('scroll',()=>{if(!viewing)hideQuick()},{passive:true})
+    let scrollFrame=0
+    root.closest('.pane')?.addEventListener('scroll',()=>{
+      if(viewing||scrollFrame)return
+      scrollFrame=requestAnimationFrame(()=>{
+        scrollFrame=0
+        if(viewing||!config.isCurrent())return
+        const image=root.querySelector(':is('+visualHost+'):hover img')
+        if(image&&config.eligible(image))showQuick(image,config)
+        else if(hover?.config===config)hideQuick()
+      })
+    },{passive:true})
   }
   quick.addEventListener('pointerleave',e=>{
     if(!viewing&&!(e.relatedTarget instanceof Element&&e.relatedTarget.closest(visualHost)))hideQuick()

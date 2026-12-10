@@ -1,0 +1,22 @@
+/* Sidebar pictograms share the project tint without losing their ink outline. */
+.sidebar svg.file-icon[data-tree-icon]{
+  --tree-tint:var(--project-tint,var(--accent));
+  --tree-ink:color-mix(in srgb,var(--tree-tint) 56%,var(--ink));
+  --tree-wash:color-mix(in srgb,var(--tree-tint) 14%,var(--raised));
+  --tree-front:color-mix(in srgb,var(--tree-tint) 25%,var(--raised));
+  width:17px;height:17px;stroke:var(--tree-ink);stroke-width:1.6
+}
+.sidebar svg[data-tree-icon] [data-icon-layer=surface]{fill:var(--tree-wash)}
+.sidebar svg[data-tree-icon] [data-icon-layer=accent]{fill:var(--tree-front)}
+.sidebar svg[data-tree-icon] [data-icon-layer=detail]{stroke-width:1.45}
+.sidebar svg[data-tree-icon] [data-icon-layer=mark]{stroke-width:1.55}
+.sidebar .row[aria-current=true] svg[data-tree-icon],
+.sidebar .favorite-row[aria-current=true] svg[data-tree-icon]{
+  --tree-wash:color-mix(in srgb,var(--tree-tint) 20%,var(--raised));
+  --tree-ink:color-mix(in srgb,var(--tree-tint) 48%,var(--ink))
+}
+@media(forced-colors:active){
+  .sidebar svg.file-icon[data-tree-icon]{stroke:CanvasText}
+  .sidebar svg[data-tree-icon] :is([data-icon-layer=surface],[data-icon-layer=accent]){fill:Canvas}
+  .sidebar :is(.row,.favorite-row)[aria-current=true] svg.file-icon[data-tree-icon]{stroke:currentColor}
+}

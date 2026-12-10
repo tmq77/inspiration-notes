@@ -113,7 +113,7 @@ function applyEdits(text,edits){
 }
 function rebase(text,from,to){
   const tree=ast(text),edits=[]
-  if(text.includes('<mark data-note-ink='))remarkInkTree(tree,{value:text})
+  if(text.includes('<mark data-note-ink=')||text.includes('<u>'))remarkInkTree(tree,{value:text})
   const opaque=opaqueSpans(text)
   const refs=markers(tree,text,opaque)
   const markersByStart=new Map(refs.map(item=>[item.start,item]))
@@ -122,7 +122,7 @@ function rebase(text,from,to){
     if(insideAny(opaque,start,end))return
     if(['footnoteReference','footnoteDefinition','linkReference','imageReference','definition'].includes(n.type))throw Error('reference')
     // Valid canonical inline inks contain only plain text and have no paths to rebase.
-    if(n.type==='noteInk')return
+    if(n.type==='noteInk'||n.type==='noteUnderline')return
     if(n.type==='html'){
       const escaped=n.value.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))
       edits.push({start,end,value:escaped});return

@@ -11,7 +11,7 @@ export function editorContextRows({selected=false,code=false,table=null,format=f
     if(link)items.push(row('link','插入／编辑链接…','K','link'))
     if(format&&!table)items.push(row('table','插入表格…','T','preview'))
     if(format&&!table)items.push(row('embed-note','引用另一篇正文…',null,'link'),row('note-stamp','插入手账印章…',null,'spark'),row('formula-builder','公式手写板…',null,'format'))
-    if(format&&!table&&selected)items.push(row('extract-note','拆成新笔记…',null,'file-plus'))
+    if(format&&!table&&selected)items.push(row('extract-note','拆成新笔记…',null,'file-plus'),row('append-note','追加到笔记…',null,'file-plus'))
     if(items.length)groups.push({label:'格式',items})
     if(table){
       const rows=[row('table/row-add','在下方插入表格行'),row('table/column-add','在右侧插入表格列')]

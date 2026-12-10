@@ -44,6 +44,10 @@ contextBridge.exposeInMainWorld('notes',Object.freeze({
   relocate:(id,rel,kind,parent,name)=>ask('relocate',id,rel,kind,parent,name),
   save:(id,rel,version,text,images)=>ask('save',id,rel,version,text,images),
   image:(id,note,url)=>ask('image',id,note,url),
+  imagePreview:(id,note,url,known)=>ask('imagePreview',id,note,url,known),
+  notePropertiesRead:(id,rel)=>ask('note-properties:read',id,rel),
+  notePropertiesWrite:(id,rel,base,props)=>ask('note-properties:write',id,rel,base,props),
+  appendNote:request=>ask('appendNote',request),
   exportDocument:(format,title,html)=>ask('exportDocument',format,title,html),
   copyPlotImage:data=>ask('copyPlotImage',data),
   onCloseCheck:(check,resume)=>{

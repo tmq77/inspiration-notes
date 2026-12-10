@@ -18,11 +18,12 @@ test('supports flow and indentless block string sequences, but unsafe formats ne
   for(const data of ['tags: [foo, "a # b", \'x, y\']','tags:\n- foo\n- "a # b"\n- \'x, y\'']) {
     assert.deepEqual(readNoteTags('---\n'+data+'\n---\nbody').tags, ['foo','a # b','x, y'])
   }
-  for(const data of ['tags: []\ntags: []','tags: true','tags: [true]','tags: &all [foo]\nother: *all','"tags": [foo]','tags: [foo,\n bar]','[a, b]','tags: [','foo: hello: world','__proto__: {}','x: 1\n<<: {tags: [x]}']) {
+  for(const data of ['tags: []\ntags: []','tags: true','tags: [true]','tags: &all [foo]\nother: *all','tags: [foo,\n bar]','[a, b]','tags: [','foo: hello: world','__proto__: {}','x: 1\n<<: {tags: [x]}']) {
     const note = '---\n'+data+'\n---\nbody'
     assert.equal(readNoteTags(note).error?.length > 0,true,data)
     assert.throws(() => writeNoteTags(note, ['new']),undefined,data)
   }
+  assert.equal(writeNoteTags('---\n"tags" : [foo]\n---\nbody',['new']),'---\n"tags" : ["new"]\n---\nbody')
   assert.throws(() => writeNoteTags('---\ntitle: unclosed\n# text', ['new']))
   assert.throws(() => writeNoteTags('---\ntitle: too long\n'+'a'.repeat(17000)+'\n---\nbody', ['new']))
 })

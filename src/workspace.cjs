@@ -4,6 +4,7 @@ const { createHash, randomUUID } = require('node:crypto')
 const { TextDecoder } = require('node:util')
 const { noReplace } = require('./no-replace.cjs')
 const { moveNoteWithBookmarks } = require('./portable-bookmarks.cjs')
+const { moveFolderWithCollections } = require('./note-collections.cjs')
 const { validateAttachments,writeAttachments } = require('./attachments.cjs')
 const MAX_NOTE = 8 * 1024 * 1024
 const MAX_TEMPLATE = 256 * 1024
@@ -255,7 +256,7 @@ class Workspace {
       if(kind==='dir' && (key(parent)===key(src)||key(parent).startsWith(key(src)+path.sep)))
         throw error('INVALID','不能把文件夹移到自己或子文件夹中。')
       if(kind==='file')await moveNoteWithBookmarks(this,id,rel,next,src,path.join(parent,newName))
-      else await this.moveNoReplace(src,path.join(parent,newName))
+      else await moveFolderWithCollections(this,id,rel,next,src,path.join(parent,newName))
       return next
     })
   }
@@ -303,7 +304,7 @@ class Workspace {
       return {version:version(bytes)}
     })
   }
-  async image(id,note,src) {
+  async resolveImage(id,note,src) {
     isNote(note); parts(note)
     if(typeof src!=='string' || src.length>4096) throw invalid()
     let local
@@ -313,8 +314,32 @@ class Workspace {
     parts(rel)
     const mime=IMAGES[path.extname(rel).toLowerCase()]
     if(!mime) throw invalid()
-    const data=await readSmall(await this.resolve(id,rel,'file'),6*1024*1024)
+    return {rel,mime,file:await this.resolve(id,rel,'file')}
+  }
+  async image(id,note,src) {
+    const {mime,file}=await this.resolveImage(id,note,src)
+    const data=await readSmall(file,6*1024*1024)
     return 'data:image/'+mime+';base64,'+data.toString('base64')
+  }
+  async imagePreview(id,note,src,known=null) {
+    const {rel,mime,file}=await this.resolveImage(id,note,src)
+    const stamp=stat=>{
+      if(!stat.isFile()||stat.size>6n*1024n*1024n)throw error('LIMIT','文件类型不符或超出大小限制。')
+      return version(Buffer.from([stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join(':')))
+    }
+    const options={bigint:true}
+    const before=stamp(await fs.stat(file,options))
+    if(known===before)return {version:before}
+    const handle=await fs.open(file,'r')
+    try{
+      const opened=await handle.stat(options)
+      if(stamp(opened)!==before)throw conflict()
+      const data=Buffer.alloc(Number(opened.size)+1)
+      const {bytesRead}=await handle.read(data,0,data.length,0)
+      if(bytesRead!==Number(opened.size)||stamp(await handle.stat(options))!==before||
+        await this.resolve(id,rel,'file')!==file||stamp(await fs.stat(file,options))!==before)throw conflict()
+      return {version:before,data:'data:image/'+mime+';base64,'+data.subarray(0,bytesRead).toString('base64')}
+    }finally{await handle.close()}
   }
 }
 module.exports={Workspace}

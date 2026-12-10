@@ -41,3 +41,32 @@ test('remark accepts only one isolated mark and retains its text and attributes'
   assert.equal(tree.children[0].children[0].children[0].value,'标注 & 文字')
   assert.equal(tree.children[1].value,mark)
 })
+
+test('selection formats apply to raw source and toggle without changing prose',async()=>{
+  const {sourceFormatChange}=await import('../src/inline-ink-model.mjs')
+  const md=new MarkdownIt({html:false}).use(markdownInlineInk)
+  const text='这是重点内容。',from=text.indexOf('重点'),to=from+2
+  for(const [kind,markup] of [['bold','**重点**'],['italic','*重点*'],['strike','~~重点~~'],['underline','<u>重点</u>']]){
+    const edit=sourceFormatChange(md,text,from,to,kind)
+    assert.deepEqual(edit,{from,to,insert:markup})
+    const result=text.slice(0,from)+markup+text.slice(to)
+    const at=from+markup.indexOf('重点')
+    assert.deepEqual(sourceFormatChange(md,result,at,at+2,kind),{from,to:from+markup.length,insert:'重点'})
+  }
+  assert.equal(sourceFormatChange(md,'`重点`',1,3,'underline'),null)
+  assert.equal(sourceFormatChange(md,'```md\n重点\n```',6,8,'bold'),null)
+  assert.equal(sourceFormatChange(md,'[重点](local.md)',5,13,'bold'),null)
+})
+test('straight underline accepts only exact attribute-free canonical spans',async()=>{
+  const {underlineMarkdown,readUnderline}=await import('../src/inline-ink-model.mjs')
+  const md=new MarkdownIt({html:false}).use(markdownInlineInk)
+  const source=underlineMarkdown('下划线 <文字> & *古*')
+  assert.equal(readUnderline(source),'下划线 <文字> & *古*')
+  assert.match(md.render(source),/<u>下划线 &lt;文字&gt; &amp; \*古\*<\/u>/)
+  assert.doesNotMatch(md.render('<u onclick="bad()">危险</u>'),/<u/)
+  assert.doesNotMatch(md.render('<u>下划线 **不合法**</u>'),/<u/)
+  assert.doesNotMatch(md.render('~~~\n'+source+'\n~~~'),/<u/)
+  const node={type:'paragraph',children:[{type:'html',value:'<u>'},{type:'text',value:'铅字'},{type:'html',value:'</u>'}]}
+  remarkInkTree(node)
+  assert.equal(node.children[0].type,'noteUnderline')
+})

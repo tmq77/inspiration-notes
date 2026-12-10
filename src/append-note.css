@@ -1,0 +1,5 @@
+.append-note-dialog label{display:grid;gap:5px;font-weight:600}
+.append-note-list{display:grid;gap:4px;max-height:38vh;overflow:auto;margin-block:8px;scrollbar-width:thin}
+.append-note-list .btn{text-align:left;white-space:normal;overflow-wrap:anywhere}
+.append-note-list .btn[aria-pressed=true]{background:var(--active);border-color:var(--accent);color:var(--accent)}
+.tree-file-dragging{opacity:.72}

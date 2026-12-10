@@ -10,6 +10,9 @@ const { registerNavigationActions } = require('./reveal.cjs')
 const { registerNoteTagActions } = require('./note-tags-ipc.cjs')
 const {writeRichClipboard}=require('./rich-copy.cjs')
 const { Workspace } = require('./workspace.cjs')
+const {installNoteWindowGuard}=require('./note-window-guard.cjs')
+const {appendNoteToFile}=require('./append-note.cjs')
+const {registerNoteProperties}=require('./note-properties.cjs')
 const { closeDecision } = require('./window-close.cjs')
 const {registerExportActions}=require('./export-actions.cjs')
 const {printNote}=require('./print-note.cjs')
@@ -60,9 +63,7 @@ function makeWindow() {
   let confirming=false,allowed=false
   const w=win=new BrowserWindow({title:'灵感',width:1260,height:820,minWidth:760,minHeight:540,backgroundColor:'#fffefa',icon:windowIcon,
     autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}})
-  w.webContents.setWindowOpenHandler(()=>({action:'deny'}))
-  w.webContents.on('will-navigate',e=>e.preventDefault())
-  w.webContents.on('will-attach-webview',e=>e.preventDefault())
+  installNoteWindowGuard(w.webContents)
   w.webContents.on('before-input-event',(_e,input)=>{
     w.webContents.setIgnoreMenuShortcuts(Boolean((input.control||input.meta)&&!input.alt&&(['tab','w',',','p','enter','=','-'].includes(input.key?.toLowerCase())||input.code==='Comma')))
   })
@@ -107,6 +108,8 @@ else {
     registerProjectAppearance(handle,{workspace})
     registerPortableBookmarks(handle,{workspace})
     registerNoteCollections(handle,{workspace})
+    registerNoteProperties(handle,{workspace})
+    handle('appendNote',request=>appendNoteToFile(workspace,request))
     vault=new DraftVault(path.join(app.getPath('userData'),'draft-recovery-v1'),id=>workspace.projects().some(p=>p.id===id))
     registerDraftActions(handle,vault)
     handle('projects',()=>workspace.projects())
@@ -164,7 +167,7 @@ else {
         clipboard.writeImage(image)
       }
     })
-    for(const method of ['list','mkdir','create','read','save','image','relocate','templateList','templateRead','templateSave','noteFromTemplate'])handle(method,(...args)=>workspace[method](...args))
+    for(const method of ['list','mkdir','create','read','save','image','imagePreview','relocate','templateList','templateRead','templateSave','noteFromTemplate'])handle(method,(...args)=>workspace[method](...args))
     ipcMain.on('notes:close-state',(e,token,value)=>{
       if(!authorized(e)||closeQuery?.token!==token||!closeQuery)return
       const valid=value&&typeof value.blocked==='boolean'&&Array.isArray(value.dirty)&&value.dirty.every(x=>typeof x==='string')&&

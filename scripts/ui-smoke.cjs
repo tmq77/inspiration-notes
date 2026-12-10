@@ -79,7 +79,7 @@ const assert=require('node:assert/strict');
    await page.locator('#split').click()
    await page.locator('.cm-content').waitFor()
    assert.match(await page.locator('#preview h1').textContent(),/更新/)
-   assert.deepEqual(await page.locator('.paneTitle').allTextContents(),['Markdown 原文','实时预览'])
+   assert.deepEqual(await page.locator('.paneTitle > span:first-of-type').allTextContents(),['Markdown 原文','实时预览'])
    assert.equal(await page.locator('#preview .preview-task').count(),1)
    await page.keyboard.press('Control+s')
    await page.getByText('✓ 已保存',{exact:true}).waitFor()

@@ -9,7 +9,7 @@ import './extract-note.css'
 
 const failure=()=>new Error('所选内容无法安全拆分。请选中普通文字或完整的顶层段落。')
 const make=(type,text)=>{const node=document.createElement(type);if(text)node.textContent=text;return node}
-function captureSelection(record){
+export function captureSelection(record){
   if(record.kind==='split'){
     const cm=record.editor,{doc,selection:{main}}=cm.state
     const scope=sourceExtractRange(doc.toString(),main.from,main.to)

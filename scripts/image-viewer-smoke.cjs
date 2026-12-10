@@ -85,7 +85,12 @@ const {Workspace}=require('../src/workspace.cjs')
     await openNote('可视化.md')
     await showNoteTools(page);await page.locator('#visual').click()
     const visual=page.locator('.milkdown-image-block img')
-    await visual.waitFor();await visual.hover()
+    await visual.waitFor()
+    await page.waitForFunction(()=>document.querySelector('.milkdown-image-block img')?.naturalWidth>0)
+    await visual.hover()
+    // A delayed viewport restoration can scroll immediately after the hover.
+    // The image remains under the pointer and the quick action must remain usable.
+    await visual.evaluate(img=>img.closest('.pane').dispatchEvent(new Event('scroll')))
     await page.getByRole('button',{name:'查看图片：本地图'}).click()
     await loaded.waitFor();assert.equal(await count.textContent(),'1 / 1')
     if(process.env.EVIDENCE_PATH)await page.screenshot({path:process.env.EVIDENCE_PATH})

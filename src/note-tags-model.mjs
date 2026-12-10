@@ -7,7 +7,8 @@ const own = (obj,key) => Object.prototype.hasOwnProperty.call(obj,key)
 const unsupported = '无法安全修改这份笔记的 YAML 标签，请在源码中检查或修改。'
 const invalidTags = '标签不能包含控制字符，每个最多 48 个字符，每篇最多 40 个标签。'
 const parse = text => load(text, {schema:CORE_SCHEMA,maxDepth:32, listener(event,state) {
-  if(event==='close' && (state.anchor!==null || (state.tag!==null && state.tag!=='?'))) fail()
+  // CORE_SCHEMA rejects custom tags; the listener sees resolved builtin types too.
+  if(event==='close' && state.anchor!==null) fail()
 }})
 const fail = (message=unsupported) => { throw new Error(message) }
 const linePattern = /[^\r\n]*(?:\r\n|\n|\r|$)/g
@@ -76,12 +77,14 @@ function inspect(text) {
   if(meta!==undefined && !(meta===null && lines.every(line=>/^\s*(?:#.*)?$/.test(logical(line))))
       && (!meta||Array.isArray(meta)||typeof meta!=='object')) fail()
   if(meta && ['__proto__','constructor','prototype','<<'].some(key=>own(meta,key))) fail()
-  const index=lines.findIndex(line=>/^tags:(?=$|[ \t])/.test(logical(line)))
+  const keyPattern=/^(?:tags|"tags"|'tags')[ \t]*:(?=$|[ \t])/
+  const index=lines.findIndex(line=>keyPattern.test(logical(line)))
   if(!meta || !own(meta,'tags')) return {tags:[],header}
   if(index<0) fail()
   // Safety boundary: edit only literal one-line flow lists or a simple block
   // sequence. Complex tags can still be changed manually in the source editor.
-  const [field,comment]=splitComment(logical(lines[index]).slice(5))
+  const key=keyPattern.exec(logical(lines[index]))[0]
+  const [field,comment]=splitComment(logical(lines[index]).slice(key.length))
   let serialized, remove=[]
   if(field) {
     if(!/^\s*\[[\s\S]*\]$/.test(field)) fail()
@@ -106,7 +109,7 @@ function inspect(text) {
     }
   }
   if(!Array.isArray(meta.tags)||serialized.length!==meta.tags.length||serialized.some((tag,i)=>tag!==meta.tags[i])) fail()
-  return {tags:cleanTags(serialized),header,index:index+1,remove,comment}
+  return {tags:cleanTags(serialized),header,index:index+1,remove,comment,key}
 }
 
 export function readNoteTags(text) {
@@ -120,7 +123,7 @@ export function writeNoteTags(text, values) {
   catch(e) { fail(e.message===invalidTags?invalidTags:unsupported) }
   const tags=cleanTags(values)
   if(tags.length===result.tags.length&&tags.every((tag,i)=>tag===result.tags[i])) return text
-  const replacement='tags: ['+tags.map(tag=>JSON.stringify(tag)).join(', ')+']'
+  const replacement=(result.key??'tags:')+' ['+tags.map(tag=>JSON.stringify(tag)).join(', ')+']'
   const {header,index,remove,comment}=result
   if(!header) {
     const bom=text.startsWith('\uFEFF')?'\uFEFF':''

@@ -1,0 +1,15 @@
+.chapter-sync-toggle{
+  margin-inline-start:auto;min-height:27px;display:inline-flex;align-items:center;gap:4px;padding:0 7px;
+  white-space:nowrap;border:1px solid transparent;color:var(--muted);font-size:11px
+}
+.chapter-sync-toggle[aria-pressed=true]{
+  color:var(--accent-strong);background:var(--active);
+}
+.chapter-sync-toggle:is(:hover,:focus-visible){border-color:var(--control-edge)}
+.chapter-sync-toggle .icon{width:13px;height:13px}
+@media (max-width:850px){
+  .chapter-sync-toggle>span{display:none}
+}
+@media (forced-colors:active){
+  .chapter-sync-toggle[aria-pressed=true]{border-color:Highlight}
+}

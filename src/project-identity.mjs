@@ -260,7 +260,7 @@ export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOp
       entry.title='置顶：'+file
       const copy=make('span','favorite-copy')
       copy.append(make('strong','',name),make('small','',pieces.join('/')||'项目根目录'))
-      entry.append(icon('file'),copy)
+      entry.append(icon('tree-markdown','file-icon'),copy)
       entry.onclick=()=>{if(active?.id===project.id&&!blocked())onOpen?.(file)}
       onMenu?.(entry,item)
       return entry

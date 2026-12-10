@@ -242,10 +242,18 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
       const b=blocks[index]?.getBoundingClientRect()
       offset=b?.height?Math.max(0,Math.min(.98,(top-b.top)/b.height)):0
       const root=paneRoot(kind),htmlHeadings=headingsIn(root)
+      let edgeHeading=null
       for(const h of hs){
         const el=headingNode(root,h,htmlHeadings)
-        if(el&&el.getBoundingClientRect().top<=top+30)section=h.section
+        if(!el)continue
+        const y=el.getBoundingClientRect().top
+        if(y<=top+30)section=h.section
+        if(y>=top-4&&y<=top+30)edgeHeading=el
       }
+      // An outline jump leaves a small top inset. A sliver of the preceding
+      // paragraph can still be visible there; save the heading, not that sliver.
+      const edgeIndex=edgeHeading?blocks.indexOf(edgeHeading):-1
+      if(edgeIndex>index){index=edgeIndex;offset=0}
     }
     const mark={rel,version:draft.version,view:kind,index,section,offset}
     onMark(mark)

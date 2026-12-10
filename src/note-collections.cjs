@@ -147,19 +147,113 @@ async function replace(workspace,id,rel,original,bytes,{metadata=false}={}) {
     await fs.rename(tmp,original.file)
   }finally{await fs.rm(tmp,{force:true}).catch(()=>{})}
 }
-function registerNoteCollections(handle,{workspace}){
-  async function load(id,viewId){
-    if(typeof viewId!=='string'||!uid.test(viewId))throw invalid()
-    const file=await fileBytes(workspace,id,DIR+'/'+viewId+'.json',HEAD,{metadata:true})
-    let raw
-    try{raw=JSON.parse(utf8(file.bytes))}catch{throw invalid()}
-    if(raw?.schemaVersion!==1||raw.id!==viewId)throw invalid()
-    return {view:config(raw),file}
+async function collectionFile(workspace,id,viewId){
+  if(typeof viewId!=='string'||!uid.test(viewId))throw invalid()
+  const rel=DIR+'/'+viewId+'.json'
+  const file=await fileBytes(workspace,id,rel,HEAD,{metadata:true})
+  let raw
+  try{raw=JSON.parse(utf8(file.bytes))}catch{throw invalid()}
+  if(raw?.schemaVersion!==1||raw.id!==viewId)throw invalid()
+  return {view:config(raw),file,raw,rel}
+}
+const moveJournal='.pending-folder-move.json'
+const movePending=()=>err('COLLECTION_MOVE_PENDING','上次文件夹移动未能恢复，集合暂时停用。请保留项目文件和 .inspiration/views 中的移动记录，以便恢复。')
+const folderConflict=()=>err('CONFLICT','旧集合仍指向已移除的目录，不能安全移动。请先检查集合配置。')
+async function safeViewDir(workspace,id){
+  let dir
+  try{dir=await viewDir(workspace,id)}catch(e){if(e.code==='ENOENT')return null;throw e}
+  if(await fs.lstat(path.join(dir,moveJournal)).then(()=>true,e=>{if(e.code==='ENOENT')return false;throw e}))throw movePending()
+  return dir
+}
+const foldPath=p=>process.platform==='win32'?p.toLowerCase():p
+const subtree=(value,root)=>foldPath(value)===foldPath(root)||foldPath(value).startsWith(foldPath(root)+'/')
+const identity=stat=>stat.dev+':'+stat.ino
+async function directoryIdentity(file){
+  const stat=await fs.lstat(file)
+  if(!stat.isDirectory()||stat.isSymbolicLink())throw invalid()
+  return identity(stat)
+}
+async function moveFolderWithCollections(workspace,id,from,to,src,dst){
+  const dir=await safeViewDir(workspace,id)
+  if(!dir)return workspace.moveNoReplace(src,dst)
+  const changes=[]
+  let count=0
+  for await(const item of await fs.opendir(dir)){
+    if(!item.name.endsWith('.json')||!uid.test(item.name.slice(0,-5)))continue
+    if(++count>LIMIT)throw err('LIMIT','集合配置数量超出限制。')
+    const record=await collectionFile(workspace,id,item.name.slice(0,-5))
+    if(subtree(record.view.folder,to))throw folderConflict()
+    if(!subtree(record.view.folder,from))continue
+    // Do not transfer a stale pointer to a missing descendant; it could rebind later.
+    await workspace.resolve(id,record.view.folder,'dir').catch(e=>{
+      if(['ENOENT','INVALID','ENOTDIR'].includes(e.code))throw folderConflict()
+      throw e
+    })
+    const suffix=record.view.folder.split('/').slice(from.split('/').length).join('/')
+    const folder=suffix?to+'/'+suffix:to
+    const bytes=Buffer.from(JSON.stringify({...record.raw,folder},null,2)+'\n')
+    if(bytes.length>HEAD||folder.length>4096)throw err('LIMIT','迁移后的集合配置超出限制。')
+    changes.push({...record,folder,bytes})
   }
-  handle('collections:list',async ({id,folder})=>{
+  if(!changes.length)return workspace.moveNoReplace(src,dst)
+  const sourceIdentity=await directoryIdentity(src)
+  const journal=path.join(dir,moveJournal)
+  // A surviving journal blocks collection reads/writes after a crash or failed rollback.
+  // Store only project-relative paths; the views keep their full settings on disk.
+  const record={schemaVersion:1,source:from,destination:to,views:changes.map(({view,folder})=>({id:view.id,from:view.folder,to:folder}))}
+  const handle=await fs.open(journal,'wx',0o600).catch(e=>{if(e.code==='EEXIST')throw movePending();throw e})
+  let journalIdentity
+  const clearJournal=async()=>{
+    const current=await fs.lstat(journal)
+    if(!current.isFile()||current.isSymbolicLink()||identity(current)!==journalIdentity)throw movePending()
+    await fs.unlink(journal)
+  }
+  try{
+    try{
+      journalIdentity=identity(await handle.stat())
+      await handle.writeFile(JSON.stringify(record,null,2)+'\n')
+      await handle.sync()
+    }finally{await handle.close()}
+  }catch(cause){
+    try{await clearJournal()}
+    catch(recoveryError){throw Object.assign(movePending(),{cause:recoveryError})}
+    throw cause
+  }
+  let moved=false
+  const published=[]
+  try{
+    if(await workspace.resolve(id,from,'dir')!==src||await directoryIdentity(src)!==sourceIdentity)throw conflict()
+    await workspace.moveNoReplace(src,dst)
+    moved=true
+    if(await workspace.resolve(id,to,'dir')!==dst||await directoryIdentity(dst)!==sourceIdentity)throw conflict()
+    for(const change of changes){
+      await replace(workspace,id,change.rel,change.file,change.bytes,{metadata:true})
+      published.push(change)
+    }
+    if(await workspace.resolve(id,to,'dir')!==dst||await directoryIdentity(dst)!==sourceIdentity)throw conflict()
+    await clearJournal()
+  }catch(cause){
+    try{
+      if(moved){
+        if(await workspace.resolve(id,to,'dir')!==dst||await directoryIdentity(dst)!==sourceIdentity)throw movePending()
+        await workspace.moveNoReplace(dst,src)
+      }
+      for(const change of published.reverse()){
+        const current=await fileBytes(workspace,id,change.rel,HEAD,{metadata:true})
+        if(!current.bytes.equals(change.bytes))throw movePending()
+        await replace(workspace,id,change.rel,current,change.file.bytes,{metadata:true})
+      }
+      await clearJournal()
+    }catch(recoveryError){throw Object.assign(movePending(),{cause:recoveryError})}
+    throw cause
+  }
+}
+function registerNoteCollections(handle,{workspace}){
+  const load=(id,viewId)=>collectionFile(workspace,id,viewId)
+  handle('collections:list',({id,folder})=>workspace.run(async ()=>{
     await workspace.resolve(id,folder,'dir')
-    let dir
-    try{dir=await viewDir(workspace,id)}catch(e){if(e.code==='ENOENT')return [];throw e}
+    const dir=await safeViewDir(workspace,id)
+    if(!dir)return []
     const views=[]
     let count=0
     for await(const item of await fs.opendir(dir)){
@@ -171,9 +265,10 @@ function registerNoteCollections(handle,{workspace}){
       }catch(e){if(!['INVALID','ENOENT','LIMIT','CONFLICT'].includes(e.code))throw e}
     }
     return views.sort((a,b)=>a.name.localeCompare(b.name))
-  })
+  }))
   handle('collections:create',request=>workspace.run(async ()=>{
     const {id,folder,viewId}=request
+    await safeViewDir(workspace,id)
     const view=config({...request,id:viewId??randomUUID()})
     await workspace.resolve(id,folder,'dir')
     const dir=await viewDir(workspace,id,true)
@@ -186,7 +281,8 @@ function registerNoteCollections(handle,{workspace}){
     }else await workspace.writeNew(dir,view.id+'.json',data)
     return view
   }))
-  handle('collections:read',async ({id,viewId})=>{
+  handle('collections:read',({id,viewId})=>workspace.run(async ()=>{
+    await safeViewDir(workspace,id)
     const {view}=await load(id,viewId)
     const notes=(await workspace.list(id,view.folder)).filter(x=>x.type==='file')
     const rows=[]
@@ -212,8 +308,9 @@ function registerNoteCollections(handle,{workspace}){
       rows.push(row)
     }
     return {view,rows,truncated}
-  })
+  }))
   handle('collections:status',({id,viewId,rel,key,base,value})=>workspace.run(async ()=>{
+    await safeViewDir(workspace,id)
     const {view}=await load(id,viewId)
     const field=view.fields.find(f=>f.type==='status'&&f.key===key)
     if(!field||!field.options.includes(value)||typeof rel!=='string'||!/\.md$/i.test(rel)||typeof base!=='string')throw invalid()
@@ -227,4 +324,4 @@ function registerNoteCollections(handle,{workspace}){
     return {version:noteVersion(updated.equals(original.bytes)?original:await fileBytes(workspace,id,rel,HEAD,{head:true}))}
   }))
 }
-module.exports={registerNoteCollections}
+module.exports={registerNoteCollections,moveFolderWithCollections}

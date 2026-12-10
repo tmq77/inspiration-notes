@@ -13,6 +13,7 @@ const paths = {
   check:'m5 12 4 4 10-9',
   bookmark:'M7 4.5h10a1 1 0 0 1 1 1v14l-6-4-6 4v-14a1 1 0 0 1 1-1Z',
   tag:'M4 5h7l8 8-6 6-8-8-1-6Zm4 4h.01',
+  more:'M5 12h.1m6.9 0h.1m6.9 0h.1',
   outline:'M9 6h10M9 12h10M9 18h10M5 6h.1M5 12h.1M5 18h.1',
   paragraph:'M3.5 5h17M3.5 9.5h11m-11 5h17m-17 4.5h11',
   undo:'m9 5-5 5 5 5m-5-5h10a5 5 0 0 1 0 10h-3',

@@ -1,3 +1,4 @@
+const {showNoteTools}=require('./note-tools-test.cjs')
 const {chromium}=require('playwright'),{createServer}=require('node:http'),{Workspace}=require('../src/workspace.cjs')
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict')
 ;(async()=>{
@@ -56,7 +57,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await previewToggle.click()
   assert.equal(await preview.getByText('查找命中只在这里。').isVisible(),false)
   assert.equal(await page.locator('.cm-content').getByText('查找命中只在这里。').isVisible(),true)
-  await page.getByRole('button',{name:'导出笔记',exact:true}).click()
+  await showNoteTools(page);await page.getByRole('button',{name:'导出笔记',exact:true}).click()
   await page.getByRole('button',{name:/导出 HTML/}).click()
   await page.getByText('已导出 折叠验收.html。',{exact:true}).waitFor()
   assert.match(out,/查找命中只在这里/)

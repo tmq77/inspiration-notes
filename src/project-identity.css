@@ -124,7 +124,7 @@
     --project-chrome-muted:color-mix(in srgb,var(--muted) 68%,var(--ink));
   }
   :root[data-theme-style] .window[data-project-backdrop] > main,
-  :root[data-theme-style] .window[data-project-backdrop] > main > :is(.docbar,.paper-tabs,footer),
+  :root[data-theme-style] .window[data-project-backdrop] > main > :is(.note-strip,.paper-tabs,footer),
   :root[data-theme-style] .window[data-project-backdrop]:not([data-focus-mode=true]) > .sidebar,
   :root[data-theme-style] .window[data-project-backdrop] .sidefoot,
   :root[data-theme-style] .window[data-project-backdrop] .editor[data-project-gradient=true],
@@ -132,10 +132,10 @@
     background:transparent;
   }
   :root[data-theme-style] .window[data-project-backdrop] > .sidebar,
-  :root[data-theme-style] .window[data-project-backdrop] > main > :is(.docbar,.paper-tabs,footer){
+  :root[data-theme-style] .window[data-project-backdrop] > main > :is(.note-strip,.paper-tabs,footer){
     --muted:var(--project-chrome-muted);
   }
-  :root[data-theme-style] .window[data-project-backdrop] :is(.sidebar,.docbar,.paper-tabs,.sidefoot,footer){
+  :root[data-theme-style] .window[data-project-backdrop] :is(.sidebar,.note-strip,.paper-tabs,.sidefoot,footer){
     border-color:color-mix(in srgb,var(--ink) 10%,transparent);
   }
 }

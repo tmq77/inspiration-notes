@@ -53,7 +53,7 @@ export function createWritingView({$,root,preserve}){
       const label=on?'退出专注':'专注'
       toggle.setAttribute('aria-label',label)
     })
-    if(moveFocus)toggle.focus({preventScroll:true})
+    if(moveFocus)(toggle.getClientRects().length?toggle:$('more-note-tools')).focus({preventScroll:true})
   }
   toggle.onclick=()=>setFocus(!focused)
   function connectSplit(container,handle){

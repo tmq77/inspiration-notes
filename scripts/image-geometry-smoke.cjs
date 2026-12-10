@@ -1,3 +1,4 @@
+const {showNoteTools}=require('./note-tools-test.cjs')
 const {chromium}=require('playwright')
 const {createServer}=require('node:http')
 const {Workspace}=require('../src/workspace.cjs')
@@ -82,7 +83,7 @@ const assert=require('node:assert/strict')
       assert.deepEqual(await metrics(),[174,174,96])
       const after=await tail.evaluate(el=>el.getBoundingClientRect().top)
       assert.ok(Math.abs(after-top)<=1,'loading decoded pixels unexpectedly moved following text in '+mode+' from '+top+' to '+after)
-      await page.getByRole('button',{name:'保存',exact:true}).click()
+      await showNoteTools(page);await page.getByRole('button',{name:'保存',exact:true}).click()
       await page.getByText('✓ 已保存',{exact:true}).waitFor()
       const markdown=await fs.readFile(path.join(root,file),'utf8')
       const relative=/!\[\]\((assets\/[^)]+\.png)\)/.exec(markdown)?.[1]

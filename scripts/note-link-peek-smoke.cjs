@@ -1,3 +1,4 @@
+const {showNoteTools}=require('./note-tools-test.cjs')
 const assert=require('node:assert/strict')
 const {readFile,mkdtemp,mkdir,writeFile,rm}=require('node:fs/promises')
 const {Workspace}=require('../src/workspace.cjs')
@@ -67,7 +68,7 @@ async function verifyApplication(browser,base,temp){
     await tip.waitFor({state:'hidden'})
     if(container==='.ProseMirror')await page.locator('#split').click()
   }
-  await page.locator('#read-note').click()
+  await showNoteTools(page);await page.locator('#read-note').click()
   const reader=page.locator('dialog:has(.nr-paper)')
   await reader.locator('.nr-paper').getByRole('link',{name:'产品结论'}).hover()
   await reader.getByRole('tooltip').getByText(/保留草稿和原始文件/).waitFor()

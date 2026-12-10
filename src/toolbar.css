@@ -1,47 +1,45 @@
-.docbar .doc-actions{gap:6px;justify-content:flex-end;flex:0 1 auto;min-width:0;flex-wrap:wrap}
-.docbar:has(>.doc-actions:not([hidden])){
-  min-height:40px;padding-block:3px
+.note-strip{
+  position:relative;grid-row:1;display:flex;align-items:center;min-width:0;
+  border-bottom:1px solid var(--line);background:var(--strip)
 }
-.docbar:has(>.doc-actions:not([hidden])) .doc-icon{display:none}
-.docbar:has(>.doc-actions:not([hidden])) .crumb{line-height:1.25;margin-top:0}
-.doc-actions .modes{gap:2px;padding:0}
-.docbar .doc-actions button[data-icon]{
-  display:grid;place-items:center;min-width:32px;width:32px;min-height:32px;padding:0;flex:none
+.note-strip .doc-actions{display:flex;align-items:center;gap:3px;flex:none;padding-inline:4px 10px}
+.note-strip .doc-actions > button[data-icon]{
+  display:grid;place-items:center;width:32px;height:32px;padding:0;
+  color:var(--muted);background:none;border:1px solid transparent;box-shadow:none
 }
-.docbar .doc-actions button[data-icon]>.icon{display:block;width:17px;height:17px;flex:none}
-.docbar .doc-actions button[data-icon]:not(:disabled):hover{border-color:var(--control-edge)}
-.docbar .doc-actions button[data-icon]:disabled>.icon{opacity:.65}
-.docbar .doc-actions button[data-icon]:is([aria-expanded=true],[aria-pressed=true])>.icon{stroke-width:2.1}
-.docbar .doc-actions button[data-icon]:focus-visible{outline-offset:1px}
-@media screen and (forced-colors:none){
-  .docbar:has(>.doc-actions:not([hidden])){background:none;border-bottom:0}
-  .docbar .doc-actions .modes{background:none;border:0;box-shadow:none}
-  /* No full-width surface or idle button tiles; only individual states get a fill. */
-  .docbar .doc-actions button[data-icon]{
-    background:transparent;border:1px solid transparent;box-shadow:none;color:var(--muted)
-  }
-  .docbar .doc-actions button[data-icon]:is([aria-expanded=true],[aria-pressed=true]){
-    color:var(--accent-strong);background:var(--active)
-  }
-  .docbar .doc-actions button[data-icon]:not(:disabled):is(:hover,:focus-visible){
-    color:var(--ink);background:var(--hover);border-color:var(--control-edge)
-  }
-  .docbar .doc-actions button.solid:not(:disabled){
-    color:var(--on-accent);background:var(--accent);border-color:var(--accent)
-  }
-  .docbar .doc-actions button.solid:not(:disabled):hover{
-    color:var(--on-accent);background:var(--accent-strong)
-  }
+.note-strip .doc-actions > button:is([aria-expanded=true],[aria-pressed=true]){
+  background:var(--active);color:var(--accent)
 }
+.note-strip .doc-actions > button:not(:disabled):is(:hover,:focus-visible){
+  background:var(--hover);color:var(--ink);border-color:var(--control-edge)
+}
+.note-strip .doc-actions button:disabled>.icon{opacity:.56}
+.note-strip .doc-actions button:focus-visible{outline-offset:1px}
+.more-note-panel{
+  position:absolute;z-index:15;top:calc(100% + 4px);right:10px;width:min(222px,calc(100vw - 20px));
+  display:grid;gap:2px;padding:6px;border-radius:12px;background:var(--raised);
+  border:1px solid var(--line);box-shadow:0 10px 30px var(--shadow)
+}
+.more-note-heading{padding:5px 8px;color:var(--muted);font-size:11px;font-weight:650}
+.more-note-panel button[data-icon]{
+  display:flex;align-items:center;gap:9px;width:100%;min-height:31px;
+  padding:3px 8px;border:1px solid transparent;color:var(--ink);text-align:start;background:none;box-shadow:none
+}
+.more-note-panel button[data-icon]::after{content:attr(aria-label);font-size:12px}
+.more-note-panel button[data-icon]:disabled{color:var(--muted);opacity:.65}
+.more-note-panel button[data-icon]:not(:disabled):is(:hover,:focus-visible){
+  background:var(--hover);border-color:var(--control-edge)
+}
+.more-note-panel button[data-icon][aria-pressed=true]{color:var(--accent)}
+.more-note-panel .width-menu{top:6px;right:calc(100% + 8px)}
 .doc-action-tip{
   position:fixed;z-index:20;max-width:calc(100vw - 16px);padding:5px 9px;border-radius:6px;
   background:var(--ink);color:var(--paper);border:1px solid transparent;box-shadow:0 3px 9px var(--shadow);
   font-size:12px;line-height:1.45;overflow-wrap:anywhere
 }
-@media (max-width:865px){
-  .docbar .doc-actions{gap:4px}
+@media(forced-colors:active){
+  .doc-action-tip,.more-note-panel{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}
+  .note-strip .doc-actions button:is([aria-pressed=true],[aria-expanded=true]){border-color:Highlight}
 }
-@media (forced-colors:active){
-  .doc-action-tip{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}
-  .docbar .doc-actions button[data-icon][aria-pressed=true]{border:1px solid Highlight}
-}
+/* Legacy format popup belongs to the tools panel; keep it above that panel. */
+#format-menu{z-index:21;overflow:auto}

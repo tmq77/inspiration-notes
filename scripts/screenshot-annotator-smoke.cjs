@@ -1,3 +1,4 @@
+const {showNoteTools}=require('./note-tools-test.cjs')
 const { chromium }=require('playwright')
 const assert=require('node:assert/strict')
 const path=require('node:path')
@@ -119,7 +120,7 @@ async function main(){
     await dialog.waitFor({state:'hidden'})
     await page.locator('#preview img').waitFor()
     await assert.rejects(fs.readdir(path.join(root,'assets')),error=>error.code==='ENOENT')
-    await page.getByRole('button',{name:'保存',exact:true}).click()
+    await showNoteTools(page);await page.getByRole('button',{name:'保存',exact:true}).click()
     await page.getByText('✓ 已保存',{exact:true}).waitFor()
     const text=await fs.readFile(path.join(root,'截图.md'),'utf8')
     assert.match(text,/先保留这段正文。/)

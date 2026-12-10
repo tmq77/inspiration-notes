@@ -112,8 +112,10 @@ const $=id=>document.getElementById(id)
 const wordStats=createWordStats($('word-stats'))
 import { mountToolbarTips } from './toolbar-tips.mjs'
 import './toolbar.css'
+import {mountNoteTools} from './note-tools.mjs'
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 mountToolbarTips(document.getElementById('doc-actions'),document.getElementById('doc-action-tip'))
+const noteTools=mountNoteTools(document)
 $('brandmark').innerHTML=brandSvg
 const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(installFlowchartFence).use(installCodeLineHighlightFence).use(markdownCallouts).use(documentBlocks).use(citationMarkdown).use(markdownInlineExtensions).use(markdownInlineInk)
 watchPlots($('editor'),{
@@ -474,14 +476,17 @@ function paintTabs(){
   const focus=document.activeElement?.closest('[data-tab-id]')
   const focusId=focus?.dataset.tabId,focusClass=focus?.className
   container.hidden=!rows.length
+  $('note-strip').hidden=!rows.length
   container.replaceChildren(...rows.map(t=>{
     const name=t.rel.split('/').at(-1),suffix=tabCaption(t,rows)
     const active=t.rel===rel,dirty=t.draft.dirty
     const holder=node('div','paper-tab');holder.dataset.active=String(active)
     const open=node('button','tab-open');open.type='button';open.title=t.rel;open.dataset.tabId=t.id
     if(active)open.setAttribute('aria-current','page')
+    if(active)open.title=[project?.name,t.rel].filter(Boolean).join(' / ')
     open.setAttribute('aria-label','打开笔记：'+t.rel+(dirty?'，未保存':''))
-    open.append(icon('file'),node('span','tab-name',name))
+    const label=node('span','tab-name',name);if(active)label.id='doc-name'
+    open.append(icon('file'),label)
     if(suffix)open.append(node('span','tab-suffix',suffix))
     open.onclick=()=>openTreeNote(t.rel,true)
     bindRowMenu(open,{type:'file',rel:t.rel,name},{tab:true})
@@ -1036,9 +1041,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   if(epoch!==editorEpoch)return
   const root=$('editor');root.replaceChildren();root.className='editor'
   lightEditor=Boolean(draft&&shouldUseLightEditor(draft.text))
-  $('doc-name').textContent=rel?rel.split('/').at(-1):project?.name||'工作区'
-  $('crumb').textContent=rel?[project.name,...parentOf(rel).split('/').filter(Boolean)].join('  /  '):''
-  $('doc-actions').hidden=!draft;buttons()
+  noteTools.close();$('doc-actions').hidden=!draft;buttons()
   if(!draft){writingView.setFocus(false);root.append(emptyEditor());navigation.mount();return}
   const d=draft,p=project,file=rel
   const heavy=lightEditor||shouldDeferPreview(d.text)
@@ -1555,7 +1558,8 @@ async function setEditorMode(m,focus=false){
     if(focus&&mounted)focusEditor(mounted)
   })
 }
-for(const m of ['visual','split'])$(m).onclick=()=>void setEditorMode(m)
+$('visual').onclick=()=>void setEditorMode('visual',true)
+$('split').onclick=()=>void setEditorMode(mounted?.kind==='split'?'visual':'split')
 function afterCommand(record){
   if(record.kind==='visual')sync()
   focusEditor(record)
@@ -2074,7 +2078,8 @@ $('format').onclick=()=>{
   const rect=$('format').getBoundingClientRect(),panel=$('format-menu')
   panel.hidden=false
   panel.style.left=Math.max(6,Math.min(rect.left,innerWidth-panel.offsetWidth-6))+'px'
-  panel.style.top=rect.bottom+4+'px'
+  const top=rect.bottom+4
+  panel.style.top=top+'px';panel.style.maxHeight=Math.max(80,innerHeight-top-8)+'px'
   $('format').setAttribute('aria-expanded','true');panel.firstElementChild.focus()
 }
 document.addEventListener('pointerdown',e=>{
@@ -2132,6 +2137,7 @@ window.addEventListener('keydown',e=>{
     return
   }
   if(outlineMap.isOpen?.()||collections.isOpen?.()||identity.isOpen()||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.()||imageSizing.isOpen?.())return
+  if(e.key==='Escape'&&e.defaultPrevented)return
   if(e.key==='Escape'&&writingView.focused&&!focusSidebar.isOpen()&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }

@@ -6,7 +6,7 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 以下为实际构建后的界面，使用演示笔记。
 
-![宽纸页上的设计手记，顶部是无底板的紧凑图标工具栏](docs/screenshots/space-theme.webp)
+![宽纸页上的设计手记，工具并入标签栏，右端只有大纲、双栏和更多](docs/screenshots/space-theme.webp)
 
 | 大纲思维导图 | 笔记集合 |
 | --- | --- |

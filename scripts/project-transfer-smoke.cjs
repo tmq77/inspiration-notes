@@ -1,3 +1,4 @@
+const {showNoteTools}=require('./note-tools-test.cjs')
 const {chromium}=require('playwright')
 const {createServer}=require('node:http')
 const {Workspace}=require('../src/workspace.cjs')
@@ -136,7 +137,7 @@ const assert=require('node:assert/strict')
     await preview.locator('img').waitFor()
     await page.waitForFunction(()=>document.querySelector('#preview img')?.naturalWidth>0)
     const exportNote=async(format,i,rx,forbidden)=>{
-      await page.getByRole('button',{name:'导出笔记',exact:true}).click()
+      await showNoteTools(page);await page.getByRole('button',{name:'导出笔记',exact:true}).click()
       await page.getByRole('button',{name:new RegExp('导出 '+format)}).click()
       await page.getByText(new RegExp('已导出 导出-'+i)).waitFor()
       const file=path.join(tmp,'导出-'+i+'.'+format.toLowerCase())

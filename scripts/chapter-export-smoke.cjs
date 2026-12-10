@@ -1,3 +1,4 @@
+const {showNoteTools}=require('./note-tools-test.cjs')
 const {chromium}=require('playwright')
 const {createServer}=require('node:http')
 const {execFileSync}=require('node:child_process')
@@ -156,7 +157,7 @@ OMIT_NEXT
     assert.equal(await fs.readFile(path.join(root,'Source.md'),'utf8'),source)
 
     await open('Simple.md')
-    await page.locator('#visual').click()
+    await showNoteTools(page);await page.locator('#visual').click()
     await page.locator('#editor .ProseMirror h1').first().waitFor()
     await page.keyboard.press('Control+,')
     const preference=page.locator('#preview-number-headings')

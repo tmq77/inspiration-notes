@@ -119,7 +119,7 @@ const assert=require('node:assert/strict')
     assert.equal(await fs.readFile(second,'utf8'),disk)
     // A known-disappeared clean tab must not automatically adopt a new note
     // created at the old location, even if it has the same basename.
-    await page.locator('#tabs [title="手账.md"]').click()
+    await page.locator('#tabs .tab-open[title$="手账.md"]').click()
     const visual=page.locator('.ProseMirror')
     await visual.getByRole('heading',{name:'外部新增',exact:true}).waitFor()
     await fs.rename(first,path.join(root,'移动后的手账.md'))

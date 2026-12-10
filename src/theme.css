@@ -62,20 +62,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-
 .sidefoot{padding:9px 12px 12px;border-top:1px solid var(--line)}
 .open-folder{display:flex;align-items:center;gap:8px;width:100%;padding:8px 9px;text-align:left;color:var(--muted);font-size:12px}
 .open-folder:hover{background:var(--hover)}
-main{min-width:0;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;background:var(--paper)}
-.docbar{grid-row:2;min-height:51px;display:flex;align-items:center;justify-content:space-between;gap:13px;padding:9px 22px;border-bottom:1px solid var(--line)}
-.doc-title{min-width:0;display:flex;align-items:center;gap:9px}
-.doc-icon{width:33px;height:33px;border:1px solid var(--line);border-radius:8px;display:grid;place-items:center;color:var(--muted);background:var(--wash);flex:none}
+main{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--paper)}
 .doc-meta{min-width:0}
-#doc-name,#crumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#doc-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #doc-name{font-size:14px;line-height:1.35;font-weight:680}
-.crumb{font-size:11px;color:var(--muted);margin-top:2px}
-.doc-actions{display:flex;align-items:center;gap:9px;flex:none}
-.modes{display:flex;gap:1px;border-radius:8px;padding:3px;background:var(--strip)}
-.modes button{display:flex;gap:5px;align-items:center;white-space:nowrap;font-size:12px;padding:4px 7px;border-radius:6px;color:var(--muted)}
-.modes button:disabled{opacity:.58}
-.modes button[aria-pressed=true]{background:var(--raised);box-shadow:0 1px 3px var(--shadow);color:var(--accent);font-weight:630}
-.modes .icon{width:14px;height:14px}
 .btn,.solid{padding:6px 12px;border:1px solid var(--line);background:var(--raised);font-size:13px;white-space:nowrap}
 .solid:not(:disabled){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .solid:not(:disabled):hover{background:var(--accent-strong)}
@@ -142,7 +132,7 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 .choices button{display:block;text-align:left;width:100%;margin:5px 0;overflow:hidden;text-overflow:ellipsis}
 .error{color:#a1353d;font-size:12px;margin-top:5px;min-height:16px}
 .toast{position:fixed;right:17px;bottom:42px;background:var(--ink);color:var(--on-accent);padding:9px 13px;border-radius:8px;font-size:12px;z-index:5;max-width:calc(100vw - 34px)}
-@media(max-width:960px){.docbar{padding-inline:13px}.doc-icon{display:none}.paper{--content-inset:28px}.doc-actions{gap:6px}}
+@media(max-width:960px){.paper{--content-inset:28px}}
 @media(max-width:790px){.window{grid-template-columns:192px minmax(0,1fr)}.split .paper{padding-inline:19px}}
 
 .paper .milkdown .ProseMirror blockquote{padding:6px 14px;position:relative}
@@ -221,7 +211,7 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 .project-popover .open-folder{border-top:1px solid var(--line);margin-top:4px;border-radius:0 0 5px 5px;color:var(--accent)}
 .row:hover,.icon-btn:not(:disabled):hover{background:var(--hover)}
 .row[data-target=true]:not([aria-current=true]){background:var(--hover)}
-.paper-tabs{position:relative;grid-row:1;height:44px;display:flex;align-items:end;gap:4px;padding:4px 9px 0;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--line);background:var(--strip)}
+.paper-tabs{position:relative;grid-row:1;height:44px;display:flex;align-items:end;gap:4px;padding:4px 9px 0;overflow-x:auto;overflow-y:hidden;min-width:0;flex:1}
 .paper-tab{display:flex;align-items:center;flex:0 0 auto;max-width:260px;height:34px;padding:0 4px 0 6px;border:1px solid transparent;border-radius:8px 8px 0 0;background:var(--hover);color:var(--ink)}
 .paper-tab[data-active=true]{background:var(--paper);color:var(--accent);border-color:var(--line);border-bottom-color:var(--paper);box-shadow:inset 0 2px var(--accent)}
 .tab-open,.tab-close{height:26px;display:flex;align-items:center;border-radius:4px}
@@ -235,8 +225,8 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 .dirty-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);position:absolute}
 .tab-close:is(:hover,:focus-visible) .dirty-dot{visibility:hidden}
 .tab-close:hover,.tab-open:hover{background:var(--active)}
-.editor-stage{grid-row:3}
-main>footer{grid-row:4}
+.editor-stage{grid-row:2}
+main>footer{grid-row:3}
 #draft-guard-files{padding-left:1.4rem;max-height:min(245px,35dvh);overflow:auto;overflow-wrap:anywhere;color:var(--muted);margin:0 0 15px}
 @media(max-width:940px){
   .paper-tab{max-width:195px}

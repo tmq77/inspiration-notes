@@ -22,7 +22,7 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
     const guard='<div>原样保留</div>'
     const intro='# 开发札记\n\n下面是一份演示配置，默认使用本地模式。行内示例：`local`。\n\n'
     const snippet='~~~yaml\n# 应用配置\nservice:\n  name: "notebook"\n  enabled: true\n  retries: 3\n~~~\n\n'
-    const top=header+intro+snippet+'> [!NOTE]\n> 这份示例配置仅在本机生效。\n\n'
+    const top=header+intro+snippet+'> 好的工具，应该让人只记得自己写了什么。\n\n'+'> [!NOTE]\n> 这份示例配置仅在本机生效。\n\n'
     const filler=Array.from({length:24},(_,i)=>'这是用来检查滚动定位的示例段落 '+(i+1)+'。').join('\n\n')
     const end='> [!WARNING]\n\n> [!TIP]\n> 已有正文。\n\n行内输入：\n\n逐键输入：\n\n围栏输入：\n'
     const original=top+filler+'\n\n'+guard+'\n\n'+end
@@ -83,7 +83,7 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
     })
     if(process.env.CODE_PAPER_SCREENSHOT){
       await existing.hover()
-      await page.screenshot({path:process.env.CODE_PAPER_SCREENSHOT,animations:'disabled',clip:{x:0,y:0,width:1320,height:490}})
+      await page.screenshot({path:process.env.CODE_PAPER_SCREENSHOT,animations:'disabled',clip:{x:0,y:0,width:1320,height:615}})
     }
     await check('跟随项目纸面并保留深色可读性',async()=>{
       const lightColor=await color(code,'backgroundColor')
@@ -95,6 +95,66 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
       await page.emulateMedia({colorScheme:'light'})
       await page.waitForFunction(()=>document.querySelector('#editor').dataset.projectPaper==='light')
       assert.deepEqual(await color(code,'backgroundColor'),lightColor)
+    })
+    await check('普通引用与正文排版不同，并且不染警告框',async()=>{
+      const quote=visual.locator('blockquote:not([data-note-callout])').first()
+      const font=locator=>locator.evaluate(el=>getComputedStyle(el).fontFamily)
+      assert.match(await font(quote.locator('p')),/Inspiration Song/)
+      assert.ok(await quote.evaluate(el=>{
+        const text=el.querySelector('p').getBoundingClientRect(),before=getComputedStyle(el,'::before')
+        return text.left-el.getBoundingClientRect().left>38&&before.backgroundColor==='rgba(0, 0, 0, 0)'
+      }),'引号与引文必须留出独立位置')
+      assert.doesNotMatch(await font(visual.locator('p').first()),/Inspiration Song/)
+      assert.doesNotMatch(await font(visual.locator('[data-note-callout=note] p')), /Inspiration Song/)
+      await page.locator('#split').click()
+      const preview=page.locator('#preview blockquote:not([data-note-callout])').first()
+      assert.match(await font(preview.locator('p')),/Inspiration Song/)
+      await page.locator('#split').click()
+      await visual.locator('blockquote:not([data-note-callout])').first().waitFor()
+    })
+    await check('警告框正文使用独立紧凑排版',async()=>{
+      const sizing=locator=>locator.evaluate(el=>[parseFloat(getComputedStyle(el).fontSize),parseFloat(getComputedStyle(el).lineHeight)])
+      const normal=await sizing(visual.locator('p').first()),copy=await sizing(visual.locator('[data-note-callout=note] .callout-body p'))
+      assert.ok(copy[0]<normal[0]&&copy[0]>=13&&copy[1]<normal[1],'提示框排版应与正文区分，同时易读')
+      await page.locator('#split').click()
+      const rendered=page.locator('#preview [data-note-callout=note] > p')
+      try{assert.deepEqual(await sizing(rendered),copy)}finally{await page.locator('#split').click()}
+      await visual.locator('[data-note-callout=note] .callout-body').waitFor()
+    })
+    await check('插入菜单默认简中，可切换两种语言而不丢编辑状态',async()=>{
+      const menu=page.locator('.milkdown-slash-menu')
+      const show=async label=>{
+        await visual.locator('h1').click()
+        await page.keyboard.press('End')
+        await page.keyboard.press('Enter')
+        await page.keyboard.type('/')
+        await menu.getByText(label,{exact:true}).first().waitFor()
+        await page.keyboard.press('Backspace')
+        await page.keyboard.press('Backspace')
+        await menu.waitFor({state:'hidden'})
+      }
+      await show('标题 1')
+      for(const [button,label] of [['English','Heading 1'],['日本語','見出し 1']]){
+        await page.locator('#settings-open').click()
+        await page.getByRole('button',{name:button,exact:true}).click()
+        await page.locator('#settings-close').click()
+        await show(label)
+      }
+      assert.equal(await fs.readFile(file,'utf8'),original)
+      await page.reload()
+      await page.getByRole('button',{name:'代码与提示.md',exact:true}).click()
+      await show('見出し 1')
+      if(process.env.INSERT_MENU_SCREENSHOT){
+        await page.locator('#settings-open').click()
+        await page.getByRole('button',{name:'简体中文',exact:true}).click()
+        await page.locator('#settings-close').click()
+        await visual.locator('h1').click()
+        await page.keyboard.press('End')
+        await page.keyboard.press('Enter');await page.keyboard.type('/')
+        await menu.getByText('标题 1',{exact:true}).waitFor()
+        await page.screenshot({path:process.env.INSERT_MENU_SCREENSHOT,animations:'disabled',clip:{x:245,y:42,width:790,height:560}})
+        await page.keyboard.press('Backspace');await page.keyboard.press('Backspace')
+      }
     })
     await check('已有行内代码标记',async()=>assert.equal(await visual.locator('p > code').first().textContent(),'local'))
     await check('空警告框可点击编辑且位置不跳顶',async()=>{

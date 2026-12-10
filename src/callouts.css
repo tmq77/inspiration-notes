@@ -1,18 +1,18 @@
 /* Used by the editor, preview and the standalone export; no external assets. */
 .note-callout[data-note-callout]{
-  --callout-ink:#0a5caa;
-  --callout-bg:#eef5fd;
+  --callout-ink:light-dark(#0a5caa,#a4d0ff);
+  --callout-bg:light-dark(#eef5fd,#25364b);
   display:block;position:relative;padding:11px 14px 11px 16px;margin:13px 0;
   background:var(--callout-bg);border:0;border-inline-start:4px solid var(--callout-ink);border-radius:8px;
   color:inherit;break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact
 }
-.note-callout[data-note-callout="tip"]{--callout-ink:#17723c;--callout-bg:#eef8f1}
-.note-callout[data-note-callout="important"]{--callout-ink:#6e3fb3;--callout-bg:#f5f0fc}
-.note-callout[data-note-callout="warning"]{--callout-ink:#865900;--callout-bg:#fbf5e8}
-.note-callout[data-note-callout="caution"]{--callout-ink:#b52237;--callout-bg:#fbedf0}
+.note-callout[data-note-callout="tip"]{--callout-ink:light-dark(#17723c,#9be0b5);--callout-bg:light-dark(#eef8f1,#263e34)}
+.note-callout[data-note-callout="important"]{--callout-ink:light-dark(#6e3fb3,#dac0ff);--callout-bg:light-dark(#f5f0fc,#3b314e)}
+.note-callout[data-note-callout="warning"]{--callout-ink:light-dark(#865900,#ffdb91);--callout-bg:light-dark(#fbf5e8,#423623)}
+.note-callout[data-note-callout="caution"]{--callout-ink:light-dark(#b52237,#ffb2bf);--callout-bg:light-dark(#fbedf0,#482f39)}
 .note-callout[data-note-callout]>.callout-heading{
   display:flex;align-items:center;gap:.5em;margin:0 0 5px;color:var(--callout-ink);
-  font-weight:700;font-style:normal;line-height:1.35;user-select:none
+  font-size:.92em;font-weight:750;font-style:normal;letter-spacing:.035em;line-height:1.35;user-select:none
 }
 .note-callout[data-note-callout]>.callout-heading::before{
   content:"";flex:none;width:1em;height:1em;background:currentColor;
@@ -38,7 +38,14 @@
   border:0;border-inline-start:4px solid var(--callout-ink);
   background:var(--callout-bg);padding:11px 14px 11px 16px;font-style:normal
 }
+.note-callout[data-note-callout] > :not(.callout-heading){
+  font-size:max(13px,.93em);line-height:1.54;
+  color:color-mix(in oklab,var(--ink,#25232b) 88%,var(--callout-ink));
+}
+.note-callout[data-note-callout] .callout-body > :is(p,ul,ol),
+.note-callout[data-note-callout] > :is(p,ul,ol){margin-block:0 .42em}
+.paper .milkdown .ProseMirror .note-callout .callout-body :is(p,li){line-height:inherit}
 .note-callout[data-note-callout]>:last-child,.note-callout .callout-body>:last-child{margin-bottom:0}
 @media(forced-colors:active){
-  .note-callout[data-note-callout]{--callout-ink:CanvasText;--callout-bg:Canvas;border:1px solid CanvasText;border-inline-start-width:4px}
+  .note-callout[data-note-callout]{--callout-ink:CanvasText;--callout-bg:Canvas;--ink:CanvasText;border:1px solid CanvasText;border-inline-start-width:4px}
 }

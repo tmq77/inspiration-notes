@@ -82,6 +82,9 @@ import {icon,noteBadge} from './icons.mjs'
 import { TabBook,tabCaption } from './tabs.mjs'
 import './theme.css'
 import './code-paper.css'
+import './quote-paper.css'
+import {createInsertionLanguage} from './insertion-language.mjs'
+import {createClosePrompt} from './close-prompt.mjs'
 import {codePaperTheme} from './code-paper-theme.mjs'
 import './settings.css'
 import './typography.css'
@@ -303,6 +306,8 @@ async function applyTagEdit(next,original){
   ed.dispatch({changes:{from,to:prev.length-tail,insert:next.slice(from,next.length-tail)},
     annotations:isolateHistory.of('full'),userEvent:'input.tags'})
 }
+const insertionLanguage=createInsertionLanguage({host:$('insertion-language'),storage})
+const closePrompt=createClosePrompt($)
 const codePrefs=createCodePreferences({host:$('settings-code-controls'),storage,onChange:prefs=>{
   const scope=$('editor')
   applyCodePresentation(scope,prefs)
@@ -1218,7 +1223,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     const codeBundle=codeExtensions(codePrefs.get())
     const config={root:paper,defaultValue:plan?.text??visualBody,preserveSource:true,
       features:{[F.AI]:false,[F.Latex]:true,[F.Toolbar]:false},
-      featureConfigs:{[F.CodeMirror]:{theme:codePaperTheme,copyText:'复制',searchPlaceholder:'搜索语言',noResultText:'未找到语言',extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
+      featureConfigs:{[F.BlockEdit]:insertionLanguage.blockEdit,[F.CodeMirror]:{theme:codePaperTheme,copyText:'复制',searchPlaceholder:'搜索语言',noResultText:'未找到语言',extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
         [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageInline]:{proxyDomURL:url=>assetFor(p,file,url,d)},[F.ImageBlock]:{
         proxyDomURL:url=>assetFor(p,file,url,d),
         onUpload:async file=>{
@@ -2408,6 +2413,7 @@ function endComposition(){
 window.addEventListener('compositionend',endComposition,true)
 window.addEventListener('blur',endComposition)
 window.addEventListener('keydown',e=>{
+  if($('close-prompt').open)return
   if(closingRequested){e.preventDefault();return}
   if(composing||e.isComposing||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.())return
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!/Mac/i.test(navigator.platform)&&['ArrowLeft','ArrowRight'].includes(e.key)&&
@@ -2585,13 +2591,16 @@ window.addEventListener('focus',()=>{
   }
 })
 window.addEventListener('pagehide',()=>navigation.remember())
+let focusBeforeClose
+window.notes.onClosePrompt?.(closePrompt.show)
 window.notes.onCloseCheck?.(()=>{
   sync()
   if(templateManager.blocked()){templateManager.unlocked();return {blocked:true,dirty:[]}}
   if(saving||busy||exporting||identity.working?.()||collections.working?.()||inNoteBookmarks.working?.()||editDialog?.writing||imagePending||composing||templatePicker.working()||citationDialog.working()||projectTransfer.working()||annotation.working()||extractNote.working()||appendNote.working()||propertiesPanel.working()||noteIntake.working()||noteStamps.working?.())return {blocked:true,dirty:[]}
   closingRequested=true
+  focusBeforeClose=document.activeElement
   document.querySelector('.window').inert=true
-  for(const modal of document.querySelectorAll('dialog'))modal.inert=true
+  for(const modal of document.querySelectorAll('dialog:not(#close-prompt)'))modal.inert=true
   const changed=tabs.dirty()
   const dirty=changed.map(tab=>{
     const p=projects.find(x=>x.id===tab.project);return displayPath(p,tab.rel)||tab.rel
@@ -2600,8 +2609,11 @@ window.notes.onCloseCheck?.(()=>{
   const records=changed.map(tab=>({project:tab.project,rel:tab.rel}))
   return backups.flush().then(backupReady=>({blocked:false,dirty,records,backupReady}))
 },()=>{
+  closePrompt.dismiss()
   closingRequested=false;document.querySelector('.window').inert=false
   for(const modal of document.querySelectorAll('dialog'))modal.inert=false
+  if(focusBeforeClose?.isConnected)focusBeforeClose.focus({preventScroll:true})
+  focusBeforeClose=null
 })
 async function readProjectNote(id,file){
   if(project?.id!==id)throw new Error('当前项目已切换。')

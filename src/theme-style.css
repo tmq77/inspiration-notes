@@ -42,10 +42,6 @@
     font-weight:660;margin-block:1.35em .4em
   }
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>p{margin-block:0 1em}
-  :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>blockquote:not([data-note-callout]){
-    border-inline-start:2px solid var(--brand-mid);background:color-mix(in srgb,var(--wash) 75%,var(--desk));
-    border-radius:0 4px 4px 0;padding:9px 15px;font-style:normal
-  }
   :root[data-theme-style=classic] .theme-preview .mini-doc{
     border:1px solid var(--sheet-edge);border-radius:3px;box-shadow:0 2px 5px color-mix(in srgb,var(--depth-dark) 30%,transparent)
   }
@@ -76,12 +72,6 @@
     font-weight:670;margin-block:1.35em .48em
   }
   [data-theme-style=soft] .window .editor.split .pane>#preview>h1{font-size:clamp(24px,2.6vw,30px)}
-  [data-theme-style=soft] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>blockquote:not([data-note-callout]){
-    border:0;border-inline-start:2px solid var(--brand-mid);border-radius:8px;font-style:normal;padding:9px 15px;
-    background:color-mix(in srgb,var(--paper) 71%,white);
-    box-shadow:inset 1px 1px 4px color-mix(in srgb,var(--depth-dark) 33%,transparent),
-      inset -1px -1px 2px var(--depth-light);
-  }
   [data-theme-style=soft] .window .editor.split .pane>.paper{border-block:0;border-radius:0;box-shadow:none}
   [data-theme-style=soft] :is(.project,.btn:not(.solid),.paper-control,.theme-card,.theme-preview,.mini-doc){
     box-shadow:var(--soft-raised)

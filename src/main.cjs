@@ -41,7 +41,7 @@ function serveLocal() {
     return net.fetch(pathToFileURL(path.join(dist,url.pathname.slice(1))).href)
   })
 }
-let win, workspace, vault, nativeTools, closeQuery, closeSeq=0, quitting=false
+let win, workspace, vault, nativeTools, closeQuery, closePrompt, closeSeq=0, quitting=false
 const titleTheme=createWindowTitleTheme({nativeTheme,getWindow:()=>win})
 const authorized = e => e.sender===win?.webContents && e.senderFrame?.url===trusted && e.senderFrame?.parent===null
 function handle(channel, fn) {
@@ -67,6 +67,27 @@ function queryClose(w){
     w.webContents.send('notes:check-close',token)
   })
 }
+function queryClosePrompt(w,prompt){
+  return new Promise(resolve=>{
+    if(w.isDestroyed()||w.webContents.isDestroyed())return resolve({response:0})
+    const contents=w.webContents,token=++closeSeq
+    const cancel=()=>finish(0)
+    const timer=setTimeout(cancel,300000)
+    function finish(response){
+      clearTimeout(timer)
+      contents.removeListener('render-process-gone',cancel)
+      contents.removeListener('did-start-loading',cancel)
+      w.removeListener('closed',cancel)
+      if(closePrompt?.token===token)closePrompt=null
+      resolve({response})
+    }
+    contents.once('render-process-gone',cancel)
+    contents.once('did-start-loading',cancel)
+    w.once('closed',cancel)
+    closePrompt={token,finish,count:prompt.actions.length}
+    try{contents.send('notes:show-close-prompt',token,prompt)}catch{cancel()}
+  })
+}
 function makeWindow() {
   let confirming=false,allowed=false
   const w=win=new BrowserWindow({title:'灵感',width:1260,height:820,minWidth:760,minHeight:540,backgroundColor:'#fffefa',icon:windowIcon,
@@ -88,12 +109,12 @@ function makeWindow() {
         .catch(()=>{quitting=false}).finally(()=>{confirming=false})
       return
     }
-    void closeDecision(()=>queryClose(w),options=>dialog.showMessageBox(w,options),async records=>{
+    void closeDecision(()=>queryClose(w),(_options,prompt)=>queryClosePrompt(w,prompt),async records=>{
       try{
         for(const r of records)await vault.remove(r.project,r.rel)
         return true
       }catch{
-        await dialog.showMessageBox(w,{type:'warning',message:'无法删除草稿备份，窗口仍保持打开。',buttons:['返回编辑']})
+        await queryClosePrompt(w,{kind:'discardFailed',actions:['back']})
         return false
       }
     }).then(ok=>{
@@ -209,6 +230,11 @@ else {
       }
     })
     for(const method of ['list','mkdir','create','read','save','image','imagePreview','relocate','templateList','templateRead','templateSave','noteFromTemplate'])handle(method,(...args)=>workspace[method](...args))
+    ipcMain.on('notes:close-prompt-answer',(e,token,response)=>{
+      if(!authorized(e)||!closePrompt||closePrompt.token!==token)return
+      if(!Number.isInteger(response)||response<0||response>=closePrompt.count)return
+      closePrompt.finish(response)
+    })
     ipcMain.on('notes:close-state',(e,token,value)=>{
       if(!authorized(e)||closeQuery?.token!==token||!closeQuery)return
       const valid=value&&typeof value.blocked==='boolean'&&Array.isArray(value.dirty)&&value.dirty.every(x=>typeof x==='string')&&

@@ -1,0 +1,19 @@
+.paper .milkdown .milkdown-slash-menu{
+  padding:5px;border:1px solid var(--line);border-radius:12px;
+  background:var(--raised);color:var(--ink);box-shadow:0 10px 30px var(--shadow)
+}
+.paper .milkdown .milkdown-slash-menu .tab-group{border-color:var(--line);padding:3px 4px 6px}
+.paper .milkdown .milkdown-slash-menu .tab-group ul{padding:0;gap:4px}
+.paper .milkdown .milkdown-slash-menu .tab-group li{padding:5px 8px;font-size:12px}
+.paper .milkdown .milkdown-slash-menu .tab-group li.selected{background:var(--active);color:var(--accent)}
+.paper .milkdown .milkdown-slash-menu .menu-groups{padding:0 4px 5px;max-height:min(315px,52vh)}
+.paper .milkdown .milkdown-slash-menu .menu-group h6{
+  padding:8px 7px 4px;color:var(--muted);font-size:11px;letter-spacing:.035em
+}
+.paper .milkdown .milkdown-slash-menu .menu-group li{min-width:205px;padding:6px 8px;gap:8px}
+.paper .milkdown .milkdown-slash-menu .menu-group li > span{font-size:13px;font-weight:550}
+.paper .milkdown .milkdown-slash-menu .menu-group li svg{width:17px;height:17px}
+.paper .milkdown .milkdown-slash-menu .menu-group li.hover{background:var(--active);color:var(--accent)}
+@media(prefers-reduced-motion:reduce){
+  .paper .milkdown .milkdown-slash-menu .menu-groups{scroll-behavior:auto}
+}

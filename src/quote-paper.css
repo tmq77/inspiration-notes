@@ -1,0 +1,33 @@
+:is(.paper,.export-note) blockquote:not([data-note-callout]),
+.paper .milkdown .ProseMirror blockquote:not([data-note-callout]){
+  --quote-fill:color-mix(in oklab,var(--paper,#fff) 90%,var(--accent,#55418d));
+  --quote-line:color-mix(in oklab,var(--accent,#55418d) 64%,var(--paper,#fff));
+  position:relative;
+  margin:18px 0;
+  padding:12px clamp(14px,2vw,23px) 12px clamp(40px,5vw,53px);
+  border:0;border-inline-start:3px solid var(--quote-line);border-radius:0 9px 9px 0;
+  color:var(--ink,#292337);background:var(--quote-fill);
+  font-family:var(--quote-family,"Noto Serif CJK SC","Songti SC",SimSun,"Yu Mincho",Georgia,serif);
+  font-size:1.04em;font-style:normal;line-height:1.82;
+}
+.paper{--quote-family:"Inspiration Song","Noto Serif CJK SC","Songti SC",SimSun,"Yu Mincho",Georgia,serif}
+:is(.paper,.export-note) blockquote:not([data-note-callout])::before,
+.paper .milkdown .ProseMirror blockquote:not([data-note-callout])::before{
+  content:"“" / "";display:block;position:absolute;
+  inset:auto;inset-block-start:.23em;inset-inline-start:.31em;width:auto;background:none;
+  color:var(--quote-line);font:700 2.35em/1 Georgia,serif;
+  pointer-events:none;user-select:none;
+}
+:is(.paper,.export-note) blockquote:not([data-note-callout]) > p{margin-block:0 .55em}
+:is(.paper,.export-note) blockquote:not([data-note-callout]) > p:last-child{margin-block-end:0}
+:is(.paper .milkdown .ProseMirror,.paper,.export-note) blockquote:not([data-note-callout]) blockquote:not([data-note-callout]){
+  margin-block:.55em;padding-inline-start:15px;background:none;font-size:1em;
+}
+:is(.paper .milkdown .ProseMirror,.paper,.export-note) blockquote:not([data-note-callout]) blockquote:not([data-note-callout])::before{display:none}
+.paper .milkdown blockquote[data-note-callout]{font-family:var(--note-font);font-size:1em;line-height:var(--note-leading)}
+@media(forced-colors:active){
+  :is(.paper,.export-note) blockquote:not([data-note-callout]),
+  .paper .milkdown .ProseMirror blockquote:not([data-note-callout]){
+    --quote-line:CanvasText;background:Canvas;color:CanvasText
+  }
+}

@@ -209,6 +209,8 @@
               <label class="color-row"><span>亮度</span><input type="range" class="paper-slider" id="theme-light" min="0" max="100" aria-label="亮度"><output for="theme-light" id="theme-light-value"></output></label>
             </div>
             <p class="error" id="theme-error" aria-live="polite"></p>
+            <h3 id="insertion-language-title">插入菜单语言</h3>
+            <div class="insertion-language" id="insertion-language" role="group" aria-labelledby="insertion-language-title"></div>
           </section>
           <section class="theme-preview" aria-labelledby="theme-preview-title">
             <div class="theme-preview-heading"><h3 id="theme-preview-title">实时预览</h3><span id="theme-caption"></span></div>
@@ -333,5 +335,15 @@
   <h2 id="save-summary-title">保存全部结果</h2>
   <p id="save-summary-count"></p><div id="save-summary-list" class="recovery-list"></div>
   <div class="actions"><button type="button" class="solid" id="save-summary-close">返回编辑</button></div>
+</dialog>
+<dialog id="close-prompt" aria-labelledby="close-prompt-title" aria-describedby="close-prompt-desc" closedby="closerequest">
+  <header class="close-prompt-heading">
+    <span class="close-prompt-icon" data-icon="shield"></span>
+    <div><span class="close-prompt-kicker">草稿保护</span><h2 id="close-prompt-title"></h2></div>
+  </header>
+  <p id="close-prompt-desc"></p>
+  <ul id="close-prompt-files"></ul>
+  <p id="close-prompt-more" class="close-prompt-more" hidden></p>
+  <form method="dialog" class="close-prompt-actions" id="close-prompt-actions"></form>
 </dialog>
 <script type="module" src="/src/renderer.mjs"></script></body></html>

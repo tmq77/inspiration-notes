@@ -28,9 +28,6 @@
     border:1px solid color-mix(in srgb,var(--sheet-edge) 64%,var(--paper));border-radius:3px;
     box-shadow:0 2px 3px #2630430a,0 13px 33px -17px #26304335;
   }
-  :root[data-theme-style=classic] .window:not([data-paper-width=narrow],[data-paper-width=wide]) .editor:not(.split) .pane>.paper{
-    padding-inline:clamp(27px,5.8vw,72px)
-  }
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1{
     color:var(--ink);font-size:clamp(27px,2.9vw,36px);font-weight:750;letter-spacing:-.025em;
     padding-block-end:14px;margin-block:0 .53em;

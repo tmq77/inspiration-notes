@@ -1,8 +1,11 @@
 /* View preferences change geometry without replacing the current editor. */
-.window{--paper-max:770px}
+.window{--paper-max:920px}
 .window[data-paper-width="narrow"]{--paper-max:530px}
 .window[data-paper-width="wide"]{--paper-max:1120px}
 .window .paper{width:100%;max-width:var(--paper-max)}
+.window:not([data-paper-width=narrow],[data-paper-width=wide]) .editor:not(.split) .pane>.paper{
+  padding-inline:clamp(24px,4vw,48px)
+}
 .window[data-paper-width="narrow"] .paper{padding-inline:clamp(19px,4vw,39px)}
 .window[data-paper-width="wide"] .paper{padding-inline:clamp(18px,3vw,41px)}
 .window[data-focus-mode="true"]{grid-template-columns:minmax(0,1fr)}

@@ -216,3 +216,92 @@ test('the renderer can only reveal the exact last exported archive via an opaque
   await fs.writeFile(file,'not the exported archive')
   await assert.rejects(reveal(result.revealToken),{code:'REVEAL'})
 })
+
+test('0.9.8 ZIP reopens project data after relocation; same-name roots stay isolated',async t=>{
+  const f=await setup(t)
+  const {registerProjectAppearance}=require('../src/project-appearance.cjs')
+  const {registerNoteCollections}=require('../src/note-collections.cjs')
+  const {readBookmarks,writeBookmarks}=require('../src/portable-bookmarks.cjs')
+  const registrants=workspace=>{
+    const handlers={}
+    registerProjectAppearance((key,handler)=>handlers[key]=handler,{workspace})
+    registerNoteCollections((key,handler)=>handlers[key]=handler,{workspace})
+    return handlers
+  }
+  const from=registrants(f.source), to=registrants(f.destination)
+  const projects=[await f.project('a','同名'),await f.project('b','同名')]
+  const scratch='.appearance-1f8dfb69-13ed-4290-ba87-69c20cb5b273.tmp'
+  const rel='日记/今朝.md'
+  const privateRoot=path.join(projects[0].root,'app-data')
+  await fs.mkdir(path.join(privateRoot,'drafts'),{recursive:true})
+  await fs.writeFile(path.join(privateRoot,'drafts','never.md'),'unsaved draft, not portable')
+  await fs.writeFile(path.join(privateRoot,'Preferences'),'machine preferences, not portable')
+  const saved=[]
+  for(const [i,p] of projects.entries()){
+    await fs.mkdir(path.join(p.root,'日记'))
+    const note='---\nstatus: Draft\npoints: '+i+'\n---\n# 收录 '+i+'\n\n已保存，随项目迁移。\n'
+    await fs.writeFile(path.join(p.root,rel),note)
+    const config={name:'手账 '+i,glyph:'book',color:i?'#37745C':'#442288',
+      colors:i?['#37745C','#DDBB77']:['#442288'],paper:i?'dark':'light',
+      translucency:60,grain:true,pins:[rel]}
+    const project=await from.projectAppearanceWrite(p.id,null,config)
+    const marks=[{id:'saved-'+i,name:'页边 '+i,kind:'split',anchor:{
+      at:0,before:'',after:note.slice(0,12),stamp:'1:1:1',unique:true
+    }}]
+    const bookmark=await writeBookmarks(f.source,p.id,rel,null,marks)
+    const view=await from['collections:create']({id:p.id,folder:'日记',name:'收录 '+i,fields:[
+      {key:'status',label:'状态',type:'status',options:['Draft','Done']},
+      {key:'points',label:'积分',type:'number'}
+    ]})
+    const viewRel=path.join('.inspiration','views',view.id+'.json')
+    const viewBytes=await fs.readFile(path.join(p.root,viewRel))
+    await fs.writeFile(path.join(p.root,'.inspiration',scratch),'interrupted write')
+    saved.push({note,project,bookmark,view,viewRel,viewBytes})
+  }
+  // One and multiple projects use the same wire format. A pre-existing root
+  // forces import to assign new paths without overwriting any local content.
+  await fs.mkdir(path.join(f.target,'同名'))
+  await fs.writeFile(path.join(f.target,'同名','首篇.md'),'must never be replaced')
+  for(const count of [1,2]){
+    const file=f.base('Portable-'+count+'.zip')
+    const {projects:names,skipped}=await createWorkspaceZip({
+      workspace:f.source,ids:projects.slice(0,count).map(p=>p.id),file,privateRoot
+    })
+    assert.equal(names.length,count)
+    assert.equal(skipped.filter(p=>p.endsWith('/'+scratch)).length,count)
+    const expected=await previewWorkspaceZip({workspace:f.destination,file,parent:f.target})
+    const {projects:restored}=await importWorkspaceZip({workspace:f.destination,file,parent:f.target,expected})
+    assert.equal(restored.length,count)
+    for(const [i,p] of restored.entries()){
+      assert.notEqual(p.root,projects[i].root)
+      const {note,project,bookmark,view,viewRel,viewBytes}=saved[i]
+      assert.equal(await fs.readFile(path.join(p.root,rel),'utf8'),note)
+      assert.deepEqual(await to.projectAppearanceRead(p.id),project)
+      assert.deepEqual(await readBookmarks(f.destination,p.id,rel),bookmark)
+      assert.deepEqual(await fs.readFile(path.join(p.root,viewRel)),viewBytes)
+      assert.deepEqual(await to['collections:list']({id:p.id,folder:'日记'}),[view])
+      const {rows}=await to['collections:read']({id:p.id,viewId:view.id})
+      assert.deepEqual(rows.map(row=>[row.rel,row.fields]),[[rel,{status:'Draft',points:i}]])
+      await to['collections:status']({id:p.id,viewId:view.id,rel,key:'status',base:rows[0].version,value:'Done'})
+      assert.equal(await fs.readFile(path.join(p.root,rel),'utf8'),note.replace('Draft','"Done"'))
+      assert.equal(await fs.readFile(path.join(projects[i].root,rel),'utf8'),note)
+      await assert.rejects(fs.stat(path.join(p.root,'app-data')),{code:'ENOENT'})
+      await assert.rejects(fs.stat(path.join(p.root,'.inspiration',scratch)),{code:'ENOENT'})
+    }
+  }
+  assert.equal(await fs.readFile(path.join(f.target,'同名','首篇.md'),'utf8'),'must never be replaced')
+})
+
+test('unrecognized portable metadata round-trips byte-for-byte without preventing recovery of Markdown',async t=>{
+  const f=await setup(t),file=f.base('待修复.zip')
+  const unreadable='{"schema":999,"unexpected":true}\n'
+  await writeFixture(file,[['工作/笔记.md','# 内容仍可恢复'],['工作/.inspiration/project.json',unreadable]])
+  const expected=await previewWorkspaceZip({workspace:f.destination,file,parent:f.target})
+  const {projects:[imported]}=await importWorkspaceZip({workspace:f.destination,file,parent:f.target,expected})
+  assert.equal(await fs.readFile(path.join(imported.root,'笔记.md'),'utf8'),'# 内容仍可恢复')
+  const {registerProjectAppearance}=require('../src/project-appearance.cjs')
+  const handlers={}
+  registerProjectAppearance((key,handler)=>handlers[key]=handler,{workspace:f.destination})
+  await assert.rejects(handlers.projectAppearanceRead(imported.id),{code:'INVALID'})
+  assert.equal(await fs.readFile(path.join(imported.root,'.inspiration','project.json'),'utf8'),unreadable)
+})

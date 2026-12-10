@@ -79,6 +79,9 @@ import './scrollbars.css'
 import {createTemplateManager,createTemplatePicker} from './template-panels.mjs'
 import {createVisualSyncQueue} from './visual-sync-queue.mjs'
 import {mountProjectIdentity} from './project-identity.mjs'
+import {mountOutlineMap} from './outline-map.mjs'
+import {mountNoteCollections} from './note-collections.mjs'
+import {preparePortableExport} from './portable-export-preflight.mjs'
 import {mountTableDrag} from './table-drag.mjs'
 import {mountFocusSidebar} from './focus-sidebar.mjs'
 import {markdownInlineInk,installInlineInk,mountInlineInk} from './inline-ink.mjs'
@@ -251,6 +254,7 @@ const noteTags=mountNoteTags({
   onChange:applyTagEdit,onOpen:file=>openTreeNote(file)
 })
 const inNoteBookmarks=mountInNoteBookmarks({
+  api:typeof window.notes.bookmarkRead==='function'?api:undefined,editorRoot:$('editor'),blocked:transitionsBlocked,
   storage,context:()=>({record:mounted,text:draft?.text??'',project:project?.id,file:rel}),
   notify:notice,opener:$('note-bookmarks-trigger'),switchMode:kind=>setEditorMode(kind)
 })
@@ -299,10 +303,15 @@ mountOutlineSort({
 })
 mountOutlineExport({list:$('outline-list'),blocked:()=>transitionsBlocked()||Boolean(mounted?.manual)||loading||failedOpen||composing,
   onExport:(line,trigger)=>{trigger.focus({preventScroll:true});openNoteExport(line)}})
+const outlineMap=mountOutlineMap({
+  getOutline:()=>{sync();return navigation.outlineSnapshot()},
+  jumpTo:item=>navigation.jumpOutlineItem(item),getFileName:()=>rel,
+  blocked:()=>transitionsBlocked()||Boolean(loading||failedOpen||mounted?.manual)
+})
 const writingView=createWritingView({$,root:document,preserve:navigation.preserveViewport})
 const focusSidebar=mountFocusSidebar({root:document,scope:()=>project?.id,blocked:()=>transitionsBlocked(),
   read:(id,file)=>api('read',id,file),list:(id,dir)=>api('list',id,dir)})
-const identity=mountProjectIdentity({storage,sidebar:$('tree'),tabs:$('tabs'),pinnedBefore:$('favorites'),closeProjectMenu:hideProjectMenu,blocked:transitionsBlocked,
+const identity=mountProjectIdentity({api:typeof window.notes.projectAppearanceRead==='function'?api:undefined,storage,sidebar:$('tree'),tabs:$('tabs'),pinnedBefore:$('favorites'),closeProjectMenu:hideProjectMenu,blocked:transitionsBlocked,
   onOpen:file=>openTreeNote(file),onMenu:(button,item)=>bindRowMenu(button,item,{tab:true}),
   onChange:()=>{paintProject();identity.paintPins(project,rel)},notify:notice})
 const quick=createQuickOpen({
@@ -455,7 +464,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return composing||identity.isOpen()||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return composing||outlineMap.isOpen?.()||collections.isOpen?.()||identity.isOpen()||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -503,7 +512,7 @@ $('draft-confirm').onclick=()=>{const fn=guardAction;guardAction=null;$('draft-g
 $('draft-guard').addEventListener('close',()=>{if(!$('draft-guard').open)guardAction=null})
 function paintProject(){
   const b=$('project');b.replaceChildren()
-  const n=project?.name||'未打开项目',desc=node('span')
+  const n=(project&&identity.displayName?.(project))||project?.name||'未打开项目',desc=node('span')
   $('project-head').disabled=!project||busy
   $('note-tags-trigger').disabled=!project||busy||typeof window.notes.noteTagHeads!=='function'
   $('project-name').textContent=n;$('project-root').textContent=project?.root||'选一个本地文件夹开始'
@@ -511,7 +520,7 @@ function paintProject(){
   desc.append(node('strong','','切换项目'),node('small','',n))
   b.append(node('span','badge',project?n.slice(0,1).toUpperCase():''),desc,icon('up'))
   if(!project)b.querySelector('.badge').append(icon('root'))
-  b.setAttribute('aria-label',project?'切换项目：'+project.name:'切换项目')
+  b.setAttribute('aria-label',project?'切换项目：'+n:'切换项目')
   b.title=project?.root||'切换项目'
   identity.paint(project)
   const location=displayPath(project,selected)
@@ -527,9 +536,14 @@ function showProjectMenu(){
   const choices=$('project-list')
   choices.replaceChildren(...projects.map(p=>{
     const b=node('button','project-choice');b.type='button';b.title=p.root
-    const label=node('span');label.append(node('strong','',p.name),node('small','',p.root))
+    const label=node('span');label.append(node('strong','',identity.displayName?.(p)||p.name),node('small','',p.root))
     b.append(node('span','badge',p.name.slice(0,1).toUpperCase()),label)
     identity.badge(b.querySelector('.badge'),p)
+    if(typeof window.notes.projectAppearanceRead==='function'&&p.id!==project?.id)void identity.load(p).then(()=>{
+      if(!b.isConnected||$('project-menu').hidden)return
+      label.firstElementChild.textContent=identity.displayName?.(p)||p.name
+      identity.badge(b.querySelector('.badge'),p)
+    }).catch(()=>{})
     if(p.id===project?.id){b.setAttribute('aria-current','true');b.append(icon('check'))}
     b.onclick=()=>{hideProjectMenu(true);requestProject(p)}
     return b
@@ -776,6 +790,7 @@ async function openProject(p,{skipLast=false}={}){
   if(project)trees.set(project.id,{selected,expanded})
   navigation.unmount({clear:true})
   project=p;rel='';draft=null;mode='visual'
+  await identity.load?.(p)
   void refreshCitations(p.id).then(()=>{
     if(project?.id===p.id&&mounted?.kind==='split'&&!mounted.manual&&/\[@/.test(draft?.text??'')){
       const paper=$('preview')
@@ -992,6 +1007,7 @@ function unsupported(text){
 async function destroyEditor(){
   imageViewer.reset();linkPeek.hide()
   renderQueue.cancel();const old=mounted;mounted=null
+  inNoteBookmarks.refresh?.()
   if(old?.kind==='visual')await old.editor.destroy().catch(()=>{})
   else if(old?.kind==='split')old.editor.destroy()
 }
@@ -1065,6 +1081,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     ]})
     const record={kind:'split',editor,draft:d,light,manual:false,previewMark:heavy?null:bookmark}
     mounted=record
+    inNoteBookmarks.refresh?.()
     function manualPreview(){
       if(record.manual)return
       record.manual=true
@@ -1146,6 +1163,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     }
     record.syncedDoc=editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
     mounted=record;live=true;navigation.mount(bookmark)
+    inNoteBookmarks.refresh?.()
     imageViewer.bindVisual(paper,{isCurrent:()=>mounted===record})
   }catch{
     await editor.destroy().catch(()=>{})
@@ -1259,6 +1277,7 @@ function openManagementMenu(item,anchor,x,y,{tab=false,root=false}={}){
   if(item.type==='dir'){
     section('笔记')
     action('从模板新建','template',()=>templatePicker.open(p,item.rel))
+    if(typeof window.notes.collectionsList==='function')action('集合视图…','preview',()=>collections.open(item.rel))
     if(typeof window.notes.directoryMarkdown==='function')action('复制目录树','stack',()=>void copyDirectory(p,item.rel))
   }
   if(item.type==='file'){
@@ -1321,8 +1340,9 @@ async function manageItem(kind,name){
   if(old===next)return
   reading.remap(project.id,old,next);tabs.remap(project.id,old,next);noteNavigation.remap(project.id,old,next)
   noteTags.refresh({rescan:true})
-  inNoteBookmarks.remap(project.id,old,next)
-  identity.remap(project,old,next)
+  const warnings=[]
+  try{await inNoteBookmarks.remap(project.id,old,next)}catch(error){warnings.push('旧书签未更新：'+errorText(error))}
+  try{await identity.remap(project,old,next)}catch(error){warnings.push('置顶路径未更新：'+errorText(error))}
   const lift=key=>within(key,old)?next+key.slice(old.length):key
   expanded=new Set([...expanded].map(lift))
   const affectsNote=rel&&within(rel,old)
@@ -1336,7 +1356,8 @@ async function manageItem(kind,name){
     await paintEditor(tab?.mark??reading.get(project.id))
   }
   await drawTree()
-  notice(kind==='move'?'已移动到 '+displayPath(project,parentOf(next)):'已重命名为 '+next.split('/').at(-1))
+  const summary=kind==='move'?'已移动到 '+displayPath(project,parentOf(next)):'已重命名为 '+next.split('/').at(-1)
+  notice([summary,...warnings].join('；'))
 }
 $('move-up').onclick=()=>void browseMove(parentOf(moveParent))
 $('tree-menu').addEventListener('keydown',e=>{
@@ -1435,8 +1456,31 @@ $('open').onclick=async()=>{
   await run(async()=>{picked=await api('open');if(picked)projects=await api('projects')})
   if(picked)requestProject(picked)
 }
+const collections=mountNoteCollections({
+  api,getProjectId:()=>project?.id,
+  openNote:file=>openTreeNote(file,'editor'),
+  canWrite:file=>{
+    sync()
+    return Boolean(project&&!tabs.find(project.id,file)?.draft.dirty&&!closingRequested&&!saving&&!composing)
+  },
+  onChanged:async file=>{
+    sync()
+    if(rel===file&&draft&&!draft.dirty){
+      navigation.remember()
+      await loadNote(file,{departureCaptured:true})
+    }
+    if(noteTags.refresh)noteTags.refresh({rescan:true})
+  }
+})
 const projectTransfer=initProjectTransfer({
-  menu:$('project-menu'),trigger:$('project'),api,projects:()=>projects,active:()=>project?.id,
+  menu:$('project-menu'),trigger:$('project'),
+  api:async(name,...args)=>{
+    if(name==='transferExport')await preparePortableExport(args[0],projects,{
+      appearance:p=>identity.ensurePortable?.(p),
+      bookmarks:id=>inNoteBookmarks.ensurePortable?.(id)
+    })
+    return api(name,...args)
+  },projects:()=>projects,active:()=>project?.id,
   dirty:id=>{sync();return Boolean(tabs.dirty(id).length)},blocked:transitionsBlocked,closeMenu:()=>hideProjectMenu(true),
   imported:async()=>{projects=await api('projects');if(project)await drawTree()},
   openImported:row=>requestProject(projects.find(p=>p.id===row.id))
@@ -2087,7 +2131,7 @@ window.addEventListener('keydown',e=>{
     else if(e.key.toLowerCase()==='w'&&!e.shiftKey)closeTab(rows[i])
     return
   }
-  if($('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.()||imageSizing.isOpen?.())return
+  if(outlineMap.isOpen?.()||collections.isOpen?.()||identity.isOpen()||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.()||imageSizing.isOpen?.())return
   if(e.key==='Escape'&&writingView.focused&&!focusSidebar.isOpen()&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }
@@ -2221,7 +2265,7 @@ window.addEventListener('pagehide',()=>navigation.remember())
 window.notes.onCloseCheck?.(()=>{
   sync()
   if(templateManager.blocked()){templateManager.unlocked();return {blocked:true,dirty:[]}}
-  if(saving||busy||exporting||editDialog?.writing||imagePending||composing||templatePicker.working()||citationDialog.working()||projectTransfer.working()||annotation.working()||extractNote.working()||noteIntake.working()||noteStamps.working?.())return {blocked:true,dirty:[]}
+  if(saving||busy||exporting||identity.working?.()||collections.working?.()||inNoteBookmarks.working?.()||editDialog?.writing||imagePending||composing||templatePicker.working()||citationDialog.working()||projectTransfer.working()||annotation.working()||extractNote.working()||noteIntake.working()||noteStamps.working?.())return {blocked:true,dirty:[]}
   closingRequested=true
   document.querySelector('.window').inert=true
   for(const modal of document.querySelectorAll('dialog'))modal.inert=true

@@ -3,6 +3,7 @@ const path = require('node:path')
 const { createHash, randomUUID } = require('node:crypto')
 const { TextDecoder } = require('node:util')
 const { noReplace } = require('./no-replace.cjs')
+const { moveNoteWithBookmarks } = require('./portable-bookmarks.cjs')
 const { validateAttachments,writeAttachments } = require('./attachments.cjs')
 const MAX_NOTE = 8 * 1024 * 1024
 const MAX_TEMPLATE = 256 * 1024
@@ -253,7 +254,8 @@ class Workspace {
       const parent=await this.resolve(id,newParent,'dir')
       if(kind==='dir' && (key(parent)===key(src)||key(parent).startsWith(key(src)+path.sep)))
         throw error('INVALID','不能把文件夹移到自己或子文件夹中。')
-      await this.moveNoReplace(src,path.join(parent,newName))
+      if(kind==='file')await moveNoteWithBookmarks(this,id,rel,next,src,path.join(parent,newName))
+      else await this.moveNoReplace(src,path.join(parent,newName))
       return next
     })
   }

@@ -4,6 +4,8 @@ const {Workspace}=require('../src/workspace.cjs')
 const {registerProjectTransfer}=require('../src/project-transfer-ipc.cjs')
 const {registerCitationActions}=require('../src/citations-ipc.cjs')
 const {registerExportActions}=require('../src/export-actions.cjs')
+const {registerProjectAppearance}=require('../src/project-appearance.cjs')
+const {registerPortableBookmarks}=require('../src/portable-bookmarks.cjs')
 const {execFileSync}=require('node:child_process')
 const fs=require('node:fs/promises')
 const path=require('node:path')
@@ -54,6 +56,8 @@ const assert=require('node:assert/strict')
       revealArchive:absolute=>{revealed=absolute}
     })
     registerCitationActions(register,{workspace})
+    registerProjectAppearance(register,{workspace})
+    registerPortableBookmarks(register,{workspace})
     registerExportActions(register,{
       choose:async options=>path.join(tmp,'导出-'+(++exportNumber)+'.'+options.filters[0].extensions[0]),
       printPdf:async html=>{
@@ -72,9 +76,16 @@ const assert=require('node:assert/strict')
       try{return {ok:true,value:await (handlers.has(method)?handlers.get(method)(...args):workspace[method](...args))}}
       catch(e){return {ok:false,code:e.code,message:e.message}}
     })
-    await page.addInitScript(()=>{
-      window.notes=Object.fromEntries(['projects','list','mkdir','create','read','save','image','relocate','notePaths','transferExport','transferInspect','transferImport','transferProgress','transferReveal','citationList','exportDocument'].map(key=>[key,(...args)=>window.notesSmoke(key,args)]))
-    })
+    const {bookmarkAnchor}=await import('../src/in-note-bookmarks-model.mjs')
+    const otherAnchor=bookmarkAnchor(reading,reading.indexOf('本项目文献'))
+    await page.addInitScript(({firstId,secondId,anchor})=>{
+      localStorage.setItem('inspiration.project-identities.v1',JSON.stringify([
+        [firstId,{color:'#346A9C',glyph:'book',pins:['周计划.md']}],
+        [secondId,{color:'#A44F67',glyph:'spark',pins:['日记.md']}]]))
+      localStorage.setItem('inspiration-notes:in-note-bookmarks:v1',JSON.stringify([
+        {project:secondId,file:'日记.md',marks:[{id:'legacy-import-test',kind:'split',name:'文献入口',anchor}]}]))
+      window.notes=Object.fromEntries(['projectAppearanceRead','projectAppearanceWrite','bookmarkRead','bookmarkWrite','projects','list','mkdir','create','read','save','image','relocate','notePaths','transferExport','transferInspect','transferImport','transferProgress','transferReveal','citationList','exportDocument'].map(key=>[key,(...args)=>window.notesSmoke(key,args)]))
+    },{firstId:projects[0].id,secondId:projects[1].id,anchor:otherAnchor})
     await page.goto('http://127.0.0.1:'+server.address().port)
     const screenshot=async name=>{if(process.env.EVIDENCE_DIR)await page.screenshot({path:path.join(process.env.EVIDENCE_DIR,name),animations:'disabled'})}
     const projectPicker=page.locator('#project')
@@ -148,6 +159,12 @@ const assert=require('node:assert/strict')
     assert.equal(await fs.readFile(path.join(destination,'个人手账','.inspiration','templates','每日模板.md'),'utf8'),'# 每日模板\n')
     assert.equal(await fs.readFile(path.join(destination,'工作笔记 (2)','.inspiration','references.bib'),'utf8'),workBib)
     assert.equal(await fs.readFile(path.join(destination,'个人手账','.inspiration','references.bib'),'utf8'),personalBib)
+    const importedBook=JSON.parse(await fs.readFile(path.join(destination,'个人手账','assets','日记.md.bookmarks.json'),'utf8'))
+    const importedAppearance=JSON.parse(await fs.readFile(path.join(destination,'个人手账','.inspiration','project.json'),'utf8'))
+    assert.equal(importedBook.marks[0].name,'文献入口')
+    assert.deepEqual(importedAppearance.pins,['日记.md'])
+    assert.equal(importedAppearance.color,'#A44F67')
+    assert.equal(await page.evaluate(()=>localStorage.getItem('inspiration-notes:in-note-bookmarks:v1')),'[]')
     assert.deepEqual(errors,[])
     console.log('PASS: staged ZIP migration, safe reveal, collision no-overwrite, direct opening, isolated references and HTML/PDF from both imported projects.')
   }finally{

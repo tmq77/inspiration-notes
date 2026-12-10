@@ -2,6 +2,14 @@ const {contextBridge,ipcRenderer,webUtils}=require('electron')
 const ask=(name,...args)=>ipcRenderer.invoke('notes:'+name,...args)
 contextBridge.exposeInMainWorld('notes',Object.freeze({
   projects:()=>ask('projects'),open:()=>ask('open'),
+  projectAppearanceRead:id=>ask('projectAppearanceRead',id),
+  projectAppearanceWrite:(id,version,config)=>ask('projectAppearanceWrite',id,version,config),
+  bookmarkRead:(id,rel)=>ask('bookmarkRead',id,rel),
+  bookmarkWrite:(id,rel,version,marks)=>ask('bookmarkWrite',id,rel,version,marks),
+  collectionsList:args=>ask('collections:list',args),
+  collectionsCreate:args=>ask('collections:create',args),
+  collectionsRead:args=>ask('collections:read',args),
+  collectionsStatus:args=>ask('collections:status',args),
   intakePick:kind=>ask('intakePick',kind),intakeInspect:(id,rel,token,mode)=>ask('intakeInspect',id,rel,token,mode),
   intakeCommit:token=>ask('intakeCommit',token),
   readerPick:()=>ask('readerPick'),readerRecent:()=>ask('readerRecent'),readerReopen:id=>ask('readerReopen',id),

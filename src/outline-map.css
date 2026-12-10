@@ -1,0 +1,76 @@
+.outline-top>strong{margin-inline-end:auto}
+#outline-map-open{margin-inline-start:3px}
+#outline-map-open:hover{color:var(--accent)}
+.outline-map{
+  width:min(1060px,calc(100vw - 34px));height:min(700px,calc(100dvh - 34px));
+  max-height:none;padding:0;overflow:hidden;border-radius:19px;
+  background:var(--raised);box-shadow:0 24px 82px var(--shadow);overscroll-behavior:contain
+}
+.outline-map[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.outline-map::backdrop{background:color-mix(in srgb,var(--ink) 33%,transparent);overflow:hidden;overscroll-behavior:contain}
+.outline-map-head,.outline-map-foot{
+  display:flex;align-items:center;gap:12px;padding:15px 20px
+}
+.outline-map-head{border-bottom:1px solid var(--line)}
+.outline-map-mark{
+  flex:none;width:42px;height:42px;display:grid;place-items:center;
+  border-radius:12px;color:var(--accent);background:var(--active)
+}
+.outline-map-mark .icon{width:23px;height:23px}
+.outline-map-heading{flex:1;min-width:0}
+.outline-map-heading h2{font-size:1rem;margin:0 0 4px;font-weight:700}
+.outline-map-heading p,.outline-map-foot p{font-size:.75rem;color:var(--muted);margin:0}
+.outline-map-heading p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.outline-map-viewport{
+  position:relative;overflow:clip;isolation:isolate;cursor:grab;
+  background-color:var(--wash);
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--muted) 32%,transparent) 1px,transparent 1.4px);
+  background-size:18px 18px;touch-action:none;user-select:none
+}
+.outline-map-viewport:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.outline-map-viewport.is-panning{cursor:grabbing}
+.outline-map-scene{position:absolute;inset:0 auto auto 0;transform-origin:0 0}
+.outline-map-edges{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.outline-map-edges path{fill:none;stroke:color-mix(in srgb,var(--accent) 42%,var(--control-edge));stroke-width:1.55}
+.outline-map-card{
+  position:absolute;display:flex;align-items:stretch;
+  background:var(--raised);border:1px solid var(--control-edge);border-radius:11px;
+  box-shadow:0 3px 10px var(--shadow);box-sizing:border-box
+}
+.outline-map-card:hover,.outline-map-card:focus-within{border-color:var(--accent)}
+.outline-map-root{
+  align-items:center;padding-inline:14px;font-weight:725;font-size:.95rem;
+  color:var(--accent);background:var(--active);border-color:var(--accent)
+}
+.outline-map-root span,.outline-map-node span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.outline-map-node{
+  min-width:0;display:flex;align-items:center;justify-content:start;flex:1;gap:7px;
+  padding:0 8px 0 9px;text-align:start;font-size:.82rem;color:var(--ink)
+}
+.outline-map-node:hover{color:var(--accent);background:var(--hover)}
+.outline-map-level{
+  flex:none;padding:3px 4px;background:var(--active);color:var(--accent);
+  border-radius:5px;font-size:.62rem;font-weight:750
+}
+.outline-map-branch{
+  display:flex;align-items:center;justify-content:center;gap:2px;flex:none;
+  min-width:28px;align-self:stretch;padding:0 5px;color:var(--accent);font-size:.65rem;font-variant-numeric:tabular-nums
+}
+.outline-map-branch:hover{background:var(--active)}
+.outline-map-branch .icon{width:13px;height:13px}
+.outline-map-branch[aria-expanded=true] .icon{transform:rotate(90deg)}
+.outline-map-card button:focus-visible{outline-offset:-3px}
+.outline-map-empty{
+  position:absolute;inset:auto 14px 12px;text-align:center;
+  margin:0;color:var(--muted);font-size:.8rem;pointer-events:none
+}
+.outline-map-foot{justify-content:space-between;border-top:1px solid var(--line);flex-wrap:wrap;padding-block:10px}
+.outline-map-tools{
+  display:flex;gap:3px;align-items:center;background:var(--wash);
+  border:1px solid var(--line);border-radius:9px;padding:2px
+}
+.outline-map-tools button{min-width:30px;height:30px;padding-inline:6px}
+.outline-map-tools button:hover{color:var(--accent);background:var(--active)}
+.outline-map-tools output{width:47px;text-align:center;font-size:.72rem;font-variant-numeric:tabular-nums}
+.outline-map-fit{border-inline-start:1px solid var(--line);font-size:.75rem}
+@media(forced-colors:active){.outline-map-edges path{stroke:CanvasText}}

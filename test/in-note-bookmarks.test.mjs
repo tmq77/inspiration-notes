@@ -56,3 +56,35 @@ test('mode bridge maps plain unique blocks without guessing around syntax or rep
   assert.equal(visualPositionForRaw(raw,raw.indexOf('text'),map),null)
   assert.equal(rawOffsetForBlock(raw+'\nPlain 😀 note',map.blocks[1],19),null)
 })
+
+test('legacy bookmarks are merged by ID, preserved on failure, and cleared only after confirmed write',async()=>{
+  const {createPortableBookmarkAccess}=await import('../src/in-note-bookmarks-model.mjs')
+  const slots=new Map(),storage={getItem:k=>slots.get(k),setItem:(k,v)=>slots.set(k,v)}
+  const legacy=createBookmarkStore(storage),anchor=bookmarkAnchor('例子',1)
+  legacy.add('p','a.md','旧书签','split',anchor)
+  const old=legacy.list('p','a.md')[0]
+  legacy.add('q','a.md','其他项目','split',anchor)
+  let state={version:null,marks:[]}
+  let outage=true,replaceCount=0
+  const access=createPortableBookmarkAccess(storage,async(method,project,file,expected,marks)=>{
+    assert.equal(project,'p');assert.equal(file,'a.md')
+    if(method==='bookmarkRead')return state
+    assert.equal(expected,state.version)
+    if(outage)throw new Error('write did not complete')
+    replaceCount++
+    return state={version:'new',marks:marks.slice()}
+  })
+  await assert.rejects(access.ensurePortable('p'),/a\.md/)
+  assert.equal(legacy.list('p','a.md').length,1)
+  outage=false
+  assert.deepEqual((await access.load('p','a.md')).marks,[old])
+  await access.ensurePortable('p')
+  assert.equal(legacy.list('p','a.md').length,0)
+  assert.equal(legacy.list('q','a.md').length,1)
+  legacy.add('p','a.md','不同记录','split',anchor)
+  const added=legacy.list('p','a.md')[0]
+  state={version:'already committed',marks:[old,added]}
+  await access.ensurePortable('p')
+  assert.equal(replaceCount,1)
+  assert.deepEqual(state.marks,[old,added])
+})

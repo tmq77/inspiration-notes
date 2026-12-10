@@ -41,6 +41,7 @@ export function createBookmarkStore(storage){
   }
   function update(rows){storage.setItem(storeKey,JSON.stringify(rows))}
   return {
+    files(project){return read().filter(row=>row.project===project&&row.marks.length).map(row=>row.file)},
     list(project,file){return read().find(row=>row.project===project&&row.file===file)?.marks??[]},
     add(project,file,name,kind,anchor,raw){
       const rows=read()
@@ -67,7 +68,9 @@ export function createBookmarkStore(storage){
       if(typeof next==='string'){
         for(const row of affected){
           const file=next+row.file.slice(old.length)
-          rest.push({...row,file})
+          const existing=rest.find(candidate=>candidate.project===project&&candidate.file===file)
+          if(existing){const ids=new Set(existing.marks.map(mark=>mark.id));existing.marks.push(...row.marks.filter(mark=>!ids.has(mark.id)))}
+          else rest.push({...row,file})
         }
       }
       update(rest)
@@ -119,4 +122,57 @@ export function visualPositionForRaw(raw,at,map){
   const hits=map.blocks.filter(block=>block.plain&&block.text===literal)
   if(hits.length!==1||plainBlockOffset(raw,hits[0])!==lo)return null
   return hits[0].from+at-lo
+}
+
+export function createPortableBookmarkAccess(storage,api){
+  const legacy=createBookmarkStore(storage),pending=new Map()
+  const equivalent=(a,b)=>JSON.stringify([a.name,a.kind,a.anchor,a.raw??null])===JSON.stringify([b.name,b.kind,b.anchor,b.raw??null])
+  async function migrate(project,file){
+    let disk=await api('bookmarkRead',project,file)
+    for(let attempt=0;attempt<2;attempt++){
+      const pendingMarks=legacy.list(project,file)
+      if(!pendingMarks.length)return disk
+      const byId=new Map(disk.marks.map(mark=>[mark.id,mark]))
+      for(const old of pendingMarks){
+        const existing=byId.get(old.id)
+        if(existing&&!equivalent(existing,old))throw new Error('磁盘和旧书签有同编号冲突，旧数据已保留。')
+        if(!existing)byId.set(old.id,old)
+      }
+      if(byId.size>100)throw new Error('合并后超过每篇 100 个书签，旧数据已保留。')
+      if(byId.size!==disk.marks.length){
+        try{disk=await api('bookmarkWrite',project,file,disk.version,[...byId.values()])}
+        catch(e){
+          if(attempt||!['CONFLICT','EEXIST'].includes(e.code))throw e
+          disk=await api('bookmarkRead',project,file)
+          continue
+        }
+      }
+      // Keep the source until the returned disk record has every expected mark.
+      const confirmed=new Map(disk.marks.map(mark=>[mark.id,mark]))
+      if(pendingMarks.some(mark=>!confirmed.has(mark.id)||!equivalent(confirmed.get(mark.id),mark)))
+        throw new Error('未能确认书签已写入磁盘，旧数据已保留。')
+      for(const mark of pendingMarks)legacy.remove(project,file,mark.id)
+      return disk
+    }
+  }
+  function load(project,file){
+    const key=JSON.stringify([project,file])
+    if(pending.has(key))return pending.get(key)
+    const promise=migrate(project,file).finally(()=>pending.delete(key))
+    pending.set(key,promise)
+    return promise
+  }
+  return {
+    load,
+    save:(project,file,version,marks)=>api('bookmarkWrite',project,file,version,marks),
+    remap:legacy.remap,
+    async ensurePortable(project){
+      for(const file of new Set(legacy.files(project))){
+        try{await load(project,file)}
+        catch(error){
+          throw new Error('无法迁移书签「'+file+'」：'+(error.message||'迁移未完成。')+' 旧书签仍在本机，未导出项目。')
+        }
+      }
+    }
+  }
 }

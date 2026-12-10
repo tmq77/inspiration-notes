@@ -14,6 +14,9 @@ const { closeDecision } = require('./window-close.cjs')
 const {registerExportActions}=require('./export-actions.cjs')
 const {printNote}=require('./print-note.cjs')
 const {registerProjectTransfer}=require('./project-transfer-ipc.cjs')
+const {registerProjectAppearance}=require('./project-appearance.cjs')
+const {registerPortableBookmarks}=require('./portable-bookmarks.cjs')
+const {registerNoteCollections}=require('./note-collections.cjs')
 const {normalizeWebLink}=require('./project-transfer.cjs')
 const {registerCitationActions}=require('./citations-ipc.cjs')
 const windowIcon=nativeImage.createFromDataURL(require('./brand-window.cjs'))
@@ -36,7 +39,7 @@ function handle(channel, fn) {
     try { return {ok:true,value:await fn(...args)} }
     catch(e) {
       const msg={ENOENT:'文件或目录已不存在。',EACCES:'没有访问权限。',EPERM:'操作被系统拒绝，或文件正被占用。',EEXIST:'当前目录已存在同名文件或文件夹。',ENOTDIR:'所选路径不是目录。'}
-      return {ok:false,code:e.code,message:msg[e.code]||(['INVALID','LIMIT','ENCODING','CONFLICT','NOREPLACE','IMAGE','REVEAL','EXISTS'].includes(e.code)?e.message:'操作失败，原文件未被替换。')}
+      return {ok:false,code:e.code,message:msg[e.code]||(['INVALID','LIMIT','ENCODING','CONFLICT','NOREPLACE','IMAGE','REVEAL','EXISTS','UNSUPPORTED'].includes(e.code)?e.message:'操作失败，原文件未被替换。')}
     }
   })
 }
@@ -101,6 +104,9 @@ else {
     serveLocal()
     workspace=new Workspace(path.join(app.getPath('userData'),'projects.json'))
     await workspace.load()
+    registerProjectAppearance(handle,{workspace})
+    registerPortableBookmarks(handle,{workspace})
+    registerNoteCollections(handle,{workspace})
     vault=new DraftVault(path.join(app.getPath('userData'),'draft-recovery-v1'),id=>workspace.projects().some(p=>p.id===id))
     registerDraftActions(handle,vault)
     handle('projects',()=>workspace.projects())

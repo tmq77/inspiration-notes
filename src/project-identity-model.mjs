@@ -57,3 +57,74 @@ export function createProjectIdentities(storage){
     }
   }
 }
+
+export const blankAppearance=()=>({name:'',...blank(),colors:[],paper:'',translucency:24,grain:false})
+export function createPortableProjectIdentities(storage,api){
+  const data=new Map(), queues=new Map()
+  const readLegacy=()=>{
+    try{const rows=JSON.parse(storage?.getItem(storeKey)||'[]');return Array.isArray(rows)?rows.filter(row=>Array.isArray(row)&&safeId(row[0])):[]}
+    catch{return []}
+  }
+  const removeLegacy=id=>{
+    try{const rows=readLegacy();if(rows.some(row=>row[0]===id))storage?.setItem(storeKey,JSON.stringify(rows.filter(row=>row[0]!==id)))}catch{}
+  }
+  function queue(id,fn){
+    const next=(queues.get(id)??Promise.resolve()).catch(()=>{}).then(fn)
+    queues.set(id,next)
+    const clean=()=>{if(queues.get(id)===next)queues.delete(id)}
+    next.then(clean,clean)
+    return next
+  }
+  async function call(key,...args){
+    if(!api)throw new Error('无法读写项目外观配置。')
+    return api(key,...args)
+  }
+  const get=id=>{
+    const config=data.get(id)?.config??blankAppearance()
+    return {...config,pins:[...config.pins],colors:[...config.colors]}
+  }
+  async function load(id){
+    return queue(id,async()=>{
+      const state=await call('projectAppearanceRead',id)
+      data.set(id,state)
+      const legacyRow=readLegacy().find(row=>row[0]===id)
+      if(state.config){if(legacyRow)removeLegacy(id);return}
+      if(!legacyRow)return
+      const config={...blankAppearance(),...fromDisk(legacyRow[1])}
+      config.pins=config.pins.filter(file=>file.split('/').every(part=>!part.startsWith('.')&&part.length<=255&&!/[<>"|?*]/.test(part)&&!/[. ]$/.test(part)&&!/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part)))
+      if(!config.color&&!config.glyph&&!config.pins.length)return
+      try{data.set(id,await call('projectAppearanceWrite',id,null,config))}
+      catch(error){data.set(id,{config,version:null});throw error}
+      removeLegacy(id)
+    })
+  }
+  async function change(id,patch){
+    return queue(id,async()=>{
+      const current=get(id)
+      const update=patch(current)
+      if(!update)return false
+      data.set(id,await call('projectAppearanceWrite',id,data.get(id)?.version??null,update))
+      removeLegacy(id)
+      return true
+    })
+  }
+  return {get,load,change,has:(id,file)=>get(id).pins.includes(file),
+    toggle(id,file){
+      if(!safeId(id)||!safeFile(file))return 'invalid'
+      let result
+      return change(id,row=>{
+        const pins=row.pins
+        if(pins.includes(file)){result='removed';return {...row,pins:pins.filter(x=>x!==file)}}
+        if(pins.length>=pinLimit){result='limit';return}
+        result='pinned';return {...row,pins:[...pins,file]}
+      }).then(()=>result)
+    },
+    remap(id,old,next){
+      if(!safeId(id)||!safePath(old)||!safePath(next))return
+      return change(id,row=>{
+        const pins=row.pins.map(file=>file===old||file.startsWith(old+'/')?next+file.slice(old.length):file)
+        if(pins.some((file,i)=>file!==row.pins[i]))return {...row,pins:[...new Set(pins.filter(safeFile))]}
+      })
+    }
+  }
+}

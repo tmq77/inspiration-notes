@@ -54,9 +54,14 @@ function jumpElement(scroller,element,offset=0,margin=12){
   const r=element.getBoundingClientRect(),p=scroller.getBoundingClientRect()
   scroller.scrollTop+=r.top-p.top+Math.min(.98,Math.max(0,offset))*r.height-margin
 }
-function scrollCM(view,line,margin=10){
+function scrollCM(view,line,margin=10,reveal=false){
   const at=view.state.doc.line(Math.max(1,Math.min(view.state.doc.lines,line))).from
-  view.dispatch({effects:EditorView.scrollIntoView(at,{y:'start',yMargin:margin})})
+  const effects=[]
+  if(reveal)foldedRanges(view.state).between(at,at,(from,to)=>{
+    if(from<=at&&at<to)effects.push(unfoldEffect.of({from,to}))
+  })
+  effects.push(EditorView.scrollIntoView(at,{y:'start',yMargin:margin}))
+  view.dispatch({effects})
 }
 
 export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=()=>true,onEdit=()=>{}}){
@@ -100,7 +105,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
   function jumpOutline(h,kind=null){
     const live=context().mounted
     if(live?.kind==='split'){
-      if(!kind||kind==='source')scrollCM(live.editor,h.line,16)
+      if(!kind||kind==='source')scrollCM(live.editor,h.line,16,!kind)
       if(!kind||kind==='preview')jumpElement(scroller('preview'),headingNode(paneRoot('preview'),h),0,46)
     }else jumpElement(scroller('visual'),headingNode(paneRoot('visual'),h),0,16)
     if(!kind&&matchMedia('(max-width: 1080px)').matches)setOutline(false)
@@ -318,5 +323,10 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
     listeners?.abort();bound=null;clearTimeout(scrollTimer);clearTimeout(searchTimer)
     if(clear)closeFind({erase:true});else forgetMark()
   }
-  return {openFind,documentChanged,mount,unmount,remember,preserveViewport}
+  function jumpOutlineItem(item){
+    if(!item||activeOutline()[item.index]!==item)return false
+    jumpOutline(item)
+    return true
+  }
+  return {openFind,documentChanged,mount,unmount,remember,preserveViewport,outlineSnapshot:activeOutline,jumpOutlineItem}
 }

@@ -19,6 +19,9 @@ const inside=(root,item)=>{const rel=path.relative(root,item);return rel===''||(
 const eqPath=(a,b)=>path.relative(a,b)===''
 const folded=name=>name.normalize('NFC').toUpperCase().toLowerCase()
 const tempName=/^\.inspiration(?:-export)?-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/i
+const appearanceTemp=/^\.appearance-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/i
+const transient=(root,file)=>tempName.test(path.basename(file))||
+  (path.dirname(path.relative(root,file))==='.inspiration'&&appearanceTemp.test(path.basename(file)))
 const present=file=>fsp.lstat(file).catch(err=>{if(err.code==='ENOENT')return null;throw err})
 const identity=(a,b)=>Boolean(a&&b&&a.dev===b.dev&&a.ino===b.ino)
 const sameFile=(a,b)=>identity(a,b)&&a.isFile()&&b.isFile()&&a.size===b.size&&a.mtimeMs===b.mtimeMs&&a.ctimeMs===b.ctimeMs
@@ -83,7 +86,7 @@ async function exportInventory(workspace,ids,file,privateRoot){
     while(todo.length){
       const row=todo.pop()
       const info=await fsp.lstat(row.file)
-      if(info.isSymbolicLink()||(!info.isFile()&&!info.isDirectory())||tempName.test(path.basename(row.file))||(privateRoot&&inside(privateRoot,row.file))){
+      if(info.isSymbolicLink()||(!info.isFile()&&!info.isDirectory())||transient(root,row.file)||(privateRoot&&inside(privateRoot,row.file))){
         counted(count,0)
         skipped.push(row.name)
         continue

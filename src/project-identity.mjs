@@ -1,5 +1,6 @@
 import {icon} from './icons.mjs'
-import {createProjectIdentities,projectIdentityColors,projectIdentityIcons} from './project-identity-model.mjs'
+import {createPortableProjectIdentities,projectIdentityColors,projectIdentityIcons} from './project-identity-model.mjs'
+import {paintProjectPaper,paperChoices,defaultSwatches,isProjectHex} from './project-appearance.mjs'
 import './project-identity.css'
 
 const make=(tag,className,label)=>{
@@ -19,9 +20,13 @@ function logo(container,glyph,name){
   if(glyph)container.replaceChildren(icon(glyph))
   else container.textContent=initial(name)
 }
-export function mountProjectIdentity({storage,sidebar,tabs,pinnedBefore,onOpen,onMenu,onChange,notify=()=>{},closeProjectMenu,blocked=()=>false}){
+export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOpen,onMenu,onChange,notify=()=>{},closeProjectMenu,blocked=()=>false}){
   sidebar=sidebar?.closest('.sidebar')??sidebar
-  const model=createProjectIdentities(storage)
+  const model=createPortableProjectIdentities(storage,api)
+  const surface=document.getElementById('editor')
+  const system=globalThis.matchMedia?.('(prefers-color-scheme: dark)')
+  const palette=x=>x.paper==='system'?{...x,paper:system?.matches?'dark':'light'}:x
+  const paintPaper=(target,config)=>paintProjectPaper(target,palette(config))
   const head=sidebar?.querySelector('#project-head')
   const switcher=sidebar?.querySelector('#project')
   const headBadge=make('span','badge project-identity-head-badge')
@@ -46,10 +51,10 @@ export function mountProjectIdentity({storage,sidebar,tabs,pinnedBefore,onOpen,o
   const previewIcon=make('span','badge')
   previewIcon.setAttribute('aria-hidden','true')
   const previewName=make('strong')
-  preview.append(previewIcon,previewName,make('span','project-identity-preview-label','只改变项目标识'))
+  preview.append(previewIcon,previewName,make('span','project-identity-preview-label','项目标识预览'))
   const fieldset=(label,cls)=>{const x=make('fieldset',cls);x.append(make('legend','',label));return x}
   const glyphGroup=fieldset('项目图标','project-identity-choices')
-  const colorGroup=fieldset('项目颜色','project-identity-choices')
+  const colorGroup=fieldset('标识颜色','project-identity-choices')
   function option(group,name,value,label,decoration){
     const wrap=make('label','project-identity-option')
     const input=make('input')
@@ -73,15 +78,42 @@ export function mountProjectIdentity({storage,sidebar,tabs,pinnedBefore,onOpen,o
   custom.id='project-identity-hex';custom.placeholder='#6754A5';custom.maxLength=7;custom.spellcheck=false;custom.autocomplete='off'
   custom.setAttribute('aria-describedby','project-identity-error')
   customWrap.append(make('span','','或输入 HEX'),custom)
+  const nameWrap=make('label','project-identity-name','项目显示名')
+  const nameInput=make('input')
+  nameInput.maxLength=100
+  nameWrap.append(nameInput)
+  const panel=make('section','project-identity-panel')
+  panel.append(make('strong','project-identity-panel-title','桌面与纸张'))
+  const sample=make('div','project-identity-sample')
+  const sheet=make('div','project-identity-sample-sheet')
+  sheet.append(make('strong','','一页灵感'),make('small','','配色只影响这个项目的编辑区'))
+  sample.append(sheet);panel.append(sample)
+  const paperGroup=fieldset('纸张亮度','project-identity-choices')
+  const papers=new Map(paperChoices.map(([value,label])=>[value,option(paperGroup,'project-paper',value,label,make('span'))]))
+  const swatchTitle=make('span','project-identity-swatch-title','背景渐变')
+  const swatches=make('div','project-identity-swatches')
+  const addSwatch=button('添加颜色')
+  swatchTitle.append(addSwatch)
+  const settings=make('div','project-identity-settings')
+  const range=make('label','project-identity-range','纸张透色')
+  const transparency=make('input')
+  transparency.id='project-paper-translucency';transparency.type='range';transparency.min=0;transparency.max=100
+  const translucencyValue=make('output');translucencyValue.htmlFor=transparency.id
+  range.append(transparency,translucencyValue)
+  const grainWrap=make('label','project-identity-grain')
+  const grain=make('input');grain.type='checkbox'
+  grainWrap.append(grain,document.createTextNode(' 细纸纹'))
+  settings.append(range,grainWrap)
+  panel.append(paperGroup,swatchTitle,swatches,settings)
   const error=make('p','error')
   error.id='project-identity-error';error.setAttribute('role','status')
   const actions=make('div','actions')
   const cancel=button('取消'),apply=button('应用','btn solid')
-  apply.type='submit';cancel.onclick=()=>dialog.close()
+  apply.type='submit';cancel.onclick=()=>{dialog.close();rollbackPreview()}
   actions.append(cancel,apply)
-  form.append(title,hint,preview,glyphGroup,colorGroup,customWrap,error,actions)
+  form.append(title,hint,preview,nameWrap,glyphGroup,colorGroup,customWrap,panel,error,actions)
   dialog.append(form);document.body.append(dialog)
-  let active=null,snapshot=null,customMode=false,pinSignature=''
+  let active=null,snapshot=null,customMode=false,pinSignature='',stops=[],committing=false
   const projectAppearance=button('项目外观…','open-folder project-identity-open')
   projectAppearance.id='project-appearance'
   projectAppearance.prepend(icon('palette'))
@@ -97,12 +129,46 @@ export function mountProjectIdentity({storage,sidebar,tabs,pinnedBefore,onOpen,o
 
   const currentGlyph=()=>form.querySelector('[name=project-glyph]:checked')?.value??''
   const currentColor=()=>customMode?custom.value.trim():form.querySelector('[name=project-color]:checked')?.value??''
+  const displayName=p=>model.get(p?.id).name||p?.name||''
+  function formConfig(){
+    const color=currentColor()
+    return {...model.get(snapshot?.id),name:nameInput.value.trim(),color,glyph:currentGlyph(),
+      paper:form.querySelector('[name=project-paper]:checked')?.value??'',colors:[...stops],
+      translucency:Number(transparency.value),grain:grain.checked}
+  }
   function drawDialogPreview(){
     if(!snapshot)return
-    const color=currentColor()
-    tint(preview,/^#[\da-f]{6}$/i.test(color)?color:'')
-    logo(previewIcon,currentGlyph(),snapshot.name)
+    const config=formConfig(),label=config.name||snapshot.name
+    tint(preview,isProjectHex(config.color)?config.color:'')
+    previewName.textContent=label
+    logo(previewIcon,config.glyph,label)
+    transparency.disabled=!stops.length
+    translucencyValue.value=config.translucency+'%'
+    paintPaper(sample,config)
+    if(snapshot.id===active?.id)paintPaper(surface,config)
   }
+  function drawSwatches(){
+    addSwatch.disabled=stops.length>=3
+    swatches.replaceChildren(...stops.map((stop,index)=>{
+      const cell=make('div','project-identity-swatch')
+      const color=make('input')
+      color.type='color';color.value=stop;color.setAttribute('aria-label','渐变色 '+(index+1))
+      color.oninput=()=>{stops[index]=color.value.toUpperCase();drawDialogPreview()}
+      const remove=button('','icon-btn')
+      remove.setAttribute('aria-label','移除渐变色 '+(index+1))
+      remove.append(icon('close'))
+      remove.onclick=()=>{stops.splice(index,1);drawSwatches();drawDialogPreview();(swatches.querySelectorAll('input')[index]??addSwatch).focus()}
+      cell.append(color,remove)
+      return cell
+    }))
+    swatches.hidden=!stops.length
+  }
+  addSwatch.onclick=()=>{
+    if(stops.length>=3)return
+    stops.push(defaultSwatches[stops.length]);drawSwatches();drawDialogPreview()
+    swatches.lastElementChild?.querySelector('input')?.focus()
+  }
+  form.addEventListener('input',drawDialogPreview)
   form.addEventListener('change',event=>{
     if(event.target?.name==='project-color'){customMode=false;custom.value=''}
     drawDialogPreview()
@@ -111,45 +177,62 @@ export function mountProjectIdentity({storage,sidebar,tabs,pinnedBefore,onOpen,o
     customMode=Boolean(custom.value.trim())
     if(customMode)for(const input of colors.values())input.checked=false
     else colors.get('').checked=true
-    error.textContent='';custom.removeAttribute('aria-invalid');drawDialogPreview()
+    error.textContent='';custom.removeAttribute('aria-invalid')
   })
-  form.onsubmit=event=>{
+  form.onsubmit=async event=>{
     event.preventDefault()
+    if(committing)return
     if(!snapshot||active?.id!==snapshot.id){dialog.close();return}
-    if(!model.set(snapshot.id,{color:currentColor(),glyph:currentGlyph()})){
+    const config=formConfig()
+    if(config.color&&!isProjectHex(config.color)){
       error.textContent='请输入 # 后跟六位十六进制颜色，例如 #6754A5。'
       custom.setAttribute('aria-invalid','true');custom.focus();return
     }
-    dialog.close();onChange?.()
+    try{
+      committing=true;apply.disabled=true;cancel.disabled=true
+      form.inert=true
+      await model.change(snapshot.id,row=>({...config,pins:row.pins}))
+      dialog.close();paintPaper(surface,model.get(active?.id));onChange?.()
+    }catch(e){error.textContent=e.message}
+    finally{committing=false;apply.disabled=false;cancel.disabled=false;form.inert=false;if(dialog.open)apply.focus()}
   }
-  dialog.addEventListener('close',()=>{snapshot=null})
+  function rollbackPreview(){snapshot=null;paintPaper(surface,model.get(active?.id))}
+  dialog.addEventListener('cancel',event=>{if(committing)event.preventDefault();else rollbackPreview()})
+  dialog.addEventListener('close',()=>{if(!dialog.open)rollbackPreview()})
+  system?.addEventListener('change',()=>{if(dialog.open)drawDialogPreview();else paintPaper(surface,model.get(active?.id))})
   function open(project){
-    if(!project||active?.id!==project.id||dialog.open||blocked())return false
+    if(!api||!project||active?.id!==project.id||dialog.open||blocked())return false
     snapshot=project
     const prefs=model.get(project.id)
-    hint.textContent='为「'+project.name+'」挑选独立颜色和图标，不影响正文纸面。'
-    previewName.textContent=project.name
+    hint.textContent='外观保存在项目里，换电脑导入时也会保留。'
+    nameInput.value=prefs.name;nameInput.placeholder=project.name
+    papers.get(prefs.paper).checked=true
+    stops=[...prefs.colors]
+    transparency.value=prefs.translucency
+    grain.checked=prefs.grain
     const glyph=glyphs.get(prefs.glyph)
     glyph.checked=true
     customMode=Boolean(prefs.color&&!colors.has(prefs.color))
     custom.value=customMode?prefs.color:''
     for(const [color,input] of colors)input.checked=!customMode&&color===prefs.color
     error.textContent='';custom.removeAttribute('aria-invalid')
-    drawDialogPreview()
+    drawSwatches();drawDialogPreview()
     dialog.showModal()
-    glyph.focus()
+    nameInput.focus()
     return true
   }
   function badge(target,p){
     if(!target||!p)return
     const prefs=model.get(p.id)
     tint(target,prefs.color)
-    logo(target,prefs.glyph,p.name)
+    logo(target,prefs.glyph,displayName(p))
   }
   function paint(project){
     active=project??null
-    projectAppearance.disabled=!project
+    projectAppearance.disabled=!project||!api
     const prefs=model.get(project?.id)
+    if(dialog.open&&snapshot?.id===project?.id)drawDialogPreview()
+    else paintPaper(surface,prefs)
     tint(sidebar,prefs.color)
     tint(tabs,prefs.color)
     headBadge.hidden=!project||!(prefs.color||prefs.glyph)
@@ -183,15 +266,19 @@ export function mountProjectIdentity({storage,sidebar,tabs,pinnedBefore,onOpen,o
       ;(target??(paths.length?summary:head))?.focus({preventScroll:true})
     }
   }
-  return {open,paint,badge,paintPins,isOpen:()=>dialog.open,
+  return {open,paint,badge,paintPins,displayName,
+    load:async p=>{if(p&&api)try{await model.load(p.id)}catch(e){notify(e.message)}},
+    ensurePortable:p=>model.load(p.id),
+    isOpen:()=>dialog.open,working:()=>committing,
     hasPin:(p,file)=>model.has(p?.id,file),
-    togglePin(p,file){
+    async togglePin(p,file){
       if(!p||p.id!==active?.id)return
-      const result=model.toggle(p.id,file)
+      let result
+      try{result=await model.toggle(p.id,file)}catch(e){notify(e.message);return}
       if(result==='limit')notify('一个项目最多置顶 32 篇笔记。')
       if(result==='invalid')notify('只能置顶项目里的 Markdown 笔记。')
       if(result==='pinned'||result==='removed')onChange?.()
     },
-    remap:(p,old,next)=>model.remap(p?.id,old,next)
+    remap:(p,old,next)=>api?model.remap(p?.id,old,next):undefined
   }
 }

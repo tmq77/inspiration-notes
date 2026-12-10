@@ -34,3 +34,36 @@ test('relocating a folder preserves genuinely nested pins and deduplicates resul
   assert.deepEqual(a.get('B').pins,['old/one.md'])
   assert.equal(a.toggle('A','new/one.md'),'removed')
 })
+
+test('portable identities migrate only after a successful write and prefer copied project data',async ()=>{
+  const {createPortableProjectIdentities}=await import('../src/project-identity-model.mjs')
+  const local=storage(),legacy=createProjectIdentities(local)
+  legacy.set('first',{color:'#123456',glyph:'spark'});legacy.toggle('first','note.md')
+  legacy.set('imported',{color:'#123456'})
+  const key='inspiration.project-identities.v1',rows=new Map(),call=[]
+  let fail=true
+  const api={
+    projectAppearanceRead:async id=>rows.get(id)??{config:null,version:null},
+    projectAppearanceWrite:async(id,expected,config)=>{
+      call.push([id,expected])
+      if(fail)throw new Error('只读')
+      const value={config,version:String(call.length)};rows.set(id,value);return value
+    }
+  }
+  const a=createPortableProjectIdentities(local,(key,...args)=>api[key](...args))
+  await assert.rejects(a.load('first'),/只读/)
+  assert.match(local.getItem(key),/first/)
+  assert.equal(a.get('first').color,'#123456')
+  fail=false
+  await a.load('first')
+  assert.equal(a.get('first').glyph,'spark')
+  assert.deepEqual(a.get('first').pins,['note.md'])
+  assert.doesNotMatch(local.getItem(key),/first/)
+  rows.set('imported',{version:'zip',config:{...a.get('first'),name:'从 ZIP 恢复'}})
+  await a.load('imported')
+  assert.equal(a.get('imported').name,'从 ZIP 恢复')
+  assert.equal(call.length,2)
+  await a.remap('imported','note.md','saved/note.md')
+  assert.deepEqual(rows.get('imported').config.pins,['saved/note.md'])
+  assert.equal(call[2][1],'zip')
+})

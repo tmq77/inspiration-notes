@@ -1,11 +1,13 @@
 const {chromium}=require('playwright'),{createServer}=require('node:http'),{Workspace}=require('../src/workspace.cjs')
+const {readBookmarks,writeBookmarks}=require('../src/portable-bookmarks.cjs')
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict')
 ;(async()=>{
  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'in-note-bookmarks-'))
+ const root=path.join(tmp,'灵感手账');await fs.mkdir(root)
  const sample='# 第一章\n\n深夜读 **好书** 使人快乐。\n\n# 第二章\n\nThis plain line is another bookmark target.\n'
- await fs.writeFile(path.join(tmp,'手账.md'),sample)
- await fs.writeFile(path.join(tmp,'别的笔记.md'),'这篇没有书签。\n')
- const ws=new Workspace(path.join(tmp,'projects.json'));await ws.add(tmp)
+ await fs.writeFile(path.join(root,'手账.md'),sample)
+ await fs.writeFile(path.join(root,'别的笔记.md'),'这篇没有书签。\n')
+ const ws=new Workspace(path.join(tmp,'projects.json'));await ws.add(root)
  const dist=process.env.APP_DIST||path.join(__dirname,'../dist')
  let exported
  const server=createServer(async(req,res)=>{
@@ -22,13 +24,16 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await page.exposeFunction('notesBridge',async(method,args)=>{
     try{
       if(method==='exportDocument'){exported=args[2];return {ok:true,value:{name:'书签验收.html'}}}
+      if(method==='bookmarkRead')return {ok:true,value:await readBookmarks(ws,...args)}
+      if(method==='bookmarkWrite')return {ok:true,value:await writeBookmarks(ws,...args)}
       return {ok:true,value:await ws[method](...args)}
     }catch(e){return {ok:false,code:e.code,message:e.message}}
   })
-  await page.addInitScript(()=>{window.notes=Object.fromEntries(['projects','list','read','save','image','notePaths','exportDocument'].map(name=>[name,(...args)=>window.notesBridge(name,args)]))})
+  await page.addInitScript(()=>{window.notes=Object.fromEntries(['projects','list','read','save','image','notePaths','exportDocument','bookmarkRead','bookmarkWrite'].map(name=>[name,(...args)=>window.notesBridge(name,args)]))})
   await page.goto('http://127.0.0.1:'+server.address().port)
   const editor=page.locator('.ProseMirror'),file=page.locator('#tree-files').getByRole('button',{name:'手账.md',exact:true})
   const open=page.getByRole('button',{name:'文内书签',exact:true}),dialog=page.locator('#note-bookmarks-dialog')
+  const edge=page.getByRole('navigation',{name:'页边书签'})
   const add=async name=>{await open.click();await dialog.getByRole('textbox',{name:'书签名称'}).fill(name);await dialog.getByRole('button',{name:'添加书签'}).click();await dialog.getByText('已添加书签。').waitFor();await dialog.getByRole('button',{name:'关闭'}).click()}
   const jump=async name=>{await open.click();await dialog.getByRole('button',{name:'跳转到 '+name}).click();await dialog.waitFor({state:'hidden'})}
   await file.click()
@@ -37,6 +42,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await page.keyboard.press('ArrowRight')
   const before=await page.evaluate(()=>{const s=getSelection();return [s.anchorNode.textContent,s.anchorOffset]})
   await add('视觉正文书签')
+  await edge.getByRole('button',{name:'跳转到 视觉正文书签'}).waitFor()
   await editor.getByRole('heading',{name:'第一章'}).getByRole('button',{name:'折叠本节'}).click()
   await jump('视觉正文书签')
   assert.equal(await editor.locator('strong').isVisible(),true)
@@ -55,12 +61,31 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await page.locator('#visual').click()
   await jump('原文正文书签')
   assert.deepEqual(await page.evaluate(()=>{const s=getSelection();return [s.anchorNode.textContent,s.anchorOffset]}),['This plain line is another bookmark target.',1])
+  await edge.getByRole('button',{name:'上一个书签'}).click()
+  assert.deepEqual(await page.evaluate(()=>{const s=getSelection();return [s.anchorNode.textContent,s.anchorOffset]}),before)
+  await edge.getByRole('button',{name:'下一个书签'}).click()
+  assert.deepEqual(await page.evaluate(()=>{const s=getSelection();return [s.anchorNode.textContent,s.anchorOffset]}),['This plain line is another bookmark target.',1])
+  if(process.env.EVIDENCE_DIR){await page.screenshot({path:path.join(process.env.EVIDENCE_DIR,'098-page-edge-bookmarks.png')})}
+  await editor.getByText('This plain line is another bookmark target.',{exact:true}).hover()
+  const quick=page.getByRole('button',{name:'添加页边书签',exact:true})
+  await quick.click()
+  const quickMark='This plain line is another bookmark target.'
+  await edge.getByRole('button',{name:'跳转到 '+quickMark}).waitFor()
+  assert.equal(await dialog.isVisible(),false)
+  await page.keyboard.press('Alt+Shift+PageUp')
+  await edge.locator('[aria-current="location"]').waitFor()
+  await open.click()
+  await dialog.getByRole('button',{name:'删除 '+quickMark}).click()
+  await dialog.getByRole('button',{name:'删除 '+quickMark}).waitFor({state:'detached'})
+  await dialog.getByRole('button',{name:'关闭'}).click()
   await page.locator('#tree-files').getByRole('button',{name:'别的笔记.md',exact:true}).click()
+  await edge.waitFor({state:'hidden'})
   await open.click()
   await dialog.getByText('还没有书签。').waitFor()
   await dialog.getByRole('button',{name:'关闭'}).click()
   await page.reload()
   await file.click()
+  await edge.getByRole('button',{name:'跳转到 视觉正文书签'}).waitFor()
   await open.click()
   await dialog.getByRole('button',{name:'跳转到 视觉正文书签'}).waitFor()
   await dialog.getByRole('button',{name:'删除 原文正文书签'}).click()
@@ -69,9 +94,11 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await page.getByRole('button',{name:'导出笔记',exact:true}).click()
   await page.getByRole('button',{name:/导出 HTML/}).click()
   await page.getByText('已导出 书签验收.html。',{exact:true}).waitFor()
+  const persisted=JSON.parse(await fs.readFile(path.join(root,'assets','手账.md.bookmarks.json'),'utf8'))
+  assert.equal(persisted.schemaVersion,1)
+  assert.equal(persisted.marks.length,1)
   assert.doesNotMatch(exported,/视觉正文书签|原文正文书签|in-note-bookmark/)
-  assert.equal(await fs.readFile(path.join(tmp,'手账.md'),'utf8'),sample)
-  if(process.env.EVIDENCE_DIR){await open.click();await page.screenshot({path:path.join(process.env.EVIDENCE_DIR,'094-in-note-bookmarks.png')})}
+  assert.equal(await fs.readFile(path.join(root,'手账.md'),'utf8'),sample)
   if(await dialog.isVisible())await dialog.getByRole('button',{name:'关闭'}).click()
   await editor.locator('strong').click()
   await page.keyboard.press('End')
@@ -80,6 +107,6 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await dialog.getByRole('button',{name:'跳转到 视觉正文书签'}).click()
   await dialog.getByText('书签附近的内容已变化或不再唯一，未跳转。').waitFor()
   assert.deepEqual(errors,[])
-  console.log('PASS: visual/split caret, fold reveal, cross-mode jump, stale warning, persistence, note isolation, deletion, unchanged Markdown and HTML export.')
+  console.log('PASS: page-edge next/previous, visual/split caret, fold reveal, cross-mode jump, stale warning, disk sidecar, note isolation, deletion, unchanged Markdown and HTML export.')
  }finally{await browser?.close();if(server.listening)await new Promise(r=>server.close(r));await fs.rm(tmp,{recursive:true,force:true})}
 })().catch(error=>{console.error(error);process.exitCode=1})

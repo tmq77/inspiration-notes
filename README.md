@@ -6,6 +6,18 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 以下为实际构建后的界面，使用演示笔记。
 
+![项目渐变与深色纸面独立设置，正文与背景对比清楚](docs/screenshots/space-theme.webp)
+
+| 大纲思维导图 | 笔记集合 |
+| --- | --- |
+| ![按标题层级展开，点击节点定位正文](docs/screenshots/outline-map.webp) | ![文件夹里的 Markdown 笔记作为可筛选记录](docs/screenshots/note-collections.webp) |
+
+![正文页边的书签与上一条、下一条按钮](docs/screenshots/page-edge-bookmarks.webp)
+
+<details>
+<summary>查看 0.9.7 的标注、侧栏和表格拖拽</summary>
+
+
 | 手绘标注 | 专注时的浮动侧栏 |
 | --- | --- |
 | ![选区上的手绘标注工具栏](docs/screenshots/inline-ink.webp) | ![临时目录覆盖在正文上，并显示笔记开头](docs/screenshots/floating-sidebar.webp) |
@@ -13,6 +25,8 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 | 每个项目的图标、配色与置顶区 | 表格列的拖动落点 |
 | --- | --- |
 | ![项目自带徽标和置顶笔记，不染正文](docs/screenshots/project-identity.webp) | ![拖动表格列时显示插入线](docs/screenshots/table-drag.webp) |
+
+</details>
 
 <details>
 <summary>查看 0.9.6 的编辑与导出界面</summary>
@@ -41,7 +55,15 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 </details>
 
-## 当前版本：0.9.7
+## 当前版本：0.9.8
+
+- **空间主题**：项目可配置名称、图标、置顶、1～3 色渐变、通透与纸纹。正文独立选择浅色、深色或跟随系统；预览可取消，不改笔记原文和导出颜色。
+- **大纲思维导图**：从文档大纲打开，展开或收起标题分支，拖动、缩放或适应窗口；点击节点回到确切标题，不另存导图。
+- **页边书签**：悬停正文段落后点页边按钮即可添加；可用上一条／下一条或 `Alt+Shift+PageUp`／`Alt+Shift+PageDown` 跳转。位置存于笔记同级的 `assets/<文件名>.md.bookmarks.json`，不写进 Markdown 或单篇 PDF／HTML。
+- **笔记集合**：右键目录打开集合视图，按同层 Markdown 的 YAML 字段筛选和排序。保存视图后可重用设置；状态列可修改已保存笔记，遇到草稿、冲突或不支持的 YAML 不覆盖。
+- **完整 ZIP 迁移**：项目外观与置顶存于 `.inspiration/project.json`，集合存于 `.inspiration/views/`，两者与书签都随项目迁移。应用全局偏好、最近打开记录和未保存草稿不进项目包；可迁移的旧项目配置和书签在确认文件写成功后才清理本机旧记录。
+
+## 0.9.7：编辑手感与工作区
 
 - **项目识别**：给每个本地项目单独设置颜色、图标和置顶笔记。不改变正文纸面；这些设置只保存在当前电脑。
 - **表格拖拽**：在所见即所得编辑器里拖动表格的行列手柄，松手才改表；取消不改动，可一次撤销。保留原表头和单元格格式。

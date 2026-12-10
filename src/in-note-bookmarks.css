@@ -23,3 +23,30 @@
   .in-note-bookmarks{padding:16px}
   .in-note-bookmarks-row .btn{padding-inline:6px}
 }
+.note-bookmark-edge{
+  position:absolute;z-index:3;inset-block-start:50%;inset-inline-end:8px;
+  transform:translateY(-50%);display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:2px;max-height:55%;
+  padding:4px 2px;border:1px solid var(--line);border-radius:12px;
+  color:var(--muted);background:var(--raised);box-shadow:0 3px 12px var(--shadow)
+}
+.note-bookmark-edge[hidden]{display:none}
+.note-bookmark-edge-list{display:grid;min-height:0;max-height:220px;overflow:auto;scrollbar-width:thin}
+.note-bookmark-edge-button{
+  inline-size:28px;block-size:28px;padding:5px;display:grid;place-items:center;
+  color:inherit;background:transparent;border:0;border-radius:7px;cursor:pointer
+}
+.note-bookmark-edge-button:hover,.note-bookmark-edge-button[aria-current]{color:var(--ink);background:var(--paper)}
+.note-bookmark-edge-button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.note-bookmark-edge-button svg{inline-size:16px;block-size:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.note-bookmark-edge-button[aria-current] svg{fill:currentColor}
+.editor-stage:has(.outline-panel:not([hidden])) .note-bookmark-edge{inset-inline-end:228px}
+
+@media(max-width:1080px){
+  .editor-stage:has(.outline-panel:not([hidden])) .note-bookmark-edge{inset-inline-end:249px}
+}
+@media(max-width:620px){
+  .editor-stage:has(.outline-panel:not([hidden])) .note-bookmark-edge{display:none}
+}
+
+.note-bookmark-quick{position:absolute;z-index:4;background:var(--raised);color:var(--accent);box-shadow:0 2px 8px var(--shadow)}
+.note-bookmark-quick[hidden]{display:none}

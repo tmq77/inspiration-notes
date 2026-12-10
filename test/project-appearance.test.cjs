@@ -1,0 +1,37 @@
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs/promises')
+const path=require('node:path')
+const os=require('node:os')
+const {Workspace}=require('../src/workspace.cjs')
+const {registerProjectAppearance}=require('../src/project-appearance.cjs')
+test('portable project appearance isolates roots, validates metadata and rejects stale writes',async t=>{
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'inspiration-appearance-'))
+  t.after(()=>fs.rm(temp,{recursive:true,force:true}))
+  const a=path.join(temp,'a','同名'),b=path.join(temp,'b','同名')
+  for(const dir of [a,b]) await fs.mkdir(dir,{recursive:true})
+  const workspace=new Workspace(path.join(temp,'settings.json'))
+  const pa=await workspace.add(a),pb=await workspace.add(b), handlers={}
+  registerProjectAppearance((key,handler)=>handlers[key]=handler,{workspace})
+  const {projectAppearanceRead:read,projectAppearanceWrite:write}=handlers
+  const config={name:'手账',glyph:'book',color:'#37745C',colors:['#37745C','#442288'],paper:'dark',translucency:60,grain:true,pins:['日常/日记.md']}
+  assert.deepEqual(await read(pa.id),{config:null,version:null})
+  const saved=await write(pa.id,null,config)
+  assert.deepEqual(saved.config,config)
+  assert.match(saved.version,/^[\da-f]{64}$/)
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(a,'.inspiration','project.json'),'utf8')),{schema:1,...config})
+  assert.deepEqual(await read(pb.id),{config:null,version:null})
+  await assert.rejects(write(pa.id,null,config),{code:'CONFLICT'})
+  await assert.rejects(write(pb.id,null,{...config,pins:['../foreign.md']}),{code:'INVALID'})
+  await assert.rejects(write(pb.id,null,{...config,colors:['var(--injection)']}),{code:'INVALID'})
+  const file=path.join(a,'.inspiration','project.json')
+  await fs.writeFile(file,JSON.stringify({schema:9,...config}))
+  await assert.rejects(read(pa.id),{code:'INVALID'})
+  await assert.rejects(write(pa.id,saved.version,config),{code:'INVALID'})
+  await fs.copyFile(file,path.join(temp,'external.json'))
+  await fs.rm(file)
+  if(process.platform!=='win32'){
+    await fs.symlink(path.join(temp,'external.json'),file)
+    await assert.rejects(write(pa.id,null,config),{code:'INVALID'})
+  }
+})

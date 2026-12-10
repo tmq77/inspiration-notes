@@ -1,0 +1,77 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const os=require('node:os')
+const path=require('node:path')
+const fs=require('node:fs/promises')
+const {Workspace}=require('../src/workspace.cjs')
+const {registerNoteCollections}=require('../src/note-collections.cjs')
+
+test('folder collection stores portable configuration and edits status only with a matching version',async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'collection-'))
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}))
+  const root=path.join(dir,'project')
+  await fs.mkdir(path.join(root,'notes','sub'),{recursive:true})
+  const workspace=new Workspace(path.join(dir,'roots.json'))
+  const {id}=await workspace.add(root)
+  const note=path.join(root,'notes','alpha.md')
+  const original='\uFEFF---\r\nstatus: "Draft" # keep me\r\npoints: 4\r\ntags: [x, y]\r\n---\r\nBody\nkeep mixed EOL\r\n'
+  await fs.writeFile(note,original)
+  await fs.writeFile(path.join(root,'notes','sub','ignored.md'),'Do not descend')
+  await fs.writeFile(path.join(root,'notes','beta.md'),'no fields')
+  await fs.writeFile(path.join(root,'notes','quoted.md'),"---\n'status': 'Draft'\n---\n")
+  await fs.writeFile(path.join(root,'notes','flow.md'),'---\n{status: Draft, title: Example}\n---\n')
+  const handlers={}
+  registerNoteCollections((name,fn)=>{handlers[name]=fn},{workspace})
+  const call=(op,args={})=>handlers['collections:'+op]({id,...args})
+  const fields=[{key:'status',label:'状态',type:'status',options:['Draft','Done']},{key:'points',label:'积分',type:'number'},{key:'tags',label:'标签',type:'list'}]
+  const view=await call('create',{folder:'notes',name:'任务',fields})
+  const viewId=view.id
+  const saved=JSON.parse(await fs.readFile(path.join(root,'.inspiration','views',viewId+'.json'),'utf8'))
+  assert.equal(saved.folder,'notes');assert(!JSON.stringify(saved).includes(root))
+  assert.deepEqual((await call('list',{folder:'notes'})).map(x=>x.id),[viewId])
+  const {rows}=await call('read',{viewId})
+  const [alpha,beta,flow,quoted]=rows
+  assert.equal(alpha.title,'alpha');assert.deepEqual(alpha.fields,{status:'Draft',points:4,tags:['x','y']})
+  assert.equal(beta.rel,'notes/beta.md');assert.equal(flow.title,'Example')
+  await assert.rejects(call('status',{viewId,rel:'notes/alpha.md',key:'points',base:alpha.version,value:'Done'}),{code:'INVALID'})
+  await assert.rejects(call('status',{viewId,rel:'notes/sub/ignored.md',key:'status',base:alpha.version,value:'Done'}),{code:'INVALID'})
+  await assert.rejects(call('status',{viewId,rel:'notes/flow.md',key:'status',base:flow.version,value:'Done'}),{code:'UNSUPPORTED'})
+  await call('status',{viewId,rel:'notes/quoted.md',key:'status',base:quoted.version,value:'Done'})
+  await call('status',{viewId,rel:'notes/alpha.md',key:'status',base:alpha.version,value:'Done'})
+  assert.equal(await fs.readFile(note,'utf8'),original.replace('"Draft"','"Done"'))
+  await assert.rejects(call('status',{viewId,rel:'notes/alpha.md',key:'status',base:alpha.version,value:'Draft'}),{code:'CONFLICT'})
+  await call('status',{viewId,rel:'notes/beta.md',key:'status',base:beta.version,value:'Done'})
+  assert.equal(await fs.readFile(path.join(root,'notes','beta.md'),'utf8'),'---\nstatus: "Done"\n---\nno fields')
+})
+
+test('portable saved order/filter and guarded prefix version reject external changes after the inspected prefix',async t=>{
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'collection-version-'))
+  t.after(()=>fs.rm(tmp,{recursive:true,force:true}))
+  const root=path.join(tmp,'source'),dest=path.join(tmp,'copied')
+  await fs.mkdir(root)
+  const ws=new Workspace(path.join(tmp,'registry.json'))
+  const {id}=await ws.add(root)
+  const target=path.join(root,'a.md')
+  const content='---\r\nstatus: Draft # original\r\n---\r\n'+'.'.repeat(20_000)+'A'
+  await fs.writeFile(target,content)
+  const handlers={}
+  registerNoteCollections((name,fn)=>{handlers[name]=fn},{workspace:ws})
+  const create=(project,options)=>handlers['collections:create']({id:project,...options})
+  const read=(project,viewId)=>handlers['collections:read']({id:project,viewId})
+  const options={folder:'',name:'首页',fields:[{key:'status',label:'状态',type:'status',options:['Draft','Done']}],
+    sort:{key:'status',descending:true},filter:{key:'status',query:'D'}}
+  const view=await create(id,options)
+  const first=(await read(id,view.id)).rows[0]
+  assert.equal(first.fields.status,'Draft')
+  const stats=await fs.stat(target)
+  await fs.writeFile(target,content.slice(0,-1)+'B')
+  await fs.utimes(target,stats.atime,stats.mtime)
+  await assert.rejects(handlers['collections:status']({id,viewId:view.id,rel:'a.md',key:'status',base:first.version,value:'Done'}),{code:'CONFLICT'})
+  await assert.rejects(create(id,{...options,viewId:view.id,sort:{key:'not_a_field',descending:true}}),{code:'INVALID'})
+  await fs.cp(root,dest,{recursive:true})
+  const imported=await ws.add(dest)
+  const other=await read(imported.id,view.id)
+  assert.deepEqual(other.view,view)
+  assert.equal(other.rows[0].rel,'a.md')
+  assert.notEqual(other.rows[0].version,first.version)
+})

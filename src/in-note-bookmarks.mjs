@@ -1,7 +1,7 @@
 import {EditorView} from '@codemirror/view'
 import {editorViewCtx} from '@milkdown/kit/core'
 import {TextSelection} from '@milkdown/kit/prose/state'
-import {bookmarkAnchor,createBookmarkStore,rawOffsetForBlock,resolveBookmark,visualPositionForRaw,visualTextMap} from './in-note-bookmarks-model.mjs'
+import {bookmarkAnchor,createPortableBookmarkAccess,rawOffsetForBlock,resolveBookmark,visualPositionForRaw,visualTextMap} from './in-note-bookmarks-model.mjs'
 import './in-note-bookmarks.css'
 
 const node=(tag,text='',className='')=>{
@@ -18,18 +18,22 @@ const button=(text,click,className='btn')=>{
 function sourceText(record){return record.editor.state.doc.toString()}
 function visual(record,fn){return record.editor.editor.action(ctx=>fn(ctx.get(editorViewCtx)))}
 
-function capture({record,text}){
+function capture({record,text},coords){
   if(record.kind==='split'){
     const raw=sourceText(record)
-    return {doc:record.editor.state.doc,anchor:bookmarkAnchor(raw,record.editor.state.selection.main.head)}
+    const editor=record.editor,doc=editor.state.doc
+    const pos=coords?editor.posAtCoords(coords):editor.state.selection.main.head
+    return pos==null?null:{doc,anchor:bookmarkAnchor(raw,coords?doc.lineAt(pos).from:pos)}
   }
   if(record.kind==='visual'){
     return visual(record,view=>{
-      const {doc,selection}=view.state,map=visualTextMap(doc),pos=selection.head
+      const {doc,selection}=view.state,map=visualTextMap(doc)
+      const pos=coords?view.posAtCoords(coords)?.pos:selection.head
       const block=map.blocks.find(b=>b.from<=pos&&pos<=b.to)
       if(!block)return null
-      const at=rawOffsetForBlock(text,block,pos)
-      return {doc,anchor:bookmarkAnchor(map.text,block.offset+pos-block.from),raw:at===null?null:bookmarkAnchor(text,at)}
+      const target=coords?block.from:pos
+      const at=rawOffsetForBlock(text,block,target)
+      return {doc,anchor:bookmarkAnchor(map.text,block.offset+target-block.from),raw:at===null?null:bookmarkAnchor(text,at)}
     })
   }
   return null
@@ -67,15 +71,15 @@ function target({record,text},mark){
   return null
 }
 
-export function mountInNoteBookmarks({storage,context,notify=()=>{},opener,switchMode}){
-  const store=createBookmarkStore(storage),dialog=node('dialog','','in-note-bookmarks')
+export function mountInNoteBookmarks({storage,api,editorRoot,blocked=()=>false,context,notify=()=>{},opener,switchMode}){
+  const store=createPortableBookmarkAccess(storage,api),dialog=node('dialog','','in-note-bookmarks')
   dialog.id='note-bookmarks-dialog'
   dialog.setAttribute('aria-labelledby','in-note-bookmarks-title')
   const head=node('header','','in-note-bookmarks-head'),heading=node('h2','文内书签')
   heading.id='in-note-bookmarks-title'
-  let snapshot=null,point=null,running=false
+  let snapshot=null,point=null,running=false,dialogData=null,readScope=null,railMarks=[],activeId=null,readId=0,writePending=false
   head.append(heading,button('关闭',()=>dialog.close()))
-  const subtitle=node('p','书签仅保存在本机，不会改动 Markdown。','in-note-bookmarks-hint')
+  const subtitle=node('p','书签随项目保存，不改动 Markdown。','in-note-bookmarks-hint')
   const form=node('form','','in-note-bookmarks-form'),input=node('input')
   input.type='text';input.maxLength=60;input.placeholder='例如：下次从这里继续'
   input.setAttribute('aria-label','书签名称')
@@ -92,9 +96,129 @@ export function mountInNoteBookmarks({storage,context,notify=()=>{},opener,switc
   dialog.addEventListener('close',()=>{if(document.activeElement===document.body)opener?.focus()})
   const same=(a,b)=>a?.project===b?.project&&a?.file===b?.file
 
+  const rail=node('nav','','note-bookmark-edge')
+  rail.hidden=true
+  rail.setAttribute('aria-label','页边书签')
+  const edgeButton=(title,svg,onclick)=>{
+    const b=button('',onclick,'note-bookmark-edge-button')
+    b.title=title;b.setAttribute('aria-label',title)
+    const icon=document.createElementNS('http://www.w3.org/2000/svg','svg')
+    icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true')
+    const line=document.createElementNS(icon.namespaceURI,'path')
+    line.setAttribute('d',svg);icon.append(line);b.append(icon)
+    return b
+  }
+  const listOnEdge=node('div','','note-bookmark-edge-list')
+  const previous=edgeButton('上一个书签','m6 14 6-6 6 6',()=>void move(-1))
+  const next=edgeButton('下一个书签','m6 10 6 6 6-6',()=>void move(1))
+  rail.append(previous,listOnEdge,next)
+  editorRoot?.parentElement?.append(rail)
+  const quick=edgeButton('添加页边书签','M6 4h12v16l-6-4-6 4z M9 9h6 M12 6v6',()=>void addAt(hoverCoordinates))
+  quick.classList.add('note-bookmark-quick');quick.hidden=true
+  quick.onpointerdown=event=>event.preventDefault()
+  editorRoot?.parentElement?.append(quick)
+  let hoverCoordinates=null,hoverTimer
+  function hideQuick(){
+    clearTimeout(hoverTimer);quick.hidden=true;hoverCoordinates=null
+  }
+  editorRoot?.addEventListener('pointermove',event=>{
+    const current=context(),block=event.target.closest?.('.ProseMirror p,.cm-line')
+    if(!block||!current?.record||current.record.manual||blocked()||!editorRoot.contains(block)){
+      hideQuick();return
+    }
+    const box=block.getBoundingClientRect(),stage=editorRoot.parentElement.getBoundingClientRect()
+    if(box.width<12||box.height<10||event.pointerType==='touch')return
+    clearTimeout(hoverTimer)
+    hoverCoordinates={left:Math.max(box.left+2,Math.min(event.clientX,box.right-2)),top:event.clientY}
+    quick.style.left=Math.min(stage.width-35,Math.max(4,box.right-stage.left+3))+'px'
+    quick.style.top=Math.max(4,box.top-stage.top-4)+'px'
+    quick.hidden=false
+  })
+  editorRoot?.addEventListener('pointerleave',()=>{
+    clearTimeout(hoverTimer);hoverTimer=setTimeout(hideQuick,220)
+  })
+  quick.addEventListener('pointerenter',()=>clearTimeout(hoverTimer))
+  quick.addEventListener('pointerleave',()=>{if(quick!==document.activeElement)hideQuick()})
+  editorRoot?.addEventListener('scroll',hideQuick,true)
+  window.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.repeat||event.isComposing||!event.altKey||!event.shiftKey||event.ctrlKey||event.metaKey||blocked())return
+    const current=context()
+    if(!current?.record||!editorRoot?.contains(document.activeElement)&&!rail.contains(document.activeElement))return
+    if(event.code==='PageUp'||event.code==='PageDown'){
+      if(!railMarks.length)return
+      event.preventDefault();void move(event.code==='PageUp'?-1:1)
+    }else if(event.code==='KeyD'){
+      event.preventDefault();void addAt(null)
+    }
+  })
+  async function addAt(coords){
+    if(writePending||blocked()||dialog.open)return
+    const current=context()
+    if(!current?.record||!current.file)return
+    const captured=capture(current,coords)
+    if(!captured?.anchor)return
+    const name=(captured.anchor.after.split(/\r?\n/,1)[0].trim()||captured.anchor.before.trim()||'书签').slice(0,60)
+    writePending=true
+    try{
+      const data=await store.load(current.project,current.file)
+      const latest=context()
+      const doc=latest.record?.kind==='visual'?visual(latest.record,view=>view.state.doc):latest.record?.editor.state.doc
+      if(!same(current,latest)||latest.record!==current.record||doc!==captured.doc||blocked())return
+      if(data.marks.length>=100)throw new Error('这篇笔记最多保留 100 个书签。')
+      const mark={id:crypto.randomUUID(),name,kind:current.record.kind,anchor:captured.anchor,raw:captured.raw}
+      if(data.marks.some(other=>other.kind===mark.kind&&other.anchor.at===mark.anchor.at&&other.anchor.stamp===mark.anchor.stamp)){
+        notify('这里已有书签。');return
+      }
+      const saved=await store.save(current.project,current.file,data.version,[...data.marks,mark])
+      if(same(current,context())){
+        ++readId;readScope=current;activeId=mark.id;paintEdge(saved.marks);notify('已添加页边书签。')
+      }
+    }catch(error){if(same(current,context()))notify(error.message||'无法保存书签。')}
+    finally{writePending=false}
+  }
+
+  function position(mark){
+    const anchor=mark.kind==='visual'?(mark.raw??mark.anchor):mark.anchor
+    const size=Number(anchor?.stamp?.split(':',1)[0])
+    return size>0?anchor.at/size:0
+  }
+  function paintEdge(marks){
+    railMarks=marks.slice().sort((a,b)=>position(a)-position(b))
+    if(!railMarks.some(m=>m.id===activeId))activeId=null
+    rail.hidden=!railMarks.length
+    listOnEdge.replaceChildren(...railMarks.map(mark=>{
+      const tab=edgeButton('跳转到 '+mark.name,'M6 4h12v16l-6-4-6 4z',()=>void fromEdge(mark))
+      if(mark.id===activeId)tab.setAttribute('aria-current','location')
+      return tab
+    }))
+  }
+  async function fromEdge(mark){
+    if(blocked()||running||dialog.open)return
+    await jump(mark,readScope,false)
+  }
+  async function move(step){
+    if(!railMarks.length)return
+    const index=railMarks.findIndex(m=>m.id===activeId)
+    const to=index<0?(step>0?0:railMarks.length-1):(index+step+railMarks.length)%railMarks.length
+    await fromEdge(railMarks[to])
+  }
+  function refreshEdge(force=false){
+    const current=context(),valid=current?.record&&current.project&&current.file
+    if(!valid){
+      hideQuick()
+      if(readScope){readScope=null;readId++;paintEdge([])}
+      return
+    }
+    if(!force&&same(readScope,current))return
+    activeId=null;readScope=current
+    const ticket=++readId
+    paintEdge([])
+    void store.load(current.project,current.file).then(result=>{
+      if(ticket===readId&&same(current,context()))paintEdge(result.marks)
+    }).catch(()=>{}) // The dialog offers the read error and a retry.
+  }
   function show(message){status.textContent=message}
-  function refresh(){
-    const marks=store.list(snapshot.project,snapshot.file)
+  function refresh(marks){
     empty.hidden=marks.length>0
     list.replaceChildren(...marks.map(mark=>{
       const row=node('li','','in-note-bookmarks-row'),name=node('span',mark.name,'in-note-bookmarks-name')
@@ -104,44 +228,79 @@ export function mountInNoteBookmarks({storage,context,notify=()=>{},opener,switc
       description.append(name,sample)
       const jumpButton=button('跳转',()=>void jump(mark))
       jumpButton.setAttribute('aria-label','跳转到 '+mark.name)
-      const removeButton=button('删除',()=>{
-        try{
-          store.remove(snapshot.project,snapshot.file,mark.id)
-          refresh();show('已删除书签。');input.focus()
-        }catch{show('无法更新本地书签。')}
-      })
+      const removeButton=button('删除',()=>void change(marks.filter(m=>m.id!==mark.id),'已删除书签。'))
       removeButton.setAttribute('aria-label','删除 '+mark.name)
       row.append(description,jumpButton,removeButton)
       return row
     }))
   }
-  async function jump(mark){
-    if(running)return
+  async function jump(mark,scope=snapshot,fromDialog=true){
+    if(running)return false
+    const report=message=>dialog.open&&fromDialog?show(message):notify(message)
     let current=context()
-    if(!same(snapshot,current)||!current.record){show('笔记已切换，请重新打开书签。');return}
+    if(!same(scope,current)||!current.record){report('笔记已切换，请重新打开书签。');return false}
     const direct=target(current,mark)
-    if(direct){dialog.close();direct();return}
+    if(direct){
+      if(dialog.open)dialog.close()
+      direct();activeId=mark.id;paintEdge(railMarks)
+      return true
+    }
     if(current.record.kind!==mark.kind&&switchMode){
-      const scope=snapshot
-      running=true;dialog.close()
+      running=true
+      if(dialog.open)dialog.close()
       try{
         await switchMode(mark.kind)
         current=context()
-        if(!same(scope,current)||!current.record)return
+        if(!same(scope,current)||!current.record)return false
         const fallback=target(current,mark)
-        if(fallback){fallback();return}
+        if(fallback){
+          fallback();activeId=mark.id;paintEdge(railMarks)
+          return true
+        }
         if(opener?.isConnected)opener.focus()
-        notify(current.record.kind!==mark.kind?'当前笔记无法切换到书签所在的编辑模式。':'书签附近的内容已变化或不再唯一，未跳转。')
-      }catch{notify('无法跳转到此书签。')}
+        report(current.record.kind!==mark.kind?'当前笔记无法切换到书签所在的编辑模式。':'书签附近的内容已变化或不再唯一，未跳转。')
+      }catch{report('无法跳转到此书签。')}
       finally{running=false}
-      return
+      return false
     }
-    show(current.record.kind!==mark.kind?'请切换到保存书签时的编辑模式再试。':'书签附近的内容已变化或不再唯一，未跳转。')
+    report(current.record.kind!==mark.kind?'请切换到保存书签时的编辑模式再试。':'书签附近的内容已变化或不再唯一，未跳转。')
+    return false
+  }
+
+  async function change(marks,message,clear=false){
+    if(!dialogData||writePending)return
+    const current=snapshot
+    if(!same(current,context())){show('笔记已切换，请重新打开书签。');return}
+    writePending=true
+    addButton.disabled=true
+    try{
+      const saved=await store.save(current.project,current.file,dialogData.version,marks)
+      if(same(current,context())){
+        // Invalidate any older page-edge read before showing the confirmed edit.
+        ++readId;readScope=current;paintEdge(saved.marks)
+      }
+      if(dialog.open&&current===snapshot){
+        dialogData=saved
+        if(clear)input.value=''
+        refresh(saved.marks);show(message)
+        if(!input.disabled)input.focus()
+      }
+    }catch(error){
+      if(dialog.open&&snapshot===current){
+        if(['CONFLICT','EEXIST','ENOENT'].includes(error.code)){
+          dialogData=null;refresh([]);input.disabled=true
+        }
+        show(error.message||'无法保存书签。')
+      }
+    }finally{
+      writePending=false
+      addButton.disabled=!point||!dialogData
+    }
   }
 
   form.onsubmit=event=>{
     event.preventDefault()
-    if(!point||!snapshot)return
+    if(!point||!snapshot||!dialogData||writePending)return
     const name=input.value.trim()
     if(!name){show('请输入书签名称。');input.focus();return}
     const current=context()
@@ -149,26 +308,36 @@ export function mountInNoteBookmarks({storage,context,notify=()=>{},opener,switc
     if(!same(snapshot,current)||snapshot.record!==current.record||doc!==point.doc){
       show('编辑位置已变化，请关闭后重新打开书签。');return
     }
-    try{
-      store.add(snapshot.project,snapshot.file,name,snapshot.record.kind,point.anchor,point.raw)
-      input.value='';refresh();show('已添加书签。')
-    }catch(error){show(error.message==='这篇笔记最多保留 100 个书签。'?error.message:'无法保存本地书签，可能是存储空间不足。')}
+    if(dialogData.marks.length>=100){show('这篇笔记最多保留 100 个书签。');return}
+    void change([...dialogData.marks,{id:crypto.randomUUID(),name,kind:current.record.kind,anchor:point.anchor,raw:point.raw}],'已添加书签。',true)
   }
 
-  function open(add=false){
-    if(running)return
+  async function open(add=false){
+    if(running||writePending)return
     if(dialog.open){if(add)input.focus();return}
-    snapshot=context()
-    if(!snapshot?.record||!snapshot.project||!snapshot.file){notify('请先打开一篇笔记。');return}
+    const opening=context()
+    if(!opening?.record||!opening.project||!opening.file){notify('请先打开一篇笔记。');return}
+    snapshot=opening
     point=capture(snapshot)
-    input.value='';input.disabled=!point;addButton.disabled=!point
-    show(point?'':'请把光标放在正文文字中再添加书签。')
-    refresh()
+    dialogData=null;input.value='';input.disabled=true;addButton.disabled=true
+    empty.hidden=true;list.replaceChildren()
+    show('正在读取书签…')
     dialog.showModal()
-    if(point)input.focus()
+    try{
+      const loaded=await store.load(opening.project,opening.file)
+      if(!dialog.open||snapshot!==opening||!same(opening,context()))return
+      dialogData=loaded;refresh(loaded.marks)
+      if(same(readScope,opening))paintEdge(loaded.marks)
+      input.disabled=!point;addButton.disabled=!point
+      show(point?'':'请把光标放在正文文字中再添加书签。')
+      if(point)input.focus()
+    }catch(e){
+      if(dialog.open&&snapshot===opening)show(e.message||'无法读取书签，请关闭面板后重试。')
+    }
   }
   return {
-    open:()=>open(),add:()=>open(true),isOpen:()=>dialog.open,
-    remap(project,old,next){try{store.remap(project,old,next)}catch{notify('文件位置已调整，但未能更新本地书签。')}}
+    open:()=>void open(),add:()=>void open(true),isOpen:()=>dialog.open,working:()=>writePending||running,
+    refresh:refreshEdge,ensurePortable:store.ensurePortable,
+    remap(project,old,next){try{store.remap(project,old,next)}catch{notify('文件位置已调整，但未能更新旧书签。')}}
   }
 }

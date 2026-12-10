@@ -1,0 +1,106 @@
+const {chromium}=require('playwright')
+const {createServer}=require('node:http')
+const {Workspace}=require('../src/workspace.cjs')
+const {registerNoteCollections}=require('../src/note-collections.cjs')
+const fs=require('node:fs/promises')
+const path=require('node:path')
+const os=require('node:os')
+const assert=require('node:assert/strict')
+
+;(async()=>{
+ const temp=await fs.mkdtemp(path.join(os.tmpdir(),'collections-098-'))
+ const root=path.join(temp,'项目'),folder=path.join(root,'阅读')
+ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
+ const server=createServer(async(req,res)=>{
+  const file=path.resolve(dist,req.url==='/'?'index.html':'.'+req.url)
+  if(!file.startsWith(dist+path.sep)){res.writeHead(404).end();return}
+  try{res.setHeader('Content-Type',{'.html':'text/html','.css':'text/css','.js':'text/javascript'}[path.extname(file)]||'application/octet-stream');res.end(await fs.readFile(file))}
+  catch{res.writeHead(404).end()}
+ })
+ let browser
+ try{
+  await fs.mkdir(folder,{recursive:true})
+  const a=path.join(folder,'甲.md'),b=path.join(folder,'乙.md')
+  const text='---\nstatus: "待办" # 行内备注\npoints: 9\n---\n\n# 甲的正文\n'
+  await fs.writeFile(a,text)
+  await fs.writeFile(b,'---\nstatus: "完成"\npoints: 2\n---\n\n# 乙的正文\n')
+  const ws=new Workspace(path.join(temp,'registry.json'));await ws.add(root)
+  const handlers={}
+  registerNoteCollections((name,fn)=>{handlers[name]=fn},{workspace:ws})
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-gpu']}:{})
+  const page=await browser.newPage({viewport:{width:1180,height:760},reducedMotion:'reduce'})
+  page.setDefaultTimeout(8000)
+  const errors=[];page.on('pageerror',err=>errors.push(err.message))
+  const channels={collectionsList:'collections:list',collectionsCreate:'collections:create',collectionsRead:'collections:read',collectionsStatus:'collections:status'}
+  await page.exposeFunction('notesSmoke',async(method,args)=>{
+   try{return {ok:true,value:await (handlers[channels[method]]??ws[method].bind(ws))(...args)}}
+   catch(e){return {ok:false,code:e.code,message:e.message}}
+  })
+  await page.addInitScript(keys=>{
+   window.notes=Object.fromEntries(keys.map(key=>[key,(...args)=>window.notesSmoke(key,args)]))
+  },['projects','list','mkdir','create','read','save','image','relocate','notePaths',...Object.keys(channels)])
+  await page.goto('http://127.0.0.1:'+server.address().port)
+  const panel=page.getByRole('dialog',{name:'笔记集合'})
+  const button=name=>panel.getByRole('button',{name,exact:true})
+  const open=async()=>{
+   await page.locator('#tree [title="阅读"]').click({button:'right'})
+   await page.getByRole('button',{name:'集合视图…',exact:true}).click()
+   await panel.waitFor()
+  }
+  await open()
+  await button('新建集合').click()
+  await panel.getByRole('textbox',{name:'集合名称',exact:true}).fill('阅读计划')
+  await button('添加字段').click()
+  let fields=panel.locator('.collections-field')
+  await fields.nth(0).getByRole('textbox',{name:'YAML 字段名',exact:true}).fill('status')
+  await fields.nth(0).getByRole('textbox',{name:'列名称',exact:true}).fill('进度')
+  await fields.nth(0).getByRole('combobox',{name:'字段类型',exact:true}).selectOption('status')
+  await fields.nth(0).getByRole('textbox',{name:'状态选项',exact:true}).fill('待办，完成')
+  await button('添加字段').click()
+  await fields.nth(1).getByRole('textbox',{name:'YAML 字段名',exact:true}).fill('points')
+  await fields.nth(1).getByRole('textbox',{name:'列名称',exact:true}).fill('评分')
+  await fields.nth(1).getByRole('combobox',{name:'字段类型',exact:true}).selectOption('number')
+  await button('创建集合').click()
+  const status=panel.getByRole('combobox',{name:'进度 · 甲',exact:true})
+  await status.waitFor()
+  await button('评分').click()
+  assert.equal(await panel.locator('tbody tr').first().locator('button').textContent(),'乙')
+  await panel.getByRole('combobox',{name:'筛选字段',exact:true}).selectOption('1')
+  await panel.getByRole('textbox',{name:'筛选值',exact:true}).fill('待办')
+  assert.equal(await panel.locator('tbody tr').count(),1)
+  await button('保存当前排序与筛选').click()
+  await panel.getByText('已保存本集合的排序和筛选。').waitFor()
+  await button('关闭笔记集合').click();await open()
+  await status.waitFor()
+  assert.equal(await panel.getByRole('textbox',{name:'筛选值',exact:true}).inputValue(),'待办')
+  assert.equal(await panel.locator('tbody tr').count(),1)
+  await panel.getByRole('textbox',{name:'筛选值',exact:true}).fill('')
+  assert.equal(await panel.locator('tbody tr').first().locator('button').textContent(),'乙')
+  if(process.env.COLLECTION_SCREENSHOT)await page.screenshot({path:process.env.COLLECTION_SCREENSHOT})
+  await button('甲').click()
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已保存'))
+  await open();await status.waitFor()
+  await status.selectOption('完成')
+  await panel.getByText('没有匹配的笔记。').waitFor()
+  assert.equal(await fs.readFile(a,'utf8'),text.replace('"待办"','"完成"'))
+  await button('关闭笔记集合').click()
+  // The note is still open. An unsaved editor buffer must veto a table-side update.
+  await page.locator('#split').click()
+  const source=page.locator('#source-pane .cm-content')
+  await source.waitFor();await source.focus();await page.keyboard.press('Control+End');await page.keyboard.insertText('未保存草稿')
+  await open()
+  await panel.getByRole('textbox',{name:'筛选值',exact:true}).fill('')
+  await status.selectOption('待办')
+  await panel.getByText('这篇笔记有未保存内容，或正在保存。请先处理原笔记，再修改状态。').waitFor()
+  assert.equal(await fs.readFile(a,'utf8'),text.replace('"待办"','"完成"'))
+  await button('关闭笔记集合').click()
+  assert.match(await source.innerText(),/未保存草稿/)
+  assert.deepEqual(errors,[])
+  console.log('Collections smoke: create, numeric sort, field filter, portable settings, open note, conflict-safe status save, clean bytes and dirty draft protection')
+ }finally{
+  await browser?.close()
+  await new Promise(r=>server.close(r))
+  await fs.rm(temp,{recursive:true,force:true})
+ }
+})().catch(e=>{console.error(e);process.exitCode=1})

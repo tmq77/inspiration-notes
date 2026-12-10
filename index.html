@@ -109,7 +109,12 @@
 <div id="tree-menu" class="tree-menu" role="group" aria-label="文件操作" hidden></div>
 <dialog id="modal" aria-labelledby="modalTitle"><form id="form"><h2 id="modalTitle"></h2><p id="modalInfo"></p><div id="choices" class="choices"></div><div id="compare" class="conflict-compare" hidden>
   <section><h3>磁盘版本</h3><pre id="compare-disk"></pre></section><section><h3>我的草稿</h3><pre id="compare-mine"></pre></section>
-</div><div id="move-picker" class="move-picker" hidden><div class="move-nav"><button type="button" class="btn" id="move-up">上一级</button><strong id="move-path"></strong></div><div id="move-folders" class="move-folders"></div></div><label id="fieldLabel" for="field"></label><input id="field" autocomplete="off"><div id="error" class="error" aria-live="polite"></div><div class="actions"><button type="button" class="btn" id="cancel">取消</button><button id="confirm" type="submit" class="btn solid">确定</button></div></form></dialog><div id="toast" class="toast" role="status" hidden></div>
+</div><div id="move-link-review" class="release-review" hidden></div><div id="move-picker" class="move-picker" hidden><div class="move-nav"><button type="button" class="btn" id="move-up">上一级</button><strong id="move-path"></strong></div><div id="move-folders" class="move-folders"></div></div><label id="fieldLabel" for="field"></label><input id="field" autocomplete="off"><div id="error" class="error" aria-live="polite"></div><div class="actions"><button type="button" class="btn" id="cancel">取消</button><button id="confirm" type="submit" class="btn solid">确定</button></div></form></dialog><div id="toast" class="toast" role="status" hidden></div>
+<dialog id="release-dialog" class="release-dialog" aria-labelledby="release-title">
+  <h2 id="release-title"></h2><p id="release-description"></p>
+  <div id="release-content"></div><p id="release-error" class="error" aria-live="polite"></p>
+  <div id="release-actions" class="actions"></div>
+</dialog>
 <dialog id="edit-dialog" aria-labelledby="edit-title">
   <form id="edit-form">
     <h2 id="edit-title"></h2>

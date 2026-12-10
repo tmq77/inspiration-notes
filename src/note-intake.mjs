@@ -181,7 +181,7 @@ export function mountNoteIntake({api,getDestination,onImported,openImported,noti
       say(message+' '+status.textContent)
     }finally{busy=false;paint();if(finished)cancel.focus()}
   }
-  async function open(grant){
+  async function open(grant,{onboarding=false}={}){
     if(modal.open){
       if(!busy&&!finished&&grant?.token){source=grant;await inspect()}
       return
@@ -189,6 +189,7 @@ export function mountNoteIntake({api,getDestination,onImported,openImported,noti
     target=getDestination()
     if(!target){notice?.('请先打开一个项目，再选择收录位置。');return}
     target={...target,rel:target.rel||''}
+    intro.textContent=onboarding?'复制文件，不移动原件。若笔记彼此链接，建议从「打开已有文件夹」按原目录打开，避免收录时的同名改动指错笔记。':'复制 Markdown 和可安全定位的本地图片，不移动来源文件。'
     focusBefore=document.activeElement
     source=grant?.token?grant:null;plan=null;busy=false;finished=false;mode='skip'
     browser.hidden=true;folderRequest++;folderList.replaceChildren()

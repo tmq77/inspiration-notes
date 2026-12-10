@@ -121,16 +121,19 @@ export function mountInNoteBookmarks({storage,api,editorRoot,blocked=()=>false,c
   function hideQuick(){
     clearTimeout(hoverTimer);quick.hidden=true;hoverCoordinates=null
   }
+  // The reference pane (and other layout changes) can move the editor edge
+  // without moving the pointer. Discard a hover position from the old layout.
+  if(editorRoot&&typeof ResizeObserver==='function')new ResizeObserver(hideQuick).observe(editorRoot)
   editorRoot?.addEventListener('pointermove',event=>{
     const current=context(),block=event.target.closest?.('.ProseMirror p,.cm-line')
     if(!block||!current?.record||current.record.manual||blocked()||!editorRoot.contains(block)){
       hideQuick();return
     }
-    const box=block.getBoundingClientRect(),stage=editorRoot.parentElement.getBoundingClientRect()
+    const box=block.getBoundingClientRect(),stage=editorRoot.parentElement.getBoundingClientRect(),editor=editorRoot.getBoundingClientRect()
     if(box.width<12||box.height<10||event.pointerType==='touch')return
     clearTimeout(hoverTimer)
     hoverCoordinates={left:Math.max(box.left+2,Math.min(event.clientX,box.right-2)),top:event.clientY}
-    quick.style.left=Math.min(stage.width-35,Math.max(4,box.right-stage.left+3))+'px'
+    quick.style.left=Math.max(4,Math.min(editor.right-stage.left-30,box.right-stage.left+3))+'px'
     quick.style.top=Math.max(4,box.top-stage.top-4)+'px'
     quick.hidden=false
   })

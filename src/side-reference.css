@@ -1,0 +1,55 @@
+#editor-stage.has-side-reference {
+  --reference-width: clamp(260px, 26vw, 405px);
+  --reference-foot: 0%;
+  grid-template-columns: minmax(0, 1fr) var(--reference-width);
+  grid-template-rows: minmax(0, 1fr);
+}
+#editor-stage.has-side-reference > .editor { grid-column: 1; grid-row: 1; }
+#editor-stage.has-side-reference > .outline-panel { position: absolute; inset-block: 6px; inset-inline-start: auto; inset-inline-end: calc(var(--reference-width) + 6px); width: min(220px, 40%); z-index: 3; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 6px 24px var(--shadow); }
+#editor-stage.has-side-reference > .find-bar { inset-inline-end: calc(var(--reference-width) + 9px); }
+#editor-stage.has-side-reference > .note-bookmark-edge { inset-inline-end: calc(var(--reference-width) + 8px); inset-block-start: calc(50% - var(--reference-foot) / 2); }
+#editor-stage.has-side-reference:has(.outline-panel:not([hidden])) > .note-bookmark-edge { inset-inline-end: calc(var(--reference-width) + 230px); }
+#editor-stage > .side-reference:not([hidden]) {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  background: var(--paper);
+  border-inline-start: 1px solid var(--line);
+}
+.side-reference-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 9px; align-items: center; min-height: 51px; padding: 6px 11px 6px 16px; background: var(--wash); border-bottom: 1px solid var(--line); }
+.side-reference-identity { min-width: 0; }
+.side-reference-kicker { margin: 0 0 1px; color: var(--muted); font-size: 10px; font-weight: 620; line-height: 1.4; }
+.side-reference-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: 13px; font-weight: 680; line-height: 1.4; }
+.side-reference-badge { padding: 2px 7px; border-radius: 6px; background: var(--active); color: var(--accent); font-size: 10px; font-weight: 650; }
+.side-reference-close { display: grid; place-items: center; width: 29px; height: 29px; padding: 3px; color: var(--muted); }
+.side-reference-close:is(:hover, :focus-visible) { color: var(--ink); background: var(--active); }
+.side-reference-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.side-reference-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; background: var(--paper); }
+.side-reference-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+#editor-stage .side-reference-paper { min-height: 100%; width: 100%; max-width: none; padding: 21px clamp(15px, 2vw, 26px) 36px; font-size: calc(var(--note-size, 16px) * .92); }
+#editor-stage .side-reference-paper h1 { font-size: 29px; margin-block-end: 15px; }
+#editor-stage .side-reference-paper h2 { font-size: 19px; margin-block-start: 22px; }
+#editor-stage .side-reference-paper h3 { font-size: 16px; }
+#editor-stage .side-reference-paper :is(pre, table) { max-width: 100%; }
+#editor-stage .side-reference-paper pre { overflow-x: auto; }
+#editor-stage .side-reference-paper table { display: block; overflow-x: auto; }
+.side-reference-status { margin: 0; padding: 18px 16px; color: var(--muted); font-size: 13px; }
+.side-reference-paper .side-reference-status { padding: 0; }
+
+@media (max-width: 1080px) {
+  #editor-stage.has-side-reference { --reference-width: 0px; --reference-foot: 36.4%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, .57fr); }
+  #editor-stage.has-side-reference > .side-reference { grid-column: 1; grid-row: 2; border-inline-start: 0; border-block-start: 1px solid var(--line); }
+  #editor-stage.has-side-reference > .outline-panel { inset-block-end: calc(var(--reference-foot) + 6px); }
+}
+@media (min-width: 1081px) and (max-width: 1340px) {
+  #editor-stage.has-side-reference:has(> .editor.split) { --reference-width: 0px; --reference-foot: 36.4%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, .57fr); }
+  #editor-stage.has-side-reference:has(> .editor.split) > .side-reference { grid-column: 1; grid-row: 2; border-inline-start: 0; border-block-start: 1px solid var(--line); }
+  #editor-stage.has-side-reference:has(> .editor.split) > .outline-panel { inset-block-end: calc(var(--reference-foot) + 6px); }
+}
+@media (forced-colors: active) {
+  #editor-stage.has-side-reference > .side-reference, .side-reference-head { border-color: CanvasText; }
+  .side-reference-badge { border: 1px solid CanvasText; }
+}

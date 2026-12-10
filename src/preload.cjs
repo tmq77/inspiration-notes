@@ -1,7 +1,12 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron')
 const ask=(name,...args)=>ipcRenderer.invoke('notes:'+name,...args)
 contextBridge.exposeInMainWorld('notes',Object.freeze({
-  projects:()=>ask('projects'),open:()=>ask('open'),
+  projects:()=>ask('projects'),open:purpose=>ask('open',purpose),
+  nextLaunchNote:()=>ask('nextLaunchNote'),onLaunchNote:cb=>{ipcRenderer.on('notes:launch-note-pending',()=>cb())},
+  moveLinksPreview:r=>ask('moveLinksPreview',r),moveLinksCommit:r=>ask('moveLinksCommit',r),
+  projectRelinkPreview:id=>ask('projectRelinkPreview',id),projectRelinkCommit:(id,token)=>ask('projectRelinkCommit',id,token),
+  snapshotList:r=>ask('snapshotList',r),snapshotRead:r=>ask('snapshotRead',r),snapshotCreate:r=>ask('snapshotCreate',r),snapshotRestore:r=>ask('snapshotRestore',r),
+  noteSharePreview:(id,rel,version)=>ask('noteSharePreview',id,rel,version),noteShareCommit:token=>ask('noteShareCommit',token),
   projectAppearanceRead:id=>ask('projectAppearanceRead',id),
   projectAppearanceWrite:(id,version,config)=>ask('projectAppearanceWrite',id,version,config),
   bookmarkRead:(id,rel)=>ask('bookmarkRead',id,rel),

@@ -1,3 +1,8 @@
+import {mountNoteSnapshots} from './note-snapshots-ui.mjs'
+import { allowOnboarding, compareMarkdownLines } from './release-100-model.mjs'
+import { mountSideReference } from './side-reference.mjs'
+import './side-reference.css'
+import './release-100.css'
 import {closeHistory} from '@milkdown/kit/prose/history'
 import {mountAppendNote} from './append-note.mjs'
 import {formatDroppedNote} from './append-note-model.mjs'
@@ -475,7 +480,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return composing||outlineMap.isOpen?.()||collections.isOpen?.()||identity.isOpen()||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||appendNote.isOpen()||propertiesPanel.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return composing||outlineMap.isOpen?.()||collections.isOpen?.()||identity.isOpen()||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||appendNote.isOpen()||propertiesPanel.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open||$('release-dialog').open||noteSnapshots.isOpen()}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -708,7 +713,14 @@ async function drawTree(){
   async function walk(folder,depth) {
     let list
     try { list=await api('list',p.id,folder) }
-    catch(e){root.append(node('div','empty',errorText(e)));return}
+    catch(e){
+      const offline=node('div','empty',errorText(e))
+      if(!folder&&['ENOENT','ENOTDIR'].includes(e.code)&&window.notes.projectRelinkPreview){
+        const recover=node('button','btn root-relink','重新定位项目');recover.type='button'
+        recover.onclick=()=>void showProjectRelink(p);offline.append(recover)
+      }
+      root.append(offline);return
+    }
     if(epoch!==treeEpoch)return
     if(folder===''&&!list.length)root.append(node('div','empty','空目录。可以新建文件夹或笔记。'))
     for(const item of list){
@@ -800,7 +812,7 @@ $('note-retry').onclick=()=>{const retry=failedOpen;if(retry)void loadNote(retry
 $('note-return').onclick=()=>{cancelOpen();if(mounted)focusEditor(mounted)}
 async function openProject(p,{skipLast=false}={}){
   if(!p||p.id===project?.id)return
-  sync();navigation.remember();cancelOpen();setLinkOrigin(null)
+  sync();navigation.remember();cancelOpen();setLinkOrigin(null);sideReference.close()
   if(project)trees.set(project.id,{selected,expanded})
   navigation.unmount({clear:true})
   project=p;rel='';draft=null;mode='visual'
@@ -1096,7 +1108,21 @@ function emptyEditor(){
   const detail=node('p','',project?'从左侧打开已有笔记，或者新建一篇。':'选一个本地文件夹，里面的 Markdown 文件会出现在左侧。')
   const b=node('button','solid',project?'新建笔记':'打开文件夹')
   b.onclick=()=>$(project?'note':'open').click()
-  section.append(mark,heading,detail,b);return section
+  section.append(mark,heading,detail,b)
+  if(allowOnboarding({projects,launched:false})&&window.notes.intakePick){
+    section.classList.add('release-welcome')
+    heading.textContent='把 Markdown 带进灵感'
+    detail.textContent='已有笔记，直接打开文件夹；散在各处的文件，可以复制收录。'
+    const cards=node('div','release-welcome-actions')
+    const card=(title,caption,glyph,action)=>{
+      const ctl=node('button','release-welcome-card');ctl.type='button'
+      ctl.append(icon(glyph),node('strong','',title),node('small','',caption));ctl.onclick=action;return ctl
+    }
+    cards.append(card('打开已有文件夹','按原目录打开，不移动任何文件','folder-open',()=>b.click()),
+      card('收录零散 Markdown','先选目标文件夹，再预览要复制的内容','import',()=>void beginOnboardingIntake()))
+    b.replaceWith(cards)
+  }
+  return section
 }
 function paneTitle(label,symbol){
   const n=node('div','paneTitle');n.append(icon(symbol),node('span','',label));return n
@@ -1356,7 +1382,9 @@ function openManagementMenu(item,anchor,x,y,{tab=false,root=false}={}){
     action('重命名','pen',()=>beginManagement('rename',item),'F2')
     action('移动到…','folder',()=>beginManagement('move',item))
   }
-  if(root){section('项目');action('项目外观…','palette',()=>identity.open(p))}
+  if(root){section('项目');action('项目外观…','palette',()=>identity.open(p))
+    if(window.notes.projectRelinkPreview)action('重新定位项目…','folder-open',()=>void showProjectRelink(p))
+  }
   if(item.type==='dir'){
     section('笔记')
     action('从模板新建','template',()=>templatePicker.open(p,item.rel))
@@ -1370,6 +1398,10 @@ function openManagementMenu(item,anchor,x,y,{tab=false,root=false}={}){
     action(saved?'取消收藏':'收藏笔记','star',()=>{noteNavigation.toggleFavorite(p.id,item.rel);paintFavorites()})
     action('在目录中定位','focus',()=>void locateInTree(p,item.rel))
     if(rel)action('复制笔记链接','link',()=>void copyNoteLink(p,item.rel))
+    if(tab){action('在右侧参考','split',()=>void sideReference.open(p,item.rel,{returnFocus:anchor}))}
+    if(window.notes.snapshotList)action('笔记版本…','stack',()=>void noteSnapshots.open({id:p.id,rel:item.rel}))
+    if(window.notes.noteSharePreview)action('打包分享此笔记…','export',()=>void shareSingleNote(p,item.rel))
+
   }
   section('系统')
   action('在文件管理器中显示','external',()=>void revealItem(p,item.rel,item.type))
@@ -1418,18 +1450,45 @@ async function manageItem(kind,name){
   sync();navigation.remember()
   if(recovery.affected(project.id,item.rel))throw new Error('这个位置还有待恢复的草稿，请先处理备份。')
   if(tabs.affected(project.id,item.rel).some(t=>t.draft.dirty))throw new Error('这个位置还有未保存的笔记，请先保存再整理。')
-  const old=item.rel
-  const next=await api('relocate',project.id,old,item.type,kind==='move'?moveParent:parentOf(old),kind==='move'?item.name:name)
-  if(old===next)return
+  const old=item.rel,parent=kind==='move'?moveParent:parentOf(old),newName=kind==='move'?item.name:name
+  let next,result
+  if(window.notes.moveLinksPreview){
+    if(!moveLinkPlan){
+      const plan=await api('moveLinksPreview',{id:project.id,rel:old,kind:item.type,parent,name:newName})
+      if(plan.next===old)return true
+      if(plan.changes.length||plan.skipped.length){
+        moveLinkPlan=plan;paintMoveLinkPlan(plan);return false
+      }
+      moveLinkPlan=plan
+    }
+    const plan=moveLinkPlan
+    moveLinkPlan=null
+    try{
+      result=await api('moveLinksCommit',{id:project.id,token:plan.token,repair:$('move-links-repair')?.checked??true,dirty:tabs.dirty(project.id).map(row=>row.rel)})
+      next=result.next
+    }catch(error){clearMoveLinkPlan();throw error}
+  }else next=await api('relocate',project.id,old,item.type,parent,newName)
+
+  if(old===next&&!result?.partial)return true
   reading.remap(project.id,old,next);tabs.remap(project.id,old,next);noteNavigation.remap(project.id,old,next)
   noteTags.refresh({rescan:true})
   const warnings=[]
+  if(result?.message)warnings.push(result.message)
   try{await inNoteBookmarks.remap(project.id,old,next)}catch(error){warnings.push('旧书签未更新：'+errorText(error))}
   try{await identity.remap(project,old,next)}catch(error){warnings.push('置顶路径未更新：'+errorText(error))}
   const lift=key=>within(key,old)?next+key.slice(old.length):key
   expanded=new Set([...expanded].map(lift))
-  const affectsNote=rel&&within(rel,old)
-  if(affectsNote)rel=lift(rel)
+  const movedActive=rel&&within(rel,old)
+  if(movedActive)rel=lift(rel)
+  const affected=new Set(result?.changed?.map(row=>row.next)??[])
+  const affectsNote=movedActive||affected.has(rel)
+  sideReference.remap?.(project,old,next);sideReference.reloadIf?.(project,affected)
+  for(const file of affected){
+    const tab=tabs.find(project.id,file)
+    if(!tab||tab.draft.dirty||file===rel)continue
+    try{const fresh=new Draft(await api('read',project.id,file));fresh.setMode(tab.draft.mode);tab.draft=fresh}
+    catch(e){warnings.push(errorText(e))}
+  }
   selected=item.type==='dir'?next:parentOf(next)
   for(let part=selected;part;part=parentOf(part))expanded.add(part)
   if(affectsNote){
@@ -1440,7 +1499,7 @@ async function manageItem(kind,name){
   }
   await drawTree()
   const summary=kind==='move'?'已移动到 '+displayPath(project,parentOf(next)):'已重命名为 '+next.split('/').at(-1)
-  notice([summary,...warnings].join('；'))
+  notice([summary,...warnings].join('；'));return true
 }
 $('move-up').onclick=()=>void browseMove(parentOf(moveParent))
 $('tree-menu').addEventListener('keydown',e=>{
@@ -1457,8 +1516,119 @@ $('tree-menu').addEventListener('focusout',e=>{
 document.addEventListener('pointerdown',e=>{if(!$('tree-menu').hidden&&!$('tree-menu').contains(e.target))dismissManagementMenu()})
 window.addEventListener('resize',()=>dismissManagementMenu())
 
+const releaseDialog=$('release-dialog')
+function releaseAction(label,fn,{primary=false}={}){
+  const b=node('button',primary?'solid':'btn',label);b.type='button';b.onclick=fn;return b
+}
+function showReleaseDialog(title,description,content,actions){
+  $('release-title').textContent=title;$('release-description').textContent=description
+  $('release-description').hidden=!description
+  $('release-error').textContent=''
+  $('release-content').replaceChildren(...content)
+  $('release-actions').replaceChildren(...actions)
+  releaseDialog.showModal()
+}
+function closeRelease(){if(!releaseDialog.hasAttribute('aria-busy'))releaseDialog.close()}
+releaseDialog.addEventListener('cancel',e=>{if(releaseDialog.hasAttribute('aria-busy'))e.preventDefault()})
+async function runRelease(task){
+  if(releaseDialog.hasAttribute('aria-busy'))return
+  releaseDialog.setAttribute('aria-busy','true')
+  const controls=[...releaseDialog.querySelectorAll('button')]
+  for(const c of controls)c.disabled=true
+  $('release-error').textContent=''
+  try{await task()}catch(e){$('release-error').textContent=errorText(e)}
+  finally{releaseDialog.removeAttribute('aria-busy');for(const c of controls)c.disabled=false}
+}
+async function beginOnboardingIntake(){
+  if(transitionsBlocked())return
+  let picked
+  await run(async()=>{
+    picked=await api('open','intake')
+    if(!picked)return
+    projects=await api('projects');await openProject(picked,{skipLast:true})
+    selected=''
+  })
+  if(picked&&project?.id===picked.id&&!transitionsBlocked())void noteIntake.open(null,{onboarding:true})
+}
+async function showProjectRelink(p){
+  if(transitionsBlocked()||!window.notes.projectRelinkPreview)return
+  let plan
+  await run(async()=>{plan=await api('projectRelinkPreview',p.id)})
+  if(!plan||transitionsBlocked())return
+  const paths=node('dl','release-paths')
+  for(const [title,value] of [['原位置',plan.previousRoot],['新位置',plan.root]])paths.append(node('dt','',title),node('dd','',value))
+  const sample=node('ul','release-paths-sample')
+  for(const file of plan.sample??[])sample.append(node('li','',file))
+  const detail=plan.sameDirectory?'已识别出原来的目录。项目编号和设置不变。':'无法确认它是原目录，请核对位置和笔记后再接回项目。'
+  const done=releaseAction('使用这个文件夹',()=>void runRelease(async()=>{
+    const row=await api('projectRelinkCommit',p.id,plan.token)
+    projects=projects.map(item=>item.id===row.id?row:item)
+    if(project?.id===row.id){project=row;await identity.load?.(row);await drawTree()}
+    releaseDialog.close();notice('已接回项目，笔记和设置保留在项目目录。')
+  }),{primary:true})
+  showReleaseDialog('重新定位项目',detail,sample.childElementCount?[paths,node('strong','','目录中的笔记'),sample]:[paths],
+    [releaseAction('取消',closeRelease),done])
+}
+async function shareSingleNote(p,file){
+  if(transitionsBlocked())return
+  sync();const tab=tabs.find(p.id,file)
+  if(tab?.draft.dirty||recovery.find(p.id,file)){notice('先保存这篇笔记或处理草稿，再打包分享。');return}
+  let plan
+  await run(async()=>{
+    const {version}=await api('read',p.id,file)
+    plan=await api('noteSharePreview',p.id,file,version)
+  })
+  if(!plan||transitionsBlocked())return
+  const counts=node('ul','release-paths-sample')
+  counts.append(node('li','','Markdown：1 篇'),node('li','','本地图片：'+plan.imageCount+' 张'))
+  if(plan.omittedLinks)counts.append(node('li','release-warning','有 '+plan.omittedLinks+' 处其他笔记链接；不会把其他笔记打包。'))
+  if(plan.omittedImages)counts.append(node('li','release-warning','有 '+plan.omittedImages+' 处图片无法安全打包。'))
+  showReleaseDialog('打包分享此笔记',plan.filename,[counts],[
+    releaseAction('取消',closeRelease),releaseAction('保存 ZIP…',()=>void runRelease(async()=>{
+      const result=await api('noteShareCommit',plan.token)
+      releaseDialog.close();if(result)notice('已导出单篇笔记 ZIP。')
+    }),{primary:true})
+  ])
+}
+
+let moveLinkPlan=null
+function clearMoveLinkPlan(){
+  if(!$('move-link-review'))return
+  moveLinkPlan=null;$('move-link-review').hidden=true;$('move-link-review').replaceChildren()
+  if(dialogKind==='move'||dialogKind==='rename'){
+    $('confirm').textContent=dialogKind==='move'?'移动到这里':'重命名'
+    $('field').disabled=false;$('move-picker').hidden=dialogKind!=='move'
+  }
+}
+function paintMoveLinkPlan(plan){
+  const review=$('move-link-review')
+  const list=node('ul','release-paths-sample')
+  for(const row of plan.changes.slice(0,40))list.append(node('li','',row.rel+(row.count?' · '+row.count+' 处':'')))
+  if(plan.changes.length>40)list.append(node('li','','另有 '+(plan.changes.length-40)+' 篇'))
+  for(const row of plan.skipped.slice(0,12))list.append(node('li','release-warning',row.rel+'：'+row.reason))
+  if(plan.skipped.length>12)list.append(node('li','release-warning','另有 '+(plan.skipped.length-12)+' 篇未自动处理'))
+  const label=node('label','release-check')
+  const check=node('input');check.type='checkbox';check.id='move-links-repair';check.checked=true;check.disabled=!plan.changes.length
+  label.append(check,node('span','','同时更新 '+plan.changes.length+' 篇笔记中可确认的相对路径'))
+  review.replaceChildren(node('strong','','新位置：'+plan.next),label,list)
+  review.hidden=false;$('field').disabled=true;$('move-picker').hidden=true
+  $('confirm').textContent='确认整理'
+}
+function paintConflictDiff(disk,mine){
+  if(disk.length+mine.length>180000){$('compare-disk').textContent=disk||'（空文件）';$('compare-mine').textContent=mine||'（空文件）';return}
+  const flags=compareMarkdownLines(disk,mine)
+  for(const [key,value] of [['disk',disk],['mine',mine]]){
+    const output=$('compare-'+key),lines=value.split('\n')
+    if(lines.length>2600){output.textContent=value;continue}
+    const rows=lines.map((line,i)=>{
+      const span=node('span',flags[key][i]?'release-diff-changed':'',line)
+      span.dataset.line=String(i+1);return span
+    })
+    output.replaceChildren(...rows)
+  }
+}
 function showDialog(kind){
-  dialogKind=kind;$('field').value='';$('error').textContent='';$('choices').replaceChildren()
+  dialogKind=kind;clearMoveLinkPlan();$('field').value='';$('error').textContent='';$('choices').replaceChildren()
   const conflict=kind==='conflict',move=kind==='move',rename=kind==='rename'
   $('move-picker').hidden=!move
   $('compare').hidden=!conflict;$('modal').classList.toggle('compare-dialog',conflict)
@@ -1467,7 +1637,7 @@ function showDialog(kind){
   $('confirm').disabled=move
   $('field').hidden=conflict||move;$('fieldLabel').hidden=conflict||move
   $('modalTitle').textContent={folder:'新建文件夹',note:'新建 Markdown 笔记',conflict:'原文件已变更',rename:'重命名',move:'移动到…'}[kind]
-  $('modalInfo').textContent=conflict?'原文件没有被覆盖。可以继续编辑，或把当前草稿另存为副本。':move?'移动原文件或文件夹。相对图片或链接可能失效，灵感不会自动改写笔记。':rename?'其他笔记若引用了旧名称，链接可能失效。':'新建位置：'+displayPath(project,selected)
+  $('modalInfo').textContent=conflict?'原文件没有被覆盖。可以继续编辑，或把当前草稿另存为副本。':move?'选择新位置，确认前会检查可能受影响的相对图片或链接。':rename?'输入新名称，确认前会检查可能受影响的链接。':'新建位置：'+displayPath(project,selected)
   $('fieldLabel').textContent=rename?'新名称':kind==='folder'?'文件夹名称':'笔记名称'
   if(rename)$('field').value=management.name
   $('field').placeholder=kind==='folder'?'例如 随手记':'例如 今天.md'
@@ -1475,8 +1645,36 @@ function showDialog(kind){
     const p=project,file=rel,d=draft,ticket=++compareEpoch
     $('compare-disk').textContent='正在读取磁盘版本…';$('compare-mine').textContent=d?.text||''
     const active=()=>ticket===compareEpoch&&$('modal').open&&dialogKind==='conflict'&&project?.id===p?.id&&rel===file
-    void api('read',p.id,file).then(value=>{if(active())$('compare-disk').textContent=value.text||'（空文件）'})
-      .catch(e=>{if(active())$('compare-disk').textContent=['ENOENT','ENOTDIR'].includes(e.code)?'原文件已不存在。':errorText(e)})
+    let shown
+    const reload=releaseAction('载入磁盘版本…',()=>{})
+    reload.disabled=true
+    reload.onclick=()=>{
+      if(!active()||!shown)return
+      reload.textContent='确认放弃草稿并载入';$('modalInfo').textContent='继续会丢弃这篇的未保存改动。如需保留，请先另存为副本。'
+      reload.onclick=async()=>{
+        if(!active()||busy||saving)return
+        busy=true;buttons();reload.disabled=true
+        discardingDrafts.add(d)
+        try{
+          const latest=await api('read',p.id,file)
+          if(!active()||latest.rel!==file||latest.version!==shown.version)throw new Error('磁盘版本又变了。请关闭并重新比较。')
+          if(hasVault&&!await backups.discard(p.id,file))throw new Error('无法清理草稿备份；编辑内容仍保留。')
+          const tab=tabs.find(p.id,file)
+          if(!tab||tab.draft!==d)return
+          navigation.remember()
+          const replacement=new Draft(latest);replacement.setMode(mode)
+          externalChanges.delete(d);draft=tab.draft=replacement
+          $('modal').close();await paintEditor(tab.mark)
+          notice('已载入磁盘版。')
+        }catch(e){if(active())$('error').textContent=errorText(e)}
+        finally{discardingDrafts.delete(d);if(draft===d)observeDraft(p.id,file,d);busy=false;buttons();reload.disabled=false}
+      }
+    }
+    void api('read',p.id,file).then(value=>{
+      if(!active())return
+      shown=value;reload.disabled=value.rel!==file
+      paintConflictDiff(value.text,d?.text??'')
+    }).catch(e=>{if(active())$('compare-disk').textContent=['ENOENT','ENOTDIR'].includes(e.code)?'原文件已不存在。':errorText(e)})
     const b=node('button','btn','另存为副本');b.type='button'
     b.onclick=async()=>{
       b.disabled=true
@@ -1495,7 +1693,7 @@ function showDialog(kind){
       $('field').value=file.split('/').at(-1).replace(/\.md$/i,'')+'-副本.md'
       $('field').select()
     }
-    $('choices').append(b)
+    $('choices').append(b,reload)
   }
   $('modal').showModal()
   if(move)void browseMove('')
@@ -1512,7 +1710,7 @@ $('form').onsubmit=async ev=>{
   busy=true;buttons();$('confirm').disabled=true
   try{
     if(isManage){
-      await manageItem(k,name)
+      if(await manageItem(k,name)===false)return
     }else if(k==='folder'){
       expanded.add(selected);selected=await api('mkdir',project.id,selected,name);expanded.add(selected);await drawTree()
     }else if(k==='copy'){
@@ -1531,7 +1729,9 @@ $('form').onsubmit=async ev=>{
 }
 $('cancel').onclick=()=>{if(!busy)$('modal').close()}
 $('modal').addEventListener('cancel',e=>{if(busy)e.preventDefault()})
-$('modal').addEventListener('close',()=>{moveEpoch++;management=null})
+$('modal').addEventListener('close',()=>{moveEpoch++;management=null;clearMoveLinkPlan()})
+$('field').addEventListener('input',()=>{if(moveLinkPlan)clearMoveLinkPlan()})
+
 $('open').onclick=async()=>{
   if(transitionsBlocked())return
   hideProjectMenu(true)
@@ -2219,7 +2419,7 @@ window.addEventListener('keydown',e=>{
     if((e.ctrlKey||e.metaKey)&&['Tab','w','s','n','p',','].includes(e.key==='Tab'?'Tab':e.key.toLowerCase()))e.preventDefault()
     return
   }
-  if(quick.isOpen()||recovery.isOpen()||$('save-summary').open)return
+  if(quick.isOpen()||recovery.isOpen()||$('save-summary').open||releaseDialog.open||noteSnapshots.isOpen())return
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='Comma'||e.key===',')){
     e.preventDefault();e.stopImmediatePropagation()
     if(!e.repeat&&!$('settings').open)$('settings-open').click()
@@ -2242,7 +2442,7 @@ window.addEventListener('keydown',e=>{
   }
   if(outlineMap.isOpen?.()||collections.isOpen?.()||identity.isOpen()||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||appendNote.isOpen()||propertiesPanel.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.()||imageSizing.isOpen?.())return
   if(e.key==='Escape'&&e.defaultPrevented)return
-  if(e.key==='Escape'&&writingView.focused&&!focusSidebar.isOpen()&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
+  if(e.key==='Escape'&&!sideReference.element.contains(e.target)&&writingView.focused&&!focusSidebar.isOpen()&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='f'&&mounted&&!loading&&!failedOpen){
@@ -2412,6 +2612,22 @@ function projectImage(id,file,url){
   const p=project
   return p?.id===id?assetFor(p,file,url,tabs.find(id,file)?.draft??null):Promise.resolve('')
 }
+const sideReference=mountSideReference({
+  stage:$('editor-stage'),read:(p,file)=>api('read',p.id,file),
+  render:(paper,text,p,file)=>{
+    const snippet=shouldDeferPreview(text)?text.slice(0,100000):text
+    renderSafeMarkdown(paper,snippet,80,'htmlAndMathml',false,bibliographies.get(p.id))
+    if(snippet!==text)paper.prepend(node('p','side-reference-status','这篇笔记较大，仅显示开头。'))
+    for(const img of paper.querySelectorAll('img[data-note-image]'))
+      void assetFor(p,file,img.dataset.noteImage,null).then(url=>{if(img.isConnected&&url)img.src=url})
+  }
+})
+const noteSnapshots=mountNoteSnapshots({
+  api,canCreate:({id,rel:file})=>{
+    sync();return !tabs.find(id,file)?.draft.dirty&&!recovery.find(id,file)
+  },
+  onRestored:async({id,rel:file})=>{if(project?.id===id){await loadNote(file);await drawTree()}}
+})
 const noteIntake=mountNoteIntake({
   api,getDestination:()=>project?{id:project.id,rel:selected,name:project.name}:null,
   onImported:async(_result,dest)=>{if(project?.id===dest.id){const parts=dest.rel?dest.rel.split('/'):[];for(let i=1;i<=parts.length;i++)expanded.add(parts.slice(0,i).join('/'));await drawTree()}},
@@ -2627,12 +2843,44 @@ if(typeof window.notes.externalNoteProbe==='function'){
   monitor.start()
 }
 
+let launchReady=false,launchDraining=false,launchRetry,launchBuffered
+async function acceptLaunch(record){
+  if(record.kind==='error'){notice(record.message);return}
+  if(record.kind==='read'){noteReader.showExternal(record.record,$('reader-recent'));return}
+  if(record.kind==='project'){
+    if(project?.id!==record.project.id)await openProject(record.project,{skipLast:true})
+    if(rel!==record.rel||loading||failedOpen)await loadNote(record.rel)
+    else focusActiveTab()
+  }
+}
+function dispatchLaunch(){
+  if(!launchReady||launchDraining||!window.notes.nextLaunchNote)return
+  clearTimeout(launchRetry)
+  if(transitionsBlocked()||loading){launchRetry=setTimeout(dispatchLaunch,460);return}
+  launchDraining=true
+  void (async()=>{
+    const next=launchBuffered??await api('nextLaunchNote')
+    if(!next)return
+    if(transitionsBlocked()||loading){launchBuffered=next;launchRetry=setTimeout(dispatchLaunch,460);return}
+    launchBuffered=null
+    await acceptLaunch(next)
+    launchRetry=setTimeout(dispatchLaunch,0)
+  })().catch(e=>notice(errorText(e))).finally(()=>{launchDraining=false})
+}
+window.notes.onLaunchNote?.(dispatchLaunch)
+let initialLaunch
 void run(async()=>{
   projects=await api('projects')
   await recovery.init()
+  if(window.notes.nextLaunchNote)initialLaunch=await api('nextLaunchNote').catch(e=>{notice(errorText(e));return null})
   let last
   try{last=localStorage.getItem('activeProject')}catch{}
-  if(projects.length)await openProject(projects.find(p=>p.id===last)||projects[0])
-  else{await paintEditor();await drawTree()}
-  if(!recovery.isOpen())recovery.open()
-})
+  if(initialLaunch?.kind==='project')await acceptLaunch(initialLaunch)
+  else{
+    if(projects.length)await openProject(projects.find(p=>p.id===last)||projects[0],{skipLast:Boolean(initialLaunch)})
+    else{await paintEditor();await drawTree()}
+    if(initialLaunch)await acceptLaunch(initialLaunch)
+    else if(!recovery.isOpen())recovery.open()
+  }
+}).then(()=>{launchReady=true;dispatchLaunch()})
+

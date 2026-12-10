@@ -1,4 +1,8 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, shell, clipboard } = require('electron')
+const {createLinkAwareMoves}=require('./link-aware-move.cjs')
+const {registerNoteShare}=require('./note-share.cjs')
+const {createNoteSnapshots}=require('./note-snapshots.cjs')
+const {createProjectRelink}=require('./project-relink.cjs')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const {registerNoteIntake}=require('./note-intake.cjs')
@@ -22,6 +26,7 @@ const {registerPortableBookmarks}=require('./portable-bookmarks.cjs')
 const {registerNoteCollections}=require('./note-collections.cjs')
 const {normalizeWebLink}=require('./project-transfer.cjs')
 const {registerCitationActions}=require('./citations-ipc.cjs')
+const {launchNoteArgs,createLaunchNotes}=require('./launch-note.cjs')
 const windowIcon=nativeImage.createFromDataURL(require('./brand-window.cjs'))
 const dist = path.join(__dirname,'../dist')
 const trusted = 'inspiration://notes/index.html'
@@ -97,9 +102,20 @@ function makeWindow() {
   w.on('closed',()=>{if(win===w)win=null})
   void w.loadURL(trusted)
 }
-if(!app.requestSingleInstanceLock()) app.quit()
+const launchNotes=createLaunchNotes()
+const launchFiles=launchNoteArgs(process.argv,{defaultApp:process.defaultApp})
+let workspaceReady=false
+if(!app.requestSingleInstanceLock({notesLaunchFiles:launchFiles})) app.quit()
 else {
-  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}})
+  launchNotes.enqueue(launchFiles)
+  app.on('second-instance',(_event,_argv,_cwd,data)=>{
+    const added=launchNotes.enqueue(data?.notesLaunchFiles)
+    if(!win&&workspaceReady&&!quitting)makeWindow()
+    if(!win||win.isDestroyed())return
+    if(win.isMinimized())win.restore()
+    win.focus()
+    if(added)win.webContents.send('notes:launch-note-pending')
+  })
   app.whenReady().then(async()=>{
     if(process.platform==='win32')Menu.setApplicationMenu(null)
     serveLocal()
@@ -113,8 +129,21 @@ else {
     vault=new DraftVault(path.join(app.getPath('userData'),'draft-recovery-v1'),id=>workspace.projects().some(p=>p.id===id))
     registerDraftActions(handle,vault)
     handle('projects',()=>workspace.projects())
-    handle('open',async()=>{
-      const picked=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:'打开文件夹作为项目'})
+    const moves=createLinkAwareMoves(workspace,{drafts:()=>vault.list()})
+    handle('moveLinksPreview',r=>moves.preview(r))
+    handle('moveLinksCommit',r=>moves.commit(r))
+    const snapshots=createNoteSnapshots(workspace)
+    for(const [channel,method] of [['snapshotList','list'],['snapshotCreate','create'],['snapshotRead','read'],['snapshotRestore','restore']])
+      handle(channel,r=>snapshots[method](r))
+    const relink=createProjectRelink(workspace)
+    handle('projectRelinkPreview',async id=>{
+      const picked=await pickPath({title:'定位项目搬到的新位置',properties:['openDirectory']})
+      return picked?relink.preview(id,picked):null
+    })
+    handle('projectRelinkCommit',(id,token)=>relink.commit(id,token))
+    handle('open',async purpose=>{
+      const intake=purpose==='intake'
+      const picked=await dialog.showOpenDialog(win,{properties:intake?['openDirectory','createDirectory']:['openDirectory'],title:intake?'选择或新建收录目标文件夹':'打开文件夹作为项目'})
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
     registerNavigationActions(handle,{workspace,shell,clipboard})
@@ -134,6 +163,7 @@ else {
       const picked=await dialog.showSaveDialog(win,options)
       return picked.canceled?null:picked.filePath
     }
+    registerNoteShare(handle,{workspace,saveArchive:savePath,privateRoot:app.getPath('userData')})
     const intake=registerNoteIntake(handle,{workspace,pickSources:async kind=>{
       const folders=kind==='folders'
       const options={title:folders?'收录文件夹':'收录 Markdown 文件',
@@ -147,6 +177,7 @@ else {
       if(channel==='readerDrop')readerDrop=handler
       else handle(channel,handler)
     },{pickFile:options=>pickPath(options),settingsPath:path.join(app.getPath('userData'),'reader-recent-v1.json')})
+    handle('nextLaunchNote',()=>launchNotes.next({workspace,readExternal:readerDrop}))
     handle('readerIntake',async id=>intake.grant([await reader.pathForIntake(id)]))
     handle('documentDrop',async paths=>{
       if(!Array.isArray(paths)||!paths.length||paths.length>80||!paths.every(p=>typeof p==='string'&&path.isAbsolute(p)&&p.length<=8192))
@@ -175,6 +206,7 @@ else {
       closeQuery.finish(valid?value:null)
     })
     app.on('before-quit',()=>{quitting=true})
+    workspaceReady=true
     makeWindow()
     app.on('activate',()=>{if(!win)makeWindow()})
   }).catch(()=>{dialog.showErrorBox('灵感无法启动','无法读取本地配置。请检查应用数据目录权限。');app.quit()})

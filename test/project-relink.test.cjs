@@ -1,0 +1,93 @@
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs/promises')
+const os=require('node:os')
+const path=require('node:path')
+const {Workspace}=require('../src/workspace.cjs')
+
+async function setup(t){
+  const temp=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'notes-relink-')))
+  t.after(()=>fs.rm(temp,{recursive:true,force:true}))
+  const old=path.join(temp,'旧笔记'),next=path.join(temp,'新位置'),settings=path.join(temp,'profile','projects.json')
+  await fs.mkdir(path.join(old,'目录'),{recursive:true})
+  await fs.mkdir(path.join(old,'.inspiration','views'),{recursive:true})
+  await fs.writeFile(path.join(old,'目录','笔记.md'),'# 原笔记\r\n')
+  await fs.writeFile(path.join(old,'.inspiration','project.json'),'{"name":"旅程"}')
+  await fs.writeFile(path.join(old,'.inspiration','views','list.json'),'{}')
+  const ws=new Workspace(settings)
+  const record=await ws.add(old)
+  const {createProjectRelink}=require('../src/project-relink.cjs')
+  return {temp,old,next,settings,ws,record,relink:createProjectRelink(ws)}
+}
+
+test('previewing confirms a moved root without writes, then commits the existing ID only',async t=>{
+  const {old,next,settings,record,ws,relink}=await setup(t)
+  const before=await fs.readFile(settings)
+  await fs.rename(old,next)
+  const plan=await relink.preview(record.id,next)
+  assert.equal(plan.previousRoot,old)
+  assert.equal(plan.root,next)
+  assert.equal(plan.sameDirectory,true)
+  assert.deepEqual(plan.sample,['目录/笔记.md'])
+  assert.equal(plan.hasProjectSettings,true)
+  assert.equal(ws.projects()[0].root,old)
+  assert.deepEqual(await fs.readFile(settings),before)
+  const result=await relink.commit(record.id,plan.token)
+  assert.deepEqual(result,{id:record.id,root:next,name:'新位置'})
+  assert.equal(await fs.readFile(path.join(next,'.inspiration','views','list.json'),'utf8'),'{}')
+  assert.equal(await fs.readFile(path.join(next,'目录','笔记.md'),'utf8'),'# 原笔记\r\n')
+  const reopened=new Workspace(settings);await reopened.load()
+  assert.deepEqual(reopened.projects(),[result])
+  assert.equal((await reopened.read(record.id,'目录/笔记.md')).text,'# 原笔记\n')
+  await assert.rejects(relink.commit(record.id,plan.token),{code:'CONFLICT'})
+})
+
+test('does not switch a root that is still available or that reappears before confirmation',async t=>{
+  const {old,next,record,relink,ws}=await setup(t)
+  await fs.cp(old,next,{recursive:true})
+  await assert.rejects(relink.preview(record.id,next),{code:'CONFLICT'})
+  const hidden=old+'-hold'
+  await fs.rename(old,hidden)
+  const plan=await relink.preview(record.id,next)
+  assert.equal(plan.sameDirectory,false)
+  await fs.rename(hidden,old)
+  await assert.rejects(relink.commit(record.id,plan.token),{code:'CONFLICT'})
+  assert.equal(ws.projects()[0].root,old)
+})
+
+test('rejects a registered, overlapping, aliased, or unidentifiable target',async t=>{
+  const {temp,old,next,record,relink,ws}=await setup(t)
+  await fs.rename(old,next)
+  const other=await ws.add(next)
+  await assert.rejects(relink.preview(record.id,next),{code:'CONFLICT'})
+  await assert.rejects(relink.preview(record.id,path.join(other.root,'目录')),{code:'CONFLICT'})
+  const empty=path.join(temp,'empty');await fs.mkdir(empty)
+  await assert.rejects(relink.preview(record.id,empty),{code:'INVALID'})
+  if(process.platform!=='win32'){
+    const alias=path.join(temp,'alias');await fs.symlink(next,alias)
+    await assert.rejects(relink.preview(record.id,alias),{code:'INVALID'})
+  }
+})
+
+test('confirmation refuses a directory swapped after the preview',async t=>{
+  const {old,next,record,relink,ws}=await setup(t)
+  await fs.rename(old,next)
+  const plan=await relink.preview(record.id,next)
+  await fs.rename(next,next+'-held')
+  await fs.cp(next+'-held',next,{recursive:true})
+  await assert.rejects(relink.commit(record.id,plan.token),{code:'CONFLICT'})
+  assert.equal(ws.projects()[0].root,old)
+})
+
+test('legacy registry entries can relink explicit copies without creating a project marker',async t=>{
+  const {old,next,settings,record,ws}=await setup(t)
+  await fs.writeFile(settings,JSON.stringify([{id:record.id,root:old}]))
+  await ws.load()
+  await fs.cp(old,next,{recursive:true})
+  await fs.rm(old,{recursive:true})
+  const relink=require('../src/project-relink.cjs').createProjectRelink(ws)
+  const plan=await relink.preview(record.id,next)
+  assert.equal(plan.sameDirectory,false)
+  await relink.commit(record.id,plan.token)
+  assert.deepEqual((await fs.readdir(path.join(next,'.inspiration'))).sort(),['project.json','views'])
+})

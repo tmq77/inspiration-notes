@@ -83,7 +83,7 @@ if (!process.versions.electron) {
       assert.equal(contents.getURL(), entry)
       assert.equal(BrowserWindow.getAllWindows().length, 1)
     }
-    await click('#tree-files button', 'test.md')
+    await click('#tree-files button .tree-label', 'test.md')
     const vis = '.ProseMirror'
     await until(() => find(vis+' h1','链接验证'), 'visual editor ready')
     await run(sel => {
@@ -105,7 +105,7 @@ if (!process.versions.electron) {
     await click('#preview a', '另一篇')
     await until(() => run(() => document.querySelector('#doc-name')?.textContent==='other.md'), 'local app navigation')
     assertIntact()
-    await click('#tree-files button', 'test.md')
+    await click('#tree-files button .tree-label', 'test.md')
     await until(() => find('#preview h1','链接验证'), 'return to split editor')
     await clickID('more-note-tools')
     await clickID('read-note')

@@ -4,8 +4,10 @@ const { createHash, randomUUID } = require('node:crypto')
 const { TextDecoder } = require('node:util')
 const { noReplace } = require('./no-replace.cjs')
 const { moveNoteWithBookmarks } = require('./portable-bookmarks.cjs')
+const { moveWithNoteSnapshots } = require('./note-snapshots.cjs')
 const { moveFolderWithCollections } = require('./note-collections.cjs')
 const { validateAttachments,writeAttachments } = require('./attachments.cjs')
+const { directoryIdentity } = require('./project-relink.cjs')
 const MAX_NOTE = 8 * 1024 * 1024
 const MAX_TEMPLATE = 256 * 1024
 const TEMPLATE_DIR = '.inspiration/templates'
@@ -63,27 +65,33 @@ class Workspace {
       this.roots=Array.isArray(raw)?raw.filter(p=>p&&typeof p.id==='string'&&typeof p.root==='string'&&path.isAbsolute(p.root)):[]
     } catch(e) { if(e.code!=='ENOENT' && !(e instanceof SyntaxError)) throw e }
   }
-  projects() { return this.roots.map(p=>({...p,name:path.basename(p.root)||p.root})) }
+  projects() { return this.roots.map(({rootIdentity,...p})=>({...p,name:path.basename(p.root)||p.root})) }
+  async persistRoots(after,recheck=async()=>{}) {
+    await fs.mkdir(path.dirname(this.settings),{recursive:true})
+    const tmp=this.settings+'.'+randomUUID()+'.tmp'
+    try {
+      await fs.writeFile(tmp,JSON.stringify(after),{flag:'wx'})
+      await recheck()
+      await fs.rename(tmp,this.settings)
+    }finally{await fs.rm(tmp,{force:true}).catch(()=>{})}
+    this.roots=after
+  }
   async add(root) { return (await this.addMany([root]))[0] }
   addMany(roots,{requireNew=false}={}) {
     return this.run(async () => {
       const after=this.roots.slice(), selected=[]
       for(const root of roots){
         const actual=await fs.realpath(root)
-        if (!(await fs.stat(actual)).isDirectory()) throw invalid()
+        const stat=await fs.lstat(actual,{bigint:true})
+        if (!stat.isDirectory()||stat.isSymbolicLink()) throw invalid()
         let p=after.find(p=>key(p.root)===key(actual))
         if(requireNew&&(p||key(actual)!==key(root)))throw error('CONFLICT','项目位置发生变化，未登记新的项目。')
-        if(!p){p={id:randomUUID(),root:actual};after.push(p)}
-        selected.push({...p,name:path.basename(actual)||actual})
+        if(!p){p={id:randomUUID(),root:actual,rootIdentity:directoryIdentity(stat)};after.push(p)}
+        const {rootIdentity,...project}=p
+        selected.push({...project,name:path.basename(actual)||actual})
       }
       if(after.length===this.roots.length)return selected
-      await fs.mkdir(path.dirname(this.settings),{recursive:true})
-      const tmp=this.settings+'.'+randomUUID()+'.tmp'
-      try {
-        await fs.writeFile(tmp,JSON.stringify(after),{flag:'wx'})
-        await fs.rename(tmp,this.settings)
-      }finally{await fs.rm(tmp,{force:true}).catch(()=>{})}
-      this.roots=after
+      await this.persistRoots(after)
       return selected
     })
   }
@@ -255,7 +263,7 @@ class Workspace {
       const parent=await this.resolve(id,newParent,'dir')
       if(kind==='dir' && (key(parent)===key(src)||key(parent).startsWith(key(src)+path.sep)))
         throw error('INVALID','不能把文件夹移到自己或子文件夹中。')
-      if(kind==='file')await moveNoteWithBookmarks(this,id,rel,next,src,path.join(parent,newName))
+      if(kind==='file')await moveWithNoteSnapshots(this,id,rel,next,()=>moveNoteWithBookmarks(this,id,rel,next,src,path.join(parent,newName)))
       else await moveFolderWithCollections(this,id,rel,next,src,path.join(parent,newName))
       return next
     })

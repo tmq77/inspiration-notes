@@ -145,7 +145,7 @@ export function mountEditorContext({root,current,blocked=()=>false,onOpen=()=>{}
         }
         return
       }
-      if(id==='code-copy'||id==='code-language')placeNestedCode(ctx.target)
+      if(id==='code-copy'||id==='code-language'||id==='code-lines')placeNestedCode(ctx.target)
       await invoke(id)
     }catch(error){notify(error?.message||'无法完成编辑操作。')}
   }

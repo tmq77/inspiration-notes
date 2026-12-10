@@ -142,6 +142,16 @@
     <div class="actions"><button type="button" class="btn" id="code-language-cancel">取消</button><button type="submit" class="solid btn">应用语言</button></div>
   </form>
 </dialog>
+<dialog id="code-lines-dialog" aria-labelledby="code-lines-title">
+  <form id="code-lines-form">
+    <h2 id="code-lines-title">高亮代码行</h2>
+    <p id="code-lines-hint"></p>
+    <label for="code-lines-input">行号或范围</label>
+    <input id="code-lines-input" autofocus autocomplete="off" spellcheck="false" maxlength="240" placeholder="例如：2, 4-6" aria-describedby="code-lines-hint code-lines-error">
+    <p class="error" id="code-lines-error" role="status"></p>
+    <div class="actions"><button type="button" class="btn" id="code-lines-cancel">取消</button><button type="submit" class="solid btn">应用高亮</button></div>
+  </form>
+</dialog>
 <dialog id="plot-dialog" class="plot-config-dialog" aria-labelledby="plot-title">
   <form id="plot-form" class="plot-form">
     <h2 id="plot-title">插入函数图</h2>
@@ -166,8 +176,9 @@
   <p id="export-note-name"></p>
   <p id="export-state" role="status"></p>
   <label class="export-metadata"><input id="export-metadata" type="checkbox">包含文档元数据</label>
+  <label class="export-metadata"><input id="export-number-headings" type="checkbox">给章节编号</label>
   <label class="export-metadata"><input id="export-page-numbers" type="checkbox">显示 PDF 页码</label>
-  <p class="export-detail">默认不包含开头的 YAML。其他笔记不会随单篇文件一起导出。</p>
+  <p class="export-detail" id="export-detail"></p>
   <div class="export-options">
     <button class="btn export-choice" id="export-pdf" type="button"><strong>导出 PDF</strong><small>A4 排版，适合打印和分享</small></button>
     <button class="btn export-choice" id="export-html" type="button"><strong>导出 HTML</strong><small>一个文件，图片可离线查看</small></button>
@@ -237,6 +248,7 @@
               <span class="type-field-head"><span>正文行距</span><output id="type-leading-value" for="type-leading">1.83</output></span>
               <input type="range" class="paper-slider" id="type-leading" aria-label="正文行距">
             </label>
+            <label class="export-metadata"><input id="preview-number-headings" type="checkbox">在正文显示章节编号</label>
             <p class="type-hint">适用于所见即所得和预览正文，Markdown 原文与代码仍用等宽字体。</p>
             <p id="type-load" class="type-hint" role="status" hidden></p>
             <p class="error" id="type-error" aria-live="polite"></p>

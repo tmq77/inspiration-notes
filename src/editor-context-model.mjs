@@ -3,20 +3,24 @@ export function editorContextRows({selected=false,code=false,table=null,format=f
   const edit=[...(selected?[row('cut','剪切','X','pen'),row('copy','复制','C','stack'),...(!code&&format&&richCopy?[row('rich-copy','复制带格式的内容',null,'stack')]:[])]:[]),row('paste','粘贴（纯文本）','V','file')]
   const groups=[{label:'剪贴板',items:edit}]
   if(code){
-    groups.push({label:'代码块',items:[row('code-copy','复制代码',null,'code'),row('code-language','更改代码语言…',null,'code')]})
+    groups.push({label:'代码块',items:[row('code-copy','复制代码',null,'code'),row('code-language','更改代码语言…',null,'code'),row('code-lines','高亮代码行…',null,'pen')]})
   }else{
     const items=[]
     if(selected&&format)items.push(row('bold','加粗','B'))
     if(selected&&highlight)items.push(row('highlight','高亮',null,'pen'))
     if(link)items.push(row('link','插入／编辑链接…','K','link'))
     if(format&&!table)items.push(row('table','插入表格…','T','preview'))
-    if(format&&!table)items.push(row('embed-note','引用另一篇正文…',null,'link'),row('note-stamp','插入手账印章…',null,'spark'))
+    if(format&&!table)items.push(row('embed-note','引用另一篇正文…',null,'link'),row('note-stamp','插入手账印章…',null,'spark'),row('formula-builder','公式手写板…',null,'format'))
     if(format&&!table&&selected)items.push(row('extract-note','拆成新笔记…',null,'file-plus'))
     if(items.length)groups.push({label:'格式',items})
     if(table){
       const rows=[row('table/row-add','在下方插入表格行'),row('table/column-add','在右侧插入表格列')]
       if(table.rowDelete)rows.push(row('table/row-delete','删除当前表格行'))
       if(table.columnDelete)rows.push(row('table/column-delete','删除当前表格列'))
+      if(table.columnMoveLeft)rows.push(row('table/column-move-left','当前列左移'))
+      if(table.columnMoveRight)rows.push(row('table/column-move-right','当前列右移'))
+      if(table.transpose)rows.push(row('table/transpose','行列互换'))
+      if(table.chart)rows.push(row('table-chart','表格一键出图…',null,'preview'))
       groups.push({label:'表格',items:rows})
     }
   }

@@ -10,7 +10,8 @@ import { Selection } from '@milkdown/kit/prose/state'
 import {deleteColumn,deleteRow,isInTable,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
 import { editSource,sourceBlock,sourceLink,linkText } from './editing.mjs'
 import {sourceParagraph,sourceStructure,sourceCodeAt,sourceCodeIndent} from './paragraph-source.mjs'
-import {sourceTableContext,sourceTableAction} from './editor-context-table.mjs'
+import {sourceTableContext,sourceTableAction,sourceTableValues} from './editor-context-table.mjs'
+import {applyVisualTableOrganization,captureVisualTableChart,visualTableFeatures} from './visual-table-tools.mjs'
 
 const actions={bold:toggleStrongCommand,italic:toggleEmphasisCommand,code:createCodeBlockCommand,
   quote:toggleBlockquoteCommand,bullet:toggleBulletListCommand,ordered:toggleOrderedListCommand,task:toggleTaskListCommand}
@@ -159,7 +160,8 @@ export function putPlotBlock(record,source){
 export const tableActions=Object.freeze([
   ['row-add','在下方插入行'],['column-add','在右侧插入列'],
   ['row-delete','删除当前行'],['column-delete','删除当前列'],
-  ['left','当前列左对齐'],['center','当前列居中'],['right','当前列右对齐']
+  ['left','当前列左对齐'],['center','当前列居中'],['right','当前列右对齐'],
+  ['column-move-left','当前列左移'],['column-move-right','当前列右移'],['transpose','行列互换']
 ])
 function tableContext(state){
   if(!isInTable(state))return null
@@ -172,7 +174,7 @@ export function tableMenuState(record){
   return record.editor.editor.action(ctx=>{
     const scoped=tableContext(ctx.get(editorViewCtx).state)
     if(!scoped)return null
-    return {rowDelete:scoped.top>0&&scoped.map.height>2,columnDelete:scoped.map.width>1}
+    return {rowDelete:scoped.top>0&&scoped.map.height>2,columnDelete:scoped.map.width>1,...visualTableFeatures(scoped)}
   })
 }
 export function applyTableAction(record,action){
@@ -196,6 +198,7 @@ export function applyTableAction(record,action){
       const remove=action==='row-delete'?deleteRow:deleteColumn
       return remove(state,tr=>view.dispatch(closeHistory(tr)))
     }
+    if(['column-move-left','column-move-right','transpose'].includes(action))return applyVisualTableOrganization(view,scoped,action)
     if(!['left','center','right'].includes(action))return false
     const position=scoped.map.map[scoped.left],header=scoped.table.nodeAt(position)
     if(!header||header.attrs.alignment===action)return false
@@ -204,6 +207,25 @@ export function applyTableAction(record,action){
   })
 }
 
+export function captureTableChart(record){
+  if(record?.kind==='split'){
+    if(record.manual||record.light)return null
+    const {editor}=record,state=editor.state,scope=sourceTableContext(state),data=sourceTableValues(scope)
+    if(!data)return null
+    return {...data,insertImage(src,alt){
+      if(editor.state.doc!==state.doc)return false
+      const label=String(alt??'').replace(/[\r\n]+/g,' ').replace(/[\[\]\\]/g,c=>'\\'+c)
+      const change=sourceBlock(state.doc.toString(),scope.to,'!['+label+']('+src+')')
+      change.anchor=change.head=change.from+change.insert.length
+      return applyCM(editor,change)
+    }}
+  }
+  if(record?.kind!=='visual')return null
+  return record.editor.editor.action(ctx=>{
+    const view=ctx.get(editorViewCtx),scope=tableContext(view.state)
+    return scope?captureVisualTableChart(view,scope):null
+  })
+}
 
 export function captureVisualPlot(record,owner,source){
   if(record?.kind!=='visual'||!owner)return null
@@ -290,7 +312,7 @@ export function codeBlockContext(record){
     const {editor}=record,doc=editor.state.doc
     const block=sourceCodeAt(doc.toString(),doc.lineAt(editor.state.selection.main.head).from)
     if(!block)return null
-    return {language:block.language,body:block.body,apply:language=>{
+    return {language:block.language.startsWith('inspiration-lines=')?'':block.language,body:block.body,apply:language=>{
       if(editor.state.doc!==doc)return false
       return applyCM(editor,editCodeLine(block,language))
     }}
@@ -309,7 +331,8 @@ export function codeBlockContext(record){
   })
 }
 function editCodeLine(block,language){
-  const suffix=block.info.trim().slice(block.language.length)
+  const info=block.info.trim()
+  const suffix=block.language.startsWith('inspiration-lines=')?(language?' ':'')+info:info.slice(block.language.length)
   const insert=block.prefix+language+suffix
   return {from:block.from,to:block.headTo,insert,anchor:block.from+insert.length}
 }

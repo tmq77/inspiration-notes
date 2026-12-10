@@ -198,7 +198,7 @@ function readOnce(read){
     return files.get(file)
   }
 }
-export async function expandTransclusions({from,text,read}){
+export async function expandTransclusions({from,text,read,onEdit}){
   const refs=findTransclusions(text)
   if(!refs.length)return text
   const load=readOnce(read),edits=[]
@@ -209,7 +209,9 @@ export async function expandTransclusions({from,text,read}){
     let value=r?.ok&&r.markdown.length<=budget?staticExcerpt(r):null
     if(value)budget-=value.length
     else value=brokenMarkdown(r&&!r.ok?r:{from,message:warningText.budget})
-    edits.push({...item,value})
+    const edit={...item,value}
+    edits.push(edit)
+    onEdit?.(edit)
   }
   return applyEdits(text,edits)
 }

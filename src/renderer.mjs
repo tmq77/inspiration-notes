@@ -2,7 +2,7 @@ import { Crepe } from '@milkdown/crepe'
 import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
 import { prepareImages,stagedPayload } from './image-draft.mjs'
 import { cleanHref,formatActions,keyboardCommand,tableMarkdown,linkText } from './editing.mjs'
-import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,captureVisualPlot,captureSourcePlot,insertParagraphBlock,insertDocumentStructure,sourceSelection,codeBlockContext,indentSourceCode,runEdit,tableActions,tableMenuState,applyTableAction } from './editor-actions.mjs'
+import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,captureVisualPlot,captureSourcePlot,insertParagraphBlock,insertDocumentStructure,sourceSelection,codeBlockContext,indentSourceCode,runEdit,tableActions,tableMenuState,applyTableAction,captureTableChart } from './editor-actions.mjs'
 import { OpenSequence,ReadingStore } from './navigation-model.mjs'
 import { createNavigation,findDecorations } from './navigation.mjs'
 import {createImageViewer} from './image-viewer.mjs'
@@ -25,12 +25,19 @@ import {installPlotFence,plotPlaceholder,watchPlots,mountPlot} from './plot-view
 import {installFlowchartFence,flowchartPlaceholder,watchFlowcharts} from './flowchart-view.mjs'
 import {mountFlowchartWizard} from './flowchart-wizard.mjs'
 import {mountTableConverter} from './table-converter.mjs'
+import {mountTableChart} from './table-chart.mjs'
+import {mountFormulaBuilder} from './formula-builder.mjs'
+import {captureFormulaInsertion} from './formula-insert.mjs'
 import {mountScreenshotAnnotator} from './screenshot-annotator.mjs'
 import {mountExtractNote} from './extract-note.mjs'
 import {parsePlot,stripPlotLabels,withPlotLabels} from './plot-model.mjs'
 import {createPlotWizard} from './plot-wizard.mjs'
 import {getWizardAnchors} from './plot-wizard-model.mjs'
 import {buildExportDocument} from './note-export.mjs'
+import {planChapterExport,prepareChapterExport,applyHeadingNumbers} from './chapter-export.mjs'
+import {visualHeadingNumbers,refreshVisualHeadingNumbers,mountOutlineExport} from './chapter-export-view.mjs'
+import {sourceCodeLineHighlights,installVisualCodeLineHighlights,captureCodeLineHighlights} from './code-line-highlight-editor.mjs'
+import {installCodeLineHighlightFence,parseHighlightLines,formatHighlightLines} from './code-line-highlights.mjs'
 import {createWordStats} from './word-stats-view.mjs'
 import {mountEditorContext} from './editor-context.mjs'
 import {mountRichPaste} from './rich-paste.mjs'
@@ -99,7 +106,7 @@ import './toolbar.css'
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 mountToolbarTips(document.getElementById('doc-actions'),document.getElementById('doc-action-tip'))
 $('brandmark').innerHTML=brandSvg
-const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(installFlowchartFence).use(markdownCallouts).use(documentBlocks).use(citationMarkdown).use(markdownInlineExtensions)
+const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(installFlowchartFence).use(installCodeLineHighlightFence).use(markdownCallouts).use(documentBlocks).use(citationMarkdown).use(markdownInlineExtensions)
 watchPlots($('editor'),{
   copyImage:window.notes.copyPlotImage?data=>api('copyPlotImage',data):null,
   editPlot:editGraph,
@@ -147,7 +154,7 @@ const displayPath=(p,rel)=>p?p.root+(rel?p.root.match(/[\\/]$/)?rel.replaceAll('
 let projects=[],project=null,selected='',rel='',draft=null,mode='visual',expanded=new Set(['']),busy=false,saving=false
 let mounted=null,lightEditor=false,toastTimer,dialogKind='',treeEpoch=0,editorEpoch=0,compareEpoch=0,copyParent=''
 let management=null,moveParent='',moveReady=false,moveEpoch=0,menuAnchor=null,imagePending=null
-let codeLanguageEdit=null,plotRecord=null,exporting=false,editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
+let codeLanguageEdit=null,codeLinesEdit=null,chapterExport=null,plotRecord=null,exporting=false,editDialog=null,composing=false,closingRequested=false,loading=null,failedOpen=null,openTimer=null
 const openSequence=new OpenSequence()
 const bibliographies=new Map(),bibliographyLoads=new Map()
 let citationPosition=null
@@ -218,6 +225,14 @@ const renderQueue=createPreviewQueue({paint:work=>{
 const tabs=new TabBook(),trees=new Map(),externalChanges=new WeakMap()
 let tabSignature='',guardAction=null
 const storage=(()=>{try{return window.localStorage}catch{return null}})()
+const numberHeadings=$('preview-number-headings')
+try{numberHeadings.checked=storage?.getItem('inspiration.number-headings')==='true'}catch{}
+numberHeadings.onchange=()=>{
+  try{storage?.setItem('inspiration.number-headings',String(numberHeadings.checked))}catch{}
+  const root=$('preview')
+  if(root)applyHeadingNumbers(root,numberHeadings.checked&&!mounted?.manual)
+  if(mounted?.kind==='visual')refreshVisualHeadingNumbers(mounted.editor.editor.action(ctx=>ctx.get(editorViewCtx)))
+}
 const imageViewer=createImageViewer()
 const imageSizing=mountImageSizing($('editor'),{
   current:()=>mounted,viewOf:record=>record.editor.editor.action(ctx=>ctx.get(editorViewCtx)),
@@ -276,6 +291,8 @@ mountOutlineSort({
   parse:text=>md.parse(text,{}),onChange:()=>sync(),notify:notice,
   blocked:()=>transitionsBlocked()||loading||failedOpen||composing
 })
+mountOutlineExport({list:$('outline-list'),blocked:()=>transitionsBlocked()||Boolean(mounted?.manual)||loading||failedOpen||composing,
+  onExport:(line,trigger)=>{trigger.focus({preventScroll:true});openNoteExport(line)}})
 const writingView=createWritingView({$,root:document,preserve:navigation.preserveViewport})
 const quick=createQuickOpen({
   $,getProject:()=>project,index:id=>api('notePaths',id),recents:id=>noteNavigation.recent(id),
@@ -407,7 +424,7 @@ async function run(fn){
   try { await fn() } catch(e){notice(errorText(e))}
   finally {busy=false;buttons()}
 }
-function transitionsBlocked(){return noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
+function transitionsBlocked(){return noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.()||closingRequested||busy||saving||Boolean(imagePending)||$('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('draft-guard').open||$('settings').open||$('plot-dialog').open||$('export-dialog').open||citationDialog.isOpen()||projectTransfer.isOpen()||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||Boolean(noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.())||templatePicker.isOpen()||quick.isOpen()||recovery.isOpen()||$('save-summary').open}
 function currentTabs(){return tabs.list(project?.id)}
 function paintTabs(){
   const rows=currentTabs(),container=$('tabs')
@@ -810,8 +827,8 @@ function assetFor(p,file,url,d=draft){
   if(!p||!file)return Promise.resolve('')
   return api('image',p.id,file,url).catch(()=>'')
 }
-function renderSafeMarkdown(root,text,mathBudget=220,mathOutput='htmlAndMathml',plotPositions=false,noteBibliography=[]){
-  root.innerHTML=DOMPurify.sanitize(md.render(text,{plotPositions,noteBibliography}),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
+function renderSafeMarkdown(root,text,mathBudget=220,mathOutput='htmlAndMathml',plotPositions=false,noteBibliography=[],renderEnv={}){
+  root.innerHTML=DOMPurify.sanitize(md.render(text,{...renderEnv,plotPositions,noteBibliography}),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
   for(const el of root.querySelectorAll('[data-note-math]')){
     const original=el.textContent
     const html=mathBudget-->0?typesetMath(original,el.dataset.noteMath==='block',mathOutput):null
@@ -838,6 +855,7 @@ function renderTemplatePreview(root,text){
 function previewInto(root,text,mathBudget){
   const p=project,file=rel,d=draft
   renderSafeMarkdown(root,text,mathBudget,'htmlAndMathml',root.id==='preview'&&!mounted?.manual,bibliographies.get(p?.id))
+  applyHeadingNumbers(root,numberHeadings.checked&&!mounted?.manual)
   foldPreview(root)
   imageViewer.bindPreview(root,{resolve:ref=>assetFor(p,file,ref,d),
     isCurrent:()=>draft===d&&project===p&&rel===file})
@@ -905,14 +923,14 @@ async function addImages(e){
 async function stageEditorImages(files,e={type:'annotation'}){
   if(!mounted||busy||saving||imagePending||closingRequested||loading||failedOpen)throw new Error('请打开笔记，等当前操作完成后再插入图片。')
   const record=mounted,d=draft
-  const apply=captureInsertion(record,e)
+  const apply=e.insert??captureInsertion(record,e)
   imagePending=d;status()
   let batch=[]
   try{
     batch=await prepareImages(files,d.images)
     if(mounted!==record||draft!==d)throw new Error('编辑区域已切换，请重新插入图片。')
     for(const a of batch)d.images.set(a.src,a)
-    apply(batch)
+    if(apply(batch)===false)throw new Error('原表已变更，请关闭窗口后重新出图。')
     if(record.kind==='visual')sync()
     notice(batch.length===1?'已插入图片，保存后写入本地。':'已插入 '+batch.length+' 张图片，保存后写入本地。')
   }catch(err){
@@ -997,7 +1015,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     let previewStatus
     const base=heavy?[lineNumbers(),drawSelection(),history(),keymap.of([...defaultKeymap,...historyKeymap])]:[basicSetup,markdown(),EditorView.lineWrapping]
     const editor=new EditorView({parent:source,doc:d.text,extensions:[
-      ...base,findDecorations,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
+      ...base,sourceCodeLineHighlights,findDecorations,EditorView.contentAttributes.of({'aria-label':'Markdown 原文'}),
       EditorView.updateListener.of(update=>{
         if(mounted!==record)return
         if(!update.docChanged){if(update.selectionSet)refreshWordStats();return}
@@ -1072,6 +1090,8 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   installCalloutEditor(editor)
   installStableHeadingEditor(editor)
   installChapterFolds(editor)
+  editor.editor.use(visualHeadingNumbers(()=>numberHeadings.checked))
+  installVisualCodeLineHighlights(editor)
   await installInlineEditor(editor)
   editor.editor.use(codeBlockDefaultPlugin(()=>codePrefs.get().defaultLanguage))
   let live=false
@@ -1388,40 +1408,59 @@ const exportDialog=$('export-dialog')
 function exportState(text,working){
   $('export-state').textContent=text
   exportDialog.setAttribute('aria-busy',String(working))
-  for(const id of ['export-pdf','export-html','export-cancel','export-metadata','export-page-numbers'])$(id).disabled=working
+  for(const id of ['export-pdf','export-html','export-cancel','export-number-headings','export-page-numbers'])$(id).disabled=working
+  $('export-metadata').disabled=working||chapterExport!==null
 }
-$('export-note').onclick=()=>{
+function openNoteExport(line=null){
   if(transitionsBlocked()||closingRequested||!draft)return
   sync();hideFormat();dismissManagementMenu()
+  const plan=line===null?null:planChapterExport({text:draft.text,line,md})
+  if(line!==null&&!plan){notice('此章节无法安全识别，未打开导出。');return}
+  chapterExport=plan?{plan,file:rel,project:project.id,draft,text:draft.text}:null
   $('toast').hidden=true
-  $('export-note-name').textContent=rel.split('/').at(-1)
+  $('export-title').textContent=plan?'导出此章节':'导出当前笔记'
+  $('export-note-name').textContent=plan?plan.title:rel.split('/').at(-1)
+  $('export-metadata').closest('label').hidden=Boolean(plan)
+  $('export-detail').textContent=plan?'脚注、参考文献和本地图片仅带本章用到的内容。':'默认不包含开头的 YAML。其他笔记不会随单篇文件一起导出。'
   $('export-metadata').checked=false
   $('export-page-numbers').checked=false
-  exportState(draft.dirty?'会导出当前未保存的改动，不修改原 Markdown。':'导出全文，包括正文和可以读取的本地图片。',false)
+  $('export-number-headings').checked=numberHeadings.checked
+  exportState(plan?'仅导出所选标题、子章节和用到的资料，不修改原 Markdown。':
+    draft.dirty?'会导出当前未保存的改动，不修改原 Markdown。':'导出全文，包括正文和可以读取的本地图片。',false)
   exportDialog.showModal()
 }
+$('export-note').onclick=()=>openNoteExport()
+exportDialog.addEventListener('close',()=>{if(!exportDialog.open)chapterExport=null})
 $('export-cancel').onclick=()=>{if(!exporting)exportDialog.close()}
 exportDialog.addEventListener('cancel',e=>{if(exporting)e.preventDefault()})
 async function exportNote(format){
   if(exporting||!draft||!project||!exportDialog.open)return
   sync()
-  const file=rel,p=project,title=file.split('/').at(-1).replace(/\.md$/i,'')
+  const file=rel,p=project,selected=chapterExport,plan=selected?.plan
+  const title=plan?.title??file.split('/').at(-1).replace(/\.md$/i,'')
   const text=draft.text,snapshot={images:new Map(draft.images)}
-  const includeMetadata=$('export-metadata').checked
+  if(selected&&(selected.file!==file||selected.project!==p.id||selected.draft!==draft||selected.text!==text)){
+    exportState('笔记已变化。请关闭窗口，再从大纲选择章节。',false);return
+  }
+  const includeMetadata=!plan&&$('export-metadata').checked
   const showPageNumbers=format==='pdf'&&$('export-page-numbers').checked
-  exporting=true;buttons();exportState('正在准备全文与本地附件…',true)
+  const numberHeadings=$('export-number-headings').checked
+  exporting=true;buttons();exportState(plan?'正在准备所选章节与本地附件…':'正在准备全文与本地附件…',true)
   try{
     const noteBibliography=/\[@/.test(text)&&hasCitationTokens(md.parse(text,{}))?await refreshCitations(p.id):[]
-    const expanded=text.includes('inspiration:include')?await expandTransclusions({from:file,text,read:target=>readSavedReference(p.id,target)}):text
+    const read=target=>readSavedReference(p.id,target)
+    const scoped=plan?await prepareChapterExport(plan,{from:file,read}):null
+    const expanded=scoped?.text??(text.includes('inspiration:include')?await expandTransclusions({from:file,text,read}):text)
     const {html,missing}=await buildExportDocument({title,text:typeof expanded==='string'?expanded:expanded.text,includeMetadata,showPageNumbers,
-      render:(root,source,budget,output)=>renderSafeMarkdown(root,source,budget,output,false,noteBibliography),
+      chapter:Boolean(plan),chapterSource:file,numberHeadings,
+      render:(root,source,budget,output)=>renderSafeMarkdown(root,source,budget,output,false,noteBibliography,scoped?.env),
       asset:ref=>assetFor(p,file,ref,snapshot)})
     exportState(missing?'有 '+missing+' 张图片无法嵌入，导出中会标记。正在等待选择保存位置…':'文件已准备好，正在等待选择保存位置…',true)
-    const result=await api('exportDocument',format,title,html)
+    const result=await api('exportDocument',format,[...title].slice(0,120).join(''),html)
     if(result){exportDialog.close();notice('已导出 '+result.name+(missing?'（'+missing+' 张图片未嵌入）':'。'))}
     else exportState('没有写入文件。可重新选择导出格式。',false)
   }catch(e){exportState(errorText(e),false)}
-  finally{exporting=false;for(const id of ['export-pdf','export-html','export-cancel','export-metadata','export-page-numbers'])$(id).disabled=false;exportDialog.setAttribute('aria-busy','false');buttons()}
+  finally{exporting=false;for(const id of ['export-pdf','export-html','export-cancel','export-number-headings','export-page-numbers'])$(id).disabled=false;$('export-metadata').disabled=chapterExport!==null;exportDialog.setAttribute('aria-busy','false');buttons()}
 }
 $('export-pdf').onclick=()=>void exportNote('pdf')
 $('export-html').onclick=()=>void exportNote('html')
@@ -1441,6 +1480,11 @@ const tableConverter=mountTableConverter({
   host:$('edit-table'),blank:()=>tableMarkdown(Number($('edit-rows').value),Number($('edit-cols').value)),
   clipboard:text=>api('copyText',text),notify:notice
 })
+const tableChart=mountTableChart({
+  insertPng:(file,{alt,context})=>stageEditorImages([file],{insert:([image])=>context.insertImage(image.src,alt)}),
+  onInserted:()=>{if(mounted)focusEditor(mounted)}
+})
+const formulaBuilder=mountFormulaBuilder({onInserted:()=>{if(mounted)afterCommand(mounted)}})
 const annotation=mountScreenshotAnnotator({
   copyPng:data=>api('copyPlotImage',data),canInsert:()=>Boolean(mounted&&draft&&!busy&&!saving&&!imagePending&&!loading&&!failedOpen),
   insertPng:file=>stageEditorImages([file]),opener:$('side-tools-trigger'),onInserted:()=>{if(mounted)focusEditor(mounted)}
@@ -1707,6 +1751,18 @@ async function runEditorAction(id){
   if(id==='note-stamp'){noteStamps.open($('paragraph-button'));return}
   if(id==='embed-note'){await openReference();return}
   try{
+    if(id==='formula-builder'){
+      const record=mounted,apply=record&&captureFormulaInsertion(record,md)
+      if(!apply){notice('请将光标放在可编辑段落。');return}
+      formulaBuilder.open({apply:result=>record===mounted&&apply(result),opener:$('paragraph-button')})
+      return
+    }
+    if(id==='table-chart'){
+      const capture=mounted&&captureTableChart(mounted)
+      if(!capture){notice('请将光标放进可以读取的表格。');return}
+      tableChart.open({...capture,context:capture,opener:$('paragraph-button')})
+      return
+    }
     if(id==='rich-copy'){
       await api('copyRichText',editorRichClipboard(mounted))
       notice('已复制带格式的内容。')
@@ -1751,6 +1807,16 @@ async function runEditorAction(id){
     const m=mounted
     if(!m)return
     if(id==='table'||id==='link'){openEditDialog(id,m);return}
+    if(id==='code-lines'){
+      const c=captureCodeLineHighlights(m)
+      if(!c){notice('请先把光标放进可高亮的普通代码块。');return}
+      codeLinesEdit={record:m,context:c}
+      $('code-lines-input').value=formatHighlightLines(c.lines)
+      $('code-lines-hint').textContent='输入行号或范围，留空清除。此代码块共有 '+c.lineCount+' 行。'
+      $('code-lines-error').textContent=''
+      $('code-lines-dialog').showModal();$('code-lines-input').select()
+      return
+    }
     if(id==='code-copy'||id==='code-language'){
       const c=codeBlockContext(m)
       if(!c){notice('请先把光标放进普通代码块。');return}
@@ -1782,6 +1848,21 @@ $('code-language-form').onsubmit=e=>{
 $('code-language-cancel').onclick=()=>$('code-language-dialog').close()
 $('code-language-dialog').addEventListener('close',()=>{
   const r=codeLanguageEdit?.record;codeLanguageEdit=null
+  if(r&&r===mounted)focusEditor(r)
+})
+$('code-lines-form').onsubmit=e=>{
+  e.preventDefault()
+  if(codeLinesEdit?.record!==mounted)return
+  const {context}=codeLinesEdit
+  const lines=parseHighlightLines($('code-lines-input').value,context.lineCount)
+  if(!lines){$('code-lines-error').textContent='请输入有效行号或范围，例如 2, 4-6。';return}
+  if(!context.apply(lines)){$('code-lines-error').textContent='代码块已变更，请重新打开。';return}
+  $('code-lines-dialog').close()
+  afterCommand(mounted)
+}
+$('code-lines-cancel').onclick=()=>$('code-lines-dialog').close()
+$('code-lines-dialog').addEventListener('close',()=>{
+  const r=codeLinesEdit?.record;codeLinesEdit=null
   if(r&&r===mounted)focusEditor(r)
 })
 const paragraphMenu=initParagraphMenu({trigger:$('paragraph-button'),panel:$('paragraph-menu'),invoke:runEditorAction,
@@ -1959,7 +2040,7 @@ window.addEventListener('keydown',e=>{
     else if(e.key.toLowerCase()==='w'&&!e.shiftKey)closeTab(rows[i])
     return
   }
-  if($('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||flowchartWizard.isOpen()||noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.()||imageSizing.isOpen?.())return
+  if($('modal').open||$('edit-dialog').open||$('code-language-dialog').open||$('code-lines-dialog').open||$('plot-dialog').open||exportDialog.open||$('draft-guard').open||annotation.isOpen()||extractNote.isOpen()||tableConverter.isOpen()||tableChart.isOpen()||formulaBuilder.isOpen()||flowchartWizard.isOpen()||noteTags.isOpen?.()||inNoteBookmarks.isOpen?.()||imageViewer.isOpen?.()||imageSizing.isOpen?.())return
   if(e.key==='Escape'&&writingView.focused&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }
@@ -2130,6 +2211,7 @@ const noteReader=mountNoteReader({
   api,readProjectNote,readProjectImage:projectImage,openWebLink:url=>api('openWebLink',url),notice,canIntake:()=>Boolean(project),
   renderMarkdown:(root,text,record)=>{
     renderSafeMarkdown(root,text,80,'htmlAndMathml',false,bibliographies.get(record.projectId))
+    applyHeadingNumbers(root,numberHeadings.checked)
     if(record.projectId&&record.path)decorateReferences(root,{projectId:record.projectId,path:record.path,text},false,()=>root.isConnected,root)
     else readerContexts.delete(root)
   },

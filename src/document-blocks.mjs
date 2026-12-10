@@ -135,9 +135,12 @@ function fixedAnchor(state,start,_end,silent){
   state.line=start+1
   return true
 }
+export function documentFootnoteDefinitions(env){return new Map(env[footnotes]?.definitions)}
+
 function collect(state){
   if(state.inlineMode||state.env[nestedNote])return
   const data=state.env[footnotes],headings=[],seen=new Set(),serial=new Map(),usedSlugs=new Set(),nextSlug=new Map(),parents=[],tokens=state.tokens
+  const chapter=state.env.chapterExport
   const anchorCounts=new Map()
   for(let i=0;i<tokens.length;i++){
     const t=tokens[i],next=tokens[i+1]
@@ -156,16 +159,22 @@ function collect(state){
       while(usedSlugs.has(fragment))fragment=base+'-'+(++n)
       usedSlugs.add(fragment);nextSlug.set(base,n+1)
       while(parents.length&&parents.at(-1).depth>=depth)parents.pop()
+      const original=chapter?.headings.get(token.map[0])
       const row={label,depth,id,slug:fragment,line:token.map[0],parents:parents.map(x=>x.label),canPin:token.level===0}
+      if(chapter){
+        // Keep aliases from the full host note; copied excerpt headings cannot claim them.
+        row.id=original?.id??'chapter-excerpt-'+id
+        row.slug=original?.slug??null
+      }
       const pin=tokens[i-1]
       if(pin?.type==='note_stable_anchor'&&pin.meta?.attached){
-        if(anchorCounts.get(pin.content)===1){
+        if(anchorCounts.get(pin.content)===1&&(!chapter||original?.anchor===pin.content)){
           pin.meta.valid=true;row.anchor=pin.content
         }else row.anchorConflict=true
       }
       parents.push(row)
-      token.attrSet('id',id)
-      token.attrSet('data-note-heading',fragment)
+      token.attrSet('id',row.id)
+      if(row.slug)token.attrSet('data-note-heading',row.slug)
       token.meta={...token.meta,noteHeading:row}
       headings.push(row)
     }
@@ -190,7 +199,7 @@ function collect(state){
       const item=new state.Token('note_document_toc','nav',0)
       item.map=open.map
       item.block=true
-      item.meta={headings:tocCount++===0?headings:null}
+      item.meta={headings:tocCount++===0?(chapter?headings.filter(h=>h.slug):headings):null}
       output.push(item)
       i+=2
     }else{
@@ -201,8 +210,9 @@ function collect(state){
   state.tokens=output
   const entries=[]
   for(const [label,source] of data.definitions){
-    const children=parseDefinition(state,source)
     const entry=data.used.get(label)
+    if(chapter&&!entry)continue
+    const children=parseDefinition(state,source)
     if(entry)entries[entry.num-1]={...entry,children}
     else if(children.length){
       const unused=new state.Token('note_unused_footnote','',0)
@@ -230,7 +240,7 @@ export function findHeading(rows,fragment){
 export function documentBlocks(md){
   // All state is per source render; renders may reuse the caller's env.
   md.core.ruler.before('block','inspiration_document_init',state=>{
-    state.env[footnotes]={definitions:new Map(),used:new Map(),inner:Boolean(state.env[nestedNote])||state.inlineMode}
+    state.env[footnotes]={definitions:new Map(state.env.chapterExport?.footnotes),used:new Map(),inner:Boolean(state.env[nestedNote])||state.inlineMode}
   })
   md.block.ruler.before('hr','inspiration_frontmatter',frontMatter)
   md.block.ruler.before('html_block','inspiration_stable_anchor',fixedAnchor,{alt:['paragraph']})

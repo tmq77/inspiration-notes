@@ -9,6 +9,8 @@ import {Mapping} from '@milkdown/kit/prose/transform'
 import {$prose} from '@milkdown/kit/utils'
 import {createFontMenu} from './settings-controls.mjs'
 import {icon} from './icons.mjs'
+import {visualCodeLineHighlights} from './code-line-highlight-editor.mjs'
+import {parseHighlightLines} from './code-line-highlights.mjs'
 
 export const codePreferenceKey='inspiration.code-block.v1'
 export const codeIndentSizes=Object.freeze([2,4,8])
@@ -70,6 +72,7 @@ export function codeExtensions(value){
     Prec.highest(EditorState.tabSize.of(prefs.indentSize)),
     EditorView.editorAttributes.of({class:prefs.lineNumbers?'notes-code-editor':'notes-code-editor notes-code-no-numbers'}),
     ...(prefs.wrap?[EditorView.lineWrapping]:[]),
+    visualCodeLineHighlights,
     Prec.highest(keymap.of([codeTabBinding(prefs)]))
   ]
 }
@@ -198,9 +201,11 @@ export function applyCodePresentation(root,value){
     const pre=code.parentElement
     pre.dataset.notesCodeWrap=String(prefs.wrap)
     pre.dataset.notesCodeNumbers='false'
-    if(!prefs.lineNumbers)continue
+    const highlights=new Set(parseHighlightLines(code.dataset.noteCodeHighlight??'')??[])
+    if(highlights.size)pre.dataset.notesCodeMarked='true'
+    if(!prefs.lineNumbers&&!highlights.size)continue
     if(code.querySelector(':scope > .notes-code-line')){
-      pre.dataset.notesCodeNumbers='true'
+      pre.dataset.notesCodeNumbers=String(prefs.lineNumbers)
       continue
     }
     const original=code.textContent
@@ -213,12 +218,13 @@ export function applyCodePresentation(root,value){
     parts.forEach((line,i)=>{
       const span=doc.createElement('span')
       span.className='notes-code-line'
+      if(highlights.has(i+1))span.classList.add('code-line-highlighted')
       span.dataset.notesCodeLine=String(i+1)
       span.textContent=line+(i+1<parts.length||final?'\n':'')
       fragment.append(span)
     })
     code.replaceChildren(fragment)
-    pre.dataset.notesCodeNumbers='true'
+    pre.dataset.notesCodeNumbers=String(prefs.lineNumbers)
     budget-=parts.length
   }
   return {omitted}

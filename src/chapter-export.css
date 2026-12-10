@@ -1,0 +1,35 @@
+[data-note-heading-number]::before {
+  content: attr(data-note-heading-number);
+  color: var(--accent, #55418d);
+  font-variant-numeric: tabular-nums;
+  margin-inline-end: .55em;
+}
+.note-chapter-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 156px;
+  max-width: calc(100vw - 16px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 5px;
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 7px 24px rgba(32, 24, 51, .16);
+}
+.note-chapter-menu button {
+  width: 100%;
+  text-align: start;
+  padding: 7px 9px;
+  border-radius: 6px;
+  color: inherit;
+}
+.note-chapter-menu button:is(:hover, :focus-visible) {
+  background: var(--active);
+  color: var(--accent);
+}
+.export-unavailable-link {
+  margin-inline-start: .3em;
+  color: #595365;
+  font-size: .85em;
+}

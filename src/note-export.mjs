@@ -7,6 +7,9 @@ import documentStyles from './document-blocks.css?raw'
 import citationStyles from './citations.css?raw'
 import inlineStyles from './inline-extensions.css?raw'
 import codeStyles from './code-preferences.css?raw'
+import chapterStyles from './chapter-export.css?raw'
+import {applyHeadingNumbers} from './chapter-export.mjs'
+import {parseNoteDestination} from './note-navigation.mjs'
 import imageSizeStyles from './image-sizing-layout.css?raw'
 
 const imageData=/^data:image\/(?:png|jpeg|gif|webp|bmp|avif);base64,[a-z0-9+/=]+$/i
@@ -16,24 +19,36 @@ const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const security="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
 
 const pdfPageNumbers='@media print{@page{@bottom-center{content:"第 " counter(page) " 页 / 共 " counter(pages) " 页";font:9pt "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;color:#595465}}}'
-export async function buildExportDocument({title,text,render,asset,includeMetadata=false,showPageNumbers=false}){
+export async function buildExportDocument({title,text,render,asset,includeMetadata=false,showPageNumbers=false,chapter=false,chapterSource=null,numberHeadings=false}){
   const root=document.createElement('article')
   await pause()
-  // Always render the immutable full snapshot, not the visible preview or excerpt.
+  // The caller passes the immutable full note or the explicitly scoped chapter.
   render(root,text,Infinity,'mathml')
-  if(!includeMetadata)for(const metadata of root.querySelectorAll('.note-frontmatter'))metadata.remove()
+  if(chapter||!includeMetadata)for(const metadata of root.querySelectorAll('.note-frontmatter'))metadata.remove()
   const aliases=new Map([...root.querySelectorAll('[data-note-heading]')].map(el=>[el.dataset.noteHeading,el.id]))
   const ids=new Set([...root.querySelectorAll('[id]')].map(el=>el.id))
+  if(numberHeadings)applyHeadingNumbers(root,true)
+  function unavailable(a){
+    a.removeAttribute('href')
+    a.title=chapter?'目标不在这份章节导出中':'目标不在这份单篇导出中'
+    if(chapter){
+      const label=document.createElement('span')
+      label.className='export-unavailable-link'
+      label.textContent='〔章节外链接〕'
+      a.after(label)
+    }
+  }
   for(const a of root.querySelectorAll('a[href]')){
     const href=a.getAttribute('href')
-    if(href.startsWith('#')){
+    const target=chapter&&chapterSource?parseNoteDestination(chapterSource,href):null
+    if(href.startsWith('#')||target?.file===chapterSource&&target?.heading){
       let fragment
-      try{fragment=decodeURIComponent(href.slice(1))}catch{}
-      if(!ids.has(fragment)&&aliases.has(fragment))a.setAttribute('href','#'+encodeURIComponent(aliases.get(fragment)))
-    }else if(!/^(?:https?:|mailto:)/i.test(href)){
-      a.removeAttribute('href')
-      a.title='目标不在这份单篇导出中'
-    }
+      try{fragment=href.startsWith('#')?decodeURIComponent(href.slice(1)):target.heading}catch{}
+      const id=ids.has(fragment)?fragment:aliases.get(fragment)
+      if(id){
+        if(!href.startsWith('#')||id!==fragment)a.setAttribute('href','#'+encodeURIComponent(id))
+      }else if(chapter)unavailable(a)
+    }else if(!/^(?:https?:|mailto:)/i.test(href))unavailable(a)
   }
   let missing=0,total=0
   const embeds=new Map()
@@ -79,10 +94,10 @@ export async function buildExportDocument({title,text,render,asset,includeMetada
     shell.removeAttribute('data-note-flowchart')
   }
   const first=root.firstElementChild?.matches('a.note-stable-anchor')?root.firstElementChild.nextElementSibling:root.firstElementChild
-  if(first?.tagName!=='H1'){
+  if(!chapter&&first?.tagName!=='H1'){
     const heading=document.createElement('h1');heading.textContent=title
     root.prepend(heading)
   }
-  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+flowStyles+imageSizeStyles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
+  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+flowStyles+imageSizeStyles+chapterStyles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
   return {html,missing}
 }

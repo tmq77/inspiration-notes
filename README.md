@@ -10,6 +10,8 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 [宽版纸页和浮动工具](docs/screenshots/space-theme.webp) · [在正文中直接编辑表格](docs/screenshots/visual-direct-edit.webp)
 
+![随纸面变色的代码块、行内代码和可编辑提示框](docs/screenshots/code-paper.webp)
+
 | 选区浮动工具栏 | 笔记属性 |
 | --- | --- |
 | ![选中文字后可加粗、加链接或手绘标注](docs/screenshots/selection-toolbar.webp) | ![用面板编辑日期、状态和标签](docs/screenshots/note-properties.webp) |

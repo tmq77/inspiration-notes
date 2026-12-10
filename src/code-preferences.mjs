@@ -5,6 +5,7 @@ import {indentLess,indentMore,indentSelection} from '@codemirror/commands'
 import {codeBlockConfig} from '@milkdown/kit/component/code-block'
 import {isHistoryTransaction} from '@milkdown/kit/prose/history'
 import {Plugin} from '@milkdown/kit/prose/state'
+import {Decoration,DecorationSet} from '@milkdown/kit/prose/view'
 import {Mapping} from '@milkdown/kit/prose/transform'
 import {$prose} from '@milkdown/kit/utils'
 import {createFontMenu} from './settings-controls.mjs'
@@ -116,6 +117,18 @@ export function defaultCodeBlockPosition(transactions,oldState,state){
 
 export function codeBlockDefaultPlugin(read){
   return $prose(()=>new Plugin({
+    state:{
+      init:()=>DecorationSet.empty,
+      apply(tr,decorations,oldState,state){
+        if(!tr.docChanged)return decorations
+        const previous=oldState.selection.$cursor
+        const typedFence=previous&&previous.parentOffset===previous.parent.content.size&&/^`{3}[a-z]*$/i.test(previous.parent.textContent)
+        const pos=typedFence?defaultCodeBlockPosition([tr],oldState,state):null
+        if(pos==null)return decorations.map(tr.mapping,tr.doc)
+        return DecorationSet.create(tr.doc,[Decoration.node(pos,pos+tr.doc.nodeAt(pos).nodeSize,{class:'notes-code-fresh'})])
+      }
+    },
+    props:{decorations(state){return this.getState(state)}},
     appendTransaction(transactions,oldState,state){
       const language=chooseLanguage(read())
       if(!language)return null

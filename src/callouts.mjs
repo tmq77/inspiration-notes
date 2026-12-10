@@ -1,5 +1,6 @@
 import {remarkStringifyOptionsCtx} from '@milkdown/kit/core'
-import {$nodeSchema,$remark} from '@milkdown/kit/utils'
+import {Plugin,Selection} from '@milkdown/kit/prose/state'
+import {$nodeSchema,$prose,$remark} from '@milkdown/kit/utils'
 
 export const calloutKinds=Object.freeze({note:'备注',tip:'提示',important:'重要',warning:'警告',caution:'谨慎'})
 const marker=/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][\t ]*(?:\n|$)/i
@@ -95,17 +96,40 @@ const calloutSchema=$nodeSchema('note_callout',()=>({
   parseMarkdown:{
     match:node=>node.type==='noteCallout',
     runner:(state,node,type)=>{
-      state.openNode(type,{kind:kindOf(node.kind)??'note'}).next(node.children).closeNode()
+      const children=node.children.length?node.children:[{type:'paragraph',children:[]}]
+      state.openNode(type,{kind:kindOf(node.kind)??'note'}).next(children).closeNode()
     }
   },
   toMarkdown:{
     match:node=>node.type.name==='note_callout',
-    runner:(state,node)=>state.openNode('noteCallout',undefined,{kind:node.attrs.kind}).next(node.content).closeNode()
+    runner:(state,node)=>{
+      state.openNode('noteCallout',undefined,{kind:node.attrs.kind})
+      // The empty editor paragraph is a caret target, not an authored HTML break.
+      const onlyPlaceholder=node.childCount===1&&node.firstChild.type.name==='paragraph'&&!node.firstChild.childCount
+      if(!onlyPlaceholder)state.next(node.content)
+      state.closeNode()
+    }
   }
+}))
+const calloutHeadingFocus=$prose(()=>new Plugin({
+  props:{handleDOMEvents:{mousedown(view,event){
+    if(event.button!==0||!view.editable)return false
+    const heading=event.target.closest?.('.callout-heading')
+    const body=heading?.nextElementSibling??(event.target.matches?.('blockquote[data-note-callout]')
+      ?event.target.querySelector(':scope > .callout-body'):null)
+    if(!body?.matches('.callout-body'))return false
+    const start=view.posAtDOM(body,0),$start=view.state.doc.resolve(start)
+    const selection=Selection.findFrom($start,1,true)
+    if($start.parent.type.name!=='note_callout'||!selection||selection.from>=$start.end())return false
+    event.preventDefault()
+    view.dispatch(view.state.tr.setSelection(selection))
+    view.focus()
+    return true
+  }}}
 }))
 const calloutRemark=$remark('inspirationCallouts',()=>remarkCallouts)
 export function installCalloutEditor(crepe){
   crepe.editor.config(ctx=>{
     ctx.update(remarkStringifyOptionsCtx,options=>({...options,handlers:{...options.handlers,noteCallout:stringifyCallout}}))
-  }).use(calloutRemark).use(calloutSchema)
+  }).use(calloutRemark).use(calloutSchema).use(calloutHeadingFocus)
 }

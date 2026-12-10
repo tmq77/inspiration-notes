@@ -1,5 +1,6 @@
 import MarkdownIt from 'markdown-it'
 import {remarkStringifyOptionsCtx} from '@milkdown/kit/core'
+import {inlineCodeInputRule,inlineCodeSchema} from '@milkdown/kit/preset/commonmark'
 import {remarkGFMPlugin,strikethroughInputRule,strikethroughSchema} from '@milkdown/kit/preset/gfm'
 import {markRule} from '@milkdown/kit/prose'
 import {InputRule} from '@milkdown/kit/prose/inputrules'
@@ -257,10 +258,26 @@ const bareLinkInput=$inputRule(ctx=>new InputRule(/(?:^|[\s([（【，：。、�
 ))
 const doubleStrike=$inputRule(ctx=>markRule(/(?<![\w:/~\\])~~([^~]+)~~$/u,strikethroughSchema.type(ctx)))
 
+// Replace the full span in one step, including when the input method hands
+// the editor both delimiters and the content in a single input event.
+const liveInlineCode=$inputRule(ctx=>new InputRule(/(?<!`)`([^`\r\n\uFFFC]+)`$/u,
+  (state,match,from,to)=>{
+    const {$from,$to}=state.selection
+    if(from<$from.start()||from>$from.pos||$from.parent!==$to.parent)return null
+    const type=inlineCodeSchema.type(ctx)
+    if(!$from.parent.type.allowsMarkType(type)||state.doc.rangeHasMark(from,to,type))return null
+    const prefix=$from.parent.textBetween(0,from-$from.start(),null,'\uFFFC')
+    if((prefix.match(/\\+$/)?.[0].length??0)%2)return null
+    const value=/^ .+ $/s.test(match[1])&&/[^ ]/.test(match[1])?match[1].slice(1,-1):match[1]
+    const tr=state.tr.replaceWith(from,to,state.schema.text(value,type.create().addToSet($from.marks())))
+    return tr.setStoredMarks($from.marks().filter(mark=>mark.type!==type))
+  },{inCodeMark:false}
+))
+
 export async function installInlineEditor(crepe){
-  await crepe.editor.remove(strikethroughInputRule)
+  await crepe.editor.remove([strikethroughInputRule,inlineCodeInputRule])
   crepe.editor.config(ctx=>{
     ctx.update(remarkGFMPlugin.options.key,options=>({...options,singleTilde:false}))
     ctx.update(remarkStringifyOptionsCtx,inlineRemarkOptions)
-  }).use(remark).use(markSpecs.flat()).use(bareLink).use(rules).use(doubleStrike).use(bareLinkInput)
+  }).use(remark).use(markSpecs.flat()).use(bareLink).use(rules).use(doubleStrike).use(bareLinkInput).use(liveInlineCode)
 }

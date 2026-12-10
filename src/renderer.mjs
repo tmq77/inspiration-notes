@@ -81,6 +81,8 @@ import { Draft } from './draft.mjs'
 import {icon,noteBadge} from './icons.mjs'
 import { TabBook,tabCaption } from './tabs.mjs'
 import './theme.css'
+import './code-paper.css'
+import {codePaperTheme} from './code-paper-theme.mjs'
 import './settings.css'
 import './typography.css'
 import './paper-controls.css'
@@ -1216,7 +1218,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     const codeBundle=codeExtensions(codePrefs.get())
     const config={root:paper,defaultValue:plan?.text??visualBody,preserveSource:true,
       features:{[F.AI]:false,[F.Latex]:true,[F.Toolbar]:false},
-      featureConfigs:{[F.CodeMirror]:{extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
+      featureConfigs:{[F.CodeMirror]:{theme:codePaperTheme,copyText:'复制',searchPlaceholder:'搜索语言',noResultText:'未找到语言',extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
         [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageInline]:{proxyDomURL:url=>assetFor(p,file,url,d)},[F.ImageBlock]:{
         proxyDomURL:url=>assetFor(p,file,url,d),
         onUpload:async file=>{

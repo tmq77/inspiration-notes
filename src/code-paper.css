@@ -1,0 +1,65 @@
+.paper{
+  --code-surface:color-mix(in oklab,var(--paper) 72%,var(--wash));
+  --code-head:color-mix(in oklab,var(--paper) 51%,var(--wash));
+  --code-edge:var(--line);
+  --code-ink:var(--ink);
+  --code-muted:light-dark(#5f6277,#c1bed0);
+  --code-keyword:light-dark(#683d94,#dab4ff);
+  --code-name:light-dark(#235886,#a8d4fc);
+  --code-string:light-dark(#22624d,#a0e4bc);
+  --code-value:light-dark(#8a4c22,#ffd0a5);
+  --code-error:light-dark(#a92b43,#ffacb7);
+  --code-current:color-mix(in oklab,var(--code-surface) 89%,var(--accent));
+  --code-selection:color-mix(in oklab,var(--code-surface) 75%,var(--accent));
+}
+.paper .milkdown .milkdown-code-block{
+  margin:16px 0;padding:0;min-width:0;
+  background:var(--code-surface);
+  border:1px solid var(--code-edge);
+  border-radius:11px;
+}
+.paper .milkdown .milkdown-code-block .tools{
+  min-height:34px;padding:3px 9px;
+  background:var(--code-head);
+  border-bottom:1px solid var(--code-edge);
+  border-radius:10px 10px 0 0;
+}
+.paper .milkdown .milkdown-code-block .tools :is(.language-button,.tools-button-group > button){
+  margin:0;padding:4px 7px;border-radius:6px;
+  color:var(--code-muted);background:transparent;opacity:1;
+}
+.paper .milkdown .milkdown-code-block .tools :is(.language-button,.tools-button-group > button):hover{
+  background:var(--code-current);color:var(--code-ink)
+}
+.paper .milkdown .milkdown-code-block .tools :is(.language-button,.tools-button-group > button):focus-visible{
+  outline:2px solid var(--focus);outline-offset:1px
+}
+.paper .milkdown .milkdown-code-block .tools-button-group button svg{fill:currentColor}
+.paper .milkdown .milkdown-code-block .cm-editor,.paper .milkdown .milkdown-code-block .cm-scroller{
+  border-radius:0 0 10px 10px;
+}
+.paper .milkdown .milkdown-code-block .cm-scroller{font-family:var(--note-mono)}
+.paper .milkdown .milkdown-code-block .cm-content ::selection{
+  background:var(--code-selection);color:var(--code-ink)
+}
+.paper .milkdown .milkdown-code-block .cm-activeLine,
+.paper .milkdown .milkdown-code-block .cm-activeLineGutter{background:var(--code-current)}
+.paper .milkdown .milkdown-code-block .cm-content{padding:9px 0 11px}
+.paper pre{
+  background:var(--code-surface);color:var(--code-ink);
+  border:1px solid var(--code-edge);border-radius:10px;
+}
+.paper code:not(pre code){
+  padding:.08em .33em;border:1px solid var(--code-edge);border-radius:4px;
+  color:var(--code-keyword);background:var(--code-head);
+  box-decoration-break:clone;-webkit-box-decoration-break:clone;
+}
+@media(prefers-reduced-motion:no-preference){
+  /* Fade the card, not its geometry: the caret and scroll position stay put. */
+  .paper .milkdown .milkdown-code-block.notes-code-fresh{animation:notes-code-appear 155ms ease-out}
+}
+@keyframes notes-code-appear{from{opacity:.62}to{opacity:1}}
+@media(forced-colors:active){
+  .paper{--code-edge:CanvasText}
+  .paper .milkdown .milkdown-code-block .cm-content ::selection{background:Highlight;color:HighlightText}
+}

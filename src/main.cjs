@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, shell, clipboard } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, shell, clipboard } = require('electron')
 const {createLinkAwareMoves}=require('./link-aware-move.cjs')
 const {registerNoteShare}=require('./note-share.cjs')
 const {createNoteSnapshots}=require('./note-snapshots.cjs')
@@ -27,6 +27,7 @@ const {registerNoteCollections}=require('./note-collections.cjs')
 const {normalizeWebLink}=require('./project-transfer.cjs')
 const {registerCitationActions}=require('./citations-ipc.cjs')
 const {launchNoteArgs,createLaunchNotes}=require('./launch-note.cjs')
+const {createWindowTitleTheme}=require('./window-title-theme.cjs')
 const windowIcon=nativeImage.createFromDataURL(require('./brand-window.cjs'))
 const dist = path.join(__dirname,'../dist')
 const trusted = 'inspiration://notes/index.html'
@@ -40,6 +41,7 @@ function serveLocal() {
   })
 }
 let win, workspace, vault, closeQuery, closeSeq=0, quitting=false
+const titleTheme=createWindowTitleTheme({nativeTheme,getWindow:()=>win})
 const authorized = e => e.sender===win?.webContents && e.senderFrame?.url===trusted && e.senderFrame?.parent===null
 function handle(channel, fn) {
   ipcMain.handle('notes:'+channel,async (e,...args)=>{
@@ -118,6 +120,8 @@ else {
   })
   app.whenReady().then(async()=>{
     if(process.platform==='win32')Menu.setApplicationMenu(null)
+    handle('setWindowTitleTheme',color=>titleTheme.set(color))
+    if(process.platform==='win32')nativeTheme.on('updated',titleTheme.refresh)
     serveLocal()
     workspace=new Workspace(path.join(app.getPath('userData'),'projects.json'))
     await workspace.load()

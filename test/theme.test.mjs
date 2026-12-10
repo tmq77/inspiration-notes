@@ -91,3 +91,13 @@ test('soft theme derives surfaces and shadows from the colour while preserving r
   }
   assert.notEqual(palette('#42668D','classic').paper,palette('#42668D','soft').paper)
 })
+
+test('soft light theme keeps a bright paper, sidebar and desk even with dark accents',()=>{
+  for(const seed of ['#42668D','#000000','#321744','#A6464A']){
+    const colors=palette(seed,'soft')
+    assert.ok(contrast(colors.paper,'#000000')>=19,seed+' paper stays near-white')
+    assert.ok(contrast(colors.sidebar,'#000000')>=17.6,seed+' sidebar remains light')
+    assert.ok(contrast(colors.desk,'#000000')>=16.8,seed+' desk keeps a light floor')
+    assert.ok(contrast(colors.paper,'#000000')>contrast(colors.desk,'#000000'),seed+' keeps desk and paper distinct')
+  }
+})

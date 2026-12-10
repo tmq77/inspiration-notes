@@ -37,6 +37,17 @@ function content(value,max){
 function isNote(rel) { if (typeof rel !== 'string' || !/\.md$/i.test(rel)) throw invalid() }
 function version(buffer) { return createHash('sha256').update(buffer).digest('hex') }
 const conflict = () => error('CONFLICT', '这篇笔记已被外部修改或移除。已保留当前草稿。')
+const normalizeLines=text=>text.replace(/\r\n?/g,'\n')
+// Keep an untouched tagged front matter block byte-identical even when the
+// normal editor input uses LF and the original header used mixed endings.
+function preserveTagHeader(src,text,eol){
+  const header=/^---[ \t]*\n[\s\S]*?^(?:---|\.\.\.)[ \t]*(?:\n|$)/m.exec(text.slice(0,32768))
+  if(header?.index!==0||!/^(?:tags|"tags"|'tags')[ \t]*:(?:[ \t]|$)/m.test(header[0])||
+    !normalizeLines(src.slice(0,65536)).startsWith(header[0]))return text.replace(/\n/g,eol)
+  let at=0
+  for(let i=0;i<header[0].length;i++,at++)if(src[at]==='\r'&&src[at+1]==='\n')at++
+  return src.slice(0,at)+text.slice(header[0].length).replace(/\n/g,eol)
+}
 async function readSmall(file, max) {
   const handle=await fs.open(file,'r')
   try {
@@ -293,7 +304,7 @@ class Workspace {
       if(src.replace(/\r\n?/g,'\n')===text&&!attachments.length) return {version:base}
       const eol=src.includes('\r\n')&&!/(^|[^\r])\n/.test(src)?'\r\n':'\n'
       const bom=old.subarray(0,3).equals(Buffer.from([0xef,0xbb,0xbf]))?'\ufeff':''
-      const bytes=Buffer.from(bom+text.replace(/\n/g,eol),'utf8')
+      const bytes=Buffer.from(bom+preserveTagHeader(src,text,eol),'utf8')
       if(bytes.length>MAX_NOTE) throw error('LIMIT','笔记超出大小限制。')
       const tmp=path.join(path.dirname(file),'.inspiration-'+randomUUID()+'.tmp')
       const rollback=[]

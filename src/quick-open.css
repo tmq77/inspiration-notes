@@ -1,8 +1,4 @@
 .brand-label{white-space:nowrap}
-.brand-navigation{display:flex;align-items:center;margin-left:auto;gap:1px}
-.brand-navigation .icon-btn{width:24px;height:27px}
-.brand-navigation .icon-btn:last-child{margin-left:3px}
-.brand-navigation .icon-btn .icon{width:15px;height:15px}
 @media(max-width:790px){.brand{gap:6px;padding-inline:11px}}
 .favorites{padding-bottom:7px;margin-bottom:5px;border-bottom:1px solid var(--line)}
 .favorites summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;border-radius:6px;padding:5px 6px;font-size:11px;color:var(--muted)}

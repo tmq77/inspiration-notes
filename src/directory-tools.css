@@ -6,13 +6,6 @@
 .tree-filter-input input:focus{outline:0;box-shadow:none}
 .tree-filter-input .icon-btn{width:23px;height:23px;margin:0;padding:0;min-width:0}
 .tree-filter-note{padding:2px 4px;color:var(--muted);font-size:11px;margin:0}
-.side-tools{position:relative;align-self:center}
-.side-tools .icon-btn{width:30px;height:31px}
-.side-tools-panel{position:absolute;bottom:calc(100% + 8px);right:0;width:156px;background:var(--raised);border:1px solid var(--line);box-shadow:0 7px 20px #20113820;border-radius:10px;padding:5px;z-index:32}
-.side-tools-panel button{display:block;width:100%;border:0;background:transparent;color:var(--text);text-align:left;border-radius:6px;padding:8px 9px}
-.side-tools-panel button:hover,.side-tools-panel button:focus-visible{background:var(--wash)}
-.sidefoot:has(.side-tools){display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:3px}
 .tree-filter-input>[data-icon]{color:var(--accent);display:grid;place-items:center}
 .tree-filter-input>[data-icon]>.icon{width:14px;height:14px}
 /* The filter adds one compact row; the scrollable tree still fills the sidebar. */
-.sidebar:has(.tree-filter:not([hidden])){grid-template-rows:auto auto auto auto minmax(0,1fr) auto}

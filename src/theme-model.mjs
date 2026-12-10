@@ -49,16 +49,16 @@ export function palette(input,style='classic'){
   const seed=parseSeed(input)??(soft?styleDefaults.soft.seed:defaultTheme.seed)
   const light=(colour,weight)=>mix(colour,seed,weight)
   const surfaces=soft?{
-    paper:light('#F1F4F6',.07),
-    sidebar:light('#F2F4F7',.13),
-    strip:light('#F3F5F8',.12),
-    active:light('#EDF1F7',.24),
-    hover:light('#F2F4F7',.17),
-    source:light('#F8FAFC',.12),
-    raised:light('#F5F6F9',.10),
-    wash:light('#F4F6F8',.10),
-    badge:light('#EEF3F7',.23),
-    desk:light('#F1F4F6',.19)
+    paper:light('#FEFFFF',.025),
+    sidebar:light('#F9FBFE',.059),
+    strip:light('#FAFCFF',.042),
+    active:light('#F8FAFD',.16),
+    hover:light('#F9FBFD',.095),
+    source:light('#FCFDFF',.032),
+    raised:light('#FDFFFF',.030),
+    wash:light('#FAFCFE',.046),
+    badge:light('#F5FAFE',.15),
+    desk:light('#F9FCFF',.078)
   }:{
     // Shared neutral surfaces; the chosen colour is used for emphasis, not page tint.
     paper:'#FFFFFF',
@@ -82,12 +82,12 @@ export function palette(input,style='classic'){
     'accent-strong':mix(accent,'#15121C',.18),
     'on-accent':'#FFFFFF',
     focus:usable(mix(accent,'#585063',.18),bases,4.60),
-    line:soft?light('#F4F2F6',.13):'#DFE3E8',
+    line:soft?light('#F2F5FA',.11):'#DFE3E8',
     'control-edge':usable(soft?light('#AAA3B0',.29):'#89909B',bases,3.05),
     'brand-mid':mix(accent,'#FFFFFF',.22),
     'depth-light':soft?light('#FFFFFF',.017):'#FFFFFF',
-    'depth-dark':soft?light('#A9ACB3',.30):'#AEB5BF',
-    'sheet-edge':soft?light('#BECCD5',.20):'#DCE1E8',
+    'depth-dark':soft?light('#BEC9D5',.25):'#AEB5BF',
+    'sheet-edge':soft?light('#DAE2ED',.14):'#DCE1E8',
     'shadow':soft?light('#2E3945',.30)+'33':'#20162726',
     'backdrop':'#21192F59'
   }

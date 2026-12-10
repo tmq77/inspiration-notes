@@ -111,7 +111,9 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   function renderPalette(theme){
     const root=document.documentElement
     root.dataset.themeStyle=style
-    for(const [role,value] of Object.entries(palette(theme.seed,style)))root.style.setProperty('--'+role,value)
+    const colors=palette(theme.seed,style)
+    for(const [role,value] of Object.entries(colors))root.style.setProperty('--'+role,value)
+    void window.notes?.setWindowTitleTheme?.(colors.sidebar)?.catch(()=>{})
     for(const [i,p] of presets.entries()){
       const colors=palette(p.seed,style)
       for(const [j,key] of ['sidebar','active','accent'].entries())$('theme-presets').children[i].firstChild.children[j].style.backgroundColor=colors[key]

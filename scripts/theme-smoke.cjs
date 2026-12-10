@@ -42,6 +42,7 @@ const assert=require('node:assert/strict')
     await page.addInitScript(()=>{
       window.notes=Object.fromEntries(['projects','open','list','mkdir','create','read','save','image','relocate'].map(key=>[key,(...args)=>window.notesSmoke(key,args)]))
       window.notes.dirty=value=>{window.guard=value}
+      window.notes.setWindowTitleTheme=async color=>{window.testNativeTitle=color}
       window.notes.onCloseCheck=(check,resume)=>{window.checkClose=()=>{const state=check();resume();return state}}
     })
     await page.goto('http://127.0.0.1:'+server.address().port)
@@ -173,6 +174,10 @@ const assert=require('node:assert/strict')
     await soft.focus();await page.keyboard.press('Enter')
     assert.equal(await style(),'soft')
     assert.equal(await hex.inputValue(),'#42668D')
+    assert.equal(await page.evaluate(()=>window.testNativeTitle),
+      await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--sidebar').trim()))
+    assert.equal(await page.locator('.app-header').evaluate(e=>getComputedStyle(e).backgroundColor),
+      await page.locator('.sidebar').evaluate(e=>getComputedStyle(e).backgroundColor))
     await snapshot('06-soft-appearance')
     const shadows=()=>page.evaluate(()=>getComputedStyle(document.querySelector('.project')).boxShadow)
     const noteLighting=()=>page.locator('.pane > .paper:visible').evaluate(el=>({

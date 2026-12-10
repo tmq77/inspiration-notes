@@ -1,25 +1,24 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>灵感</title></head><body>
 <div class="window" aria-label="灵感桌面应用">
+  <header class="app-header">
+    <nav class="app-tools" aria-label="应用菜单">
+      <button type="button" class="app-menu-trigger" id="side-tools-trigger" aria-expanded="false" aria-controls="side-tools-panel">工具</button>
+      <div class="app-tools-panel" id="side-tools-panel" role="group" aria-label="桌面工具" hidden>
+        <button type="button" id="reader-recent" data-icon="file">打开单篇 Markdown…</button>
+        <button type="button" id="quick-trigger" data-icon="search" title="快速打开笔记（Ctrl+P / ⌘P）" disabled>快速打开笔记…</button>
+        <button type="button" id="note" data-icon="file-plus" disabled>新建笔记…</button>
+        <button type="button" id="folder" data-icon="folder-plus" disabled>新建文件夹…</button>
+        <button type="button" id="template-open" data-icon="template" disabled>从模板新建…</button>
+        <button type="button" id="intake-trigger" data-icon="import" disabled>收录外部 Markdown…</button>
+        <button type="button" id="note-tags-trigger" data-icon="tag" disabled>项目标签…</button>
+        <div class="app-tools-divider" aria-hidden="true"></div>
+        <button type="button" id="tool-table" data-icon="table">表格转换器</button>
+        <button type="button" id="tool-screenshot" data-icon="image">截图标注</button>
+      </div>
+    </nav>
+  </header>
   <aside class="sidebar" aria-label="项目目录">
-    <div class="brand"><span class="brandmark" id="brandmark" aria-hidden="true"></span><span class="brand-label">灵感</span>
-      <div class="brand-navigation" aria-label="笔记导航">
-        <button type="button" class="icon-btn" id="history-back" aria-label="返回上一份笔记" title="返回上一份笔记" data-icon="left" disabled></button>
-        <button type="button" class="icon-btn" id="history-forward" aria-label="前往下一份笔记" title="前往下一份笔记" data-icon="right" disabled></button>
-        <button type="button" class="icon-btn" id="quick-trigger" aria-label="快速打开笔记" title="快速打开笔记（Ctrl+P / ⌘P）" data-icon="search" disabled></button>
-      </div>
-    </div>
     <button type="button" class="project-heading" id="project-head" aria-label="选择项目根目录" title="选择项目根目录"><strong id="project-name"></strong><small id="project-root"></small></button>
-    <div class="treebar">
-      <h2>文件</h2>
-      <div class="treeactions">
-        <button type="button" class="icon-btn" id="reader-recent" aria-label="打开 Markdown 文件" title="打开 Markdown 文件" data-icon="file"></button>
-        <button type="button" class="icon-btn" id="intake-trigger" aria-label="批量收录" title="批量收录" data-icon="import" disabled></button>
-        <button type="button" class="icon-btn" id="note-tags-trigger" aria-label="项目标签" title="项目标签" data-icon="tag" disabled></button>
-        <button type="button" class="icon-btn" id="template-open" title="从模板新建" aria-label="从模板新建" data-icon="template" disabled></button>
-        <button type="button" class="icon-btn" id="folder" title="新建文件夹" aria-label="新建文件夹" data-icon="folder-plus" disabled></button>
-        <button type="button" class="icon-btn" id="note" title="新建笔记" aria-label="新建笔记" data-icon="file-plus" disabled></button>
-      </div>
-    </div>
     <div class="tree-filter" id="tree-filter" hidden>
       <div class="tree-filter-input"><span data-icon="search"></span><input type="text" id="tree-filter-query" aria-label="筛选 Markdown 文件名" placeholder="搜索文件名…" maxlength="256" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn" id="tree-filter-clear" aria-label="清空文件名筛选" data-icon="close" hidden></button></div>
       <p class="tree-filter-note" id="tree-filter-status" role="status" hidden></p>
@@ -39,7 +38,6 @@
         <button type="button" class="open-folder" id="open" data-icon="folder-open">打开文件夹…</button>
       </div>
       <button type="button" class="project" id="project" aria-label="切换项目" aria-expanded="false" aria-controls="project-menu"></button>
-      <div class="side-tools"><button type="button" class="icon-btn" id="side-tools-trigger" aria-label="工具" aria-expanded="false" aria-controls="side-tools-panel" title="工具" data-icon="format"></button><div class="side-tools-panel" id="side-tools-panel" role="group" aria-label="桌面工具" hidden><button type="button" id="tool-table">表格转换器</button><button type="button" id="tool-screenshot">截图标注</button></div></div>
       <button type="button" class="icon-btn settings-gear" id="settings-open" aria-label="设置" title="设置（Ctrl+, / ⌘+,）" aria-haspopup="dialog" data-icon="gear"></button>
     </div>
   </aside>
@@ -102,7 +100,7 @@
         </section>
       </div>
     </div>
-    <footer><span id="path"></span><button type="button" id="external-note-check" class="btn external-note-check" hidden>比较磁盘版本</button><span id="font-feedback" role="status" hidden></span><span id="word-stats" hidden></span><span id="status" aria-live="polite"></span></footer>
+    <footer><span id="path"></span><button type="button" id="external-note-check" class="btn external-note-check" hidden>比较磁盘版本</button><span id="font-feedback" role="status" hidden></span><span id="read-only-badge" class="read-only-badge" hidden>只读</span><span id="word-stats" hidden></span><span id="status" aria-live="polite"></span></footer>
   </main>
 </div>
 <div id="format-menu" class="tree-menu format-menu" role="group" aria-label="Markdown 格式" hidden></div>

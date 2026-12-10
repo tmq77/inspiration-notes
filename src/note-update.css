@@ -1,8 +1,2 @@
 .external-note-check{padding:3px 7px;font-size:11px;color:var(--accent);border-color:var(--control-edge);white-space:nowrap}
 .external-note-check:not(:disabled):hover{background:var(--active)}
-.treebar h2{flex:none;margin-inline-end:5px}
-.treeactions{min-width:0;flex-wrap:wrap;justify-content:flex-end}
-.treeactions .icon-btn{flex:none}
-@media(max-width:790px){
-  .treeactions .icon-btn{width:21px;min-width:21px;height:26px;padding:0}
-}

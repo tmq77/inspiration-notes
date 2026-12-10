@@ -9,9 +9,9 @@
 .theme-style-sample{display:grid;grid-template-columns:11px 1fr;align-items:stretch;gap:3px;grid-row:span 2;height:33px;align-self:center;padding:4px;background:#eef0f3;border:1px solid #9ba2ad;border-radius:5px}
 .theme-style-sample i{background:#e1e4e9;border-radius:2px}
 .theme-style-sample i+i{background:#fff;box-shadow:0 1px 2px #28324335}
-[data-style=soft] .theme-style-sample{background:#e1e9f2;border-color:#879baf}
-[data-style=soft] .theme-style-sample i{background:#dbe5ef;box-shadow:inset 1px 1px 2px #8299ad8f,inset -1px -1px 2px #fff}
-[data-style=soft] .theme-style-sample i+i{background:#e1e9f2;box-shadow:2px 2px 3px #8299ad9c,-1px -1px 2px #fff}
+[data-style=soft] .theme-style-sample{background:#edf3fa;border-color:#a5b8cd}
+[data-style=soft] .theme-style-sample i{background:#e8eff7;box-shadow:inset 1px 1px 2px #a1b5cb77,inset -1px -1px 2px #fff}
+[data-style=soft] .theme-style-sample i+i{background:#f6f9fc;box-shadow:2px 2px 3px #a4b5c882,-1px -1px 2px #fff}
 @media(max-width:480px){
   .theme-style-option{grid-template-columns:minmax(0,1fr);gap:1px}
   .theme-style-sample{display:none}
@@ -51,22 +51,22 @@
   }
 
   :root[data-theme-style=soft]{
-    --soft-raised:3px 3px 8px color-mix(in srgb,var(--depth-dark) 54%,transparent),-3px -3px 7px var(--depth-light);
-    --soft-inset:inset 2px 2px 5px color-mix(in srgb,var(--depth-dark) 60%,transparent),inset -2px -2px 4px var(--depth-light);
+    --soft-raised:3px 3px 8px color-mix(in srgb,var(--depth-dark) 39%,transparent),-3px -3px 7px var(--depth-light);
+    --soft-inset:inset 2px 2px 5px color-mix(in srgb,var(--depth-dark) 44%,transparent),inset -2px -2px 4px var(--depth-light);
   }
   :root[data-theme-style=soft] .window .editor .pane:has(>.paper){
     background:
       radial-gradient(ellipse at 10% 3%,color-mix(in srgb,var(--depth-light) 84%,transparent),transparent 59%),
-      radial-gradient(ellipse at 92% 88%,color-mix(in srgb,var(--accent) 19%,transparent),transparent 70%),
+      radial-gradient(ellipse at 92% 88%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 70%),
       var(--desk);
   }
   [data-theme-style=soft] .window .editor .pane>.paper{
     background-image:linear-gradient(152deg,
       color-mix(in srgb,var(--depth-light) 84%,var(--paper)),
       color-mix(in srgb,var(--depth-light) 53%,var(--paper)) 48%,
-      color-mix(in srgb,#fff9ef 68%,var(--paper)));
+      color-mix(in srgb,var(--depth-light) 32%,var(--paper)));
     border:1px solid color-mix(in srgb,var(--sheet-edge) 67%,var(--depth-light));border-radius:14px;
-    box-shadow:inset 1px 1px 1px var(--depth-light),5px 7px 16px color-mix(in srgb,var(--depth-dark) 50%,transparent),
+    box-shadow:inset 1px 1px 1px var(--depth-light),5px 7px 16px color-mix(in srgb,var(--depth-dark) 37%,transparent),
       -4px -4px 13px color-mix(in srgb,var(--depth-light) 76%,transparent);
   }
   [data-theme-style=soft] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1{
@@ -96,6 +96,10 @@
     background:var(--active);box-shadow:inset 0 0 0 1px var(--control-edge),var(--soft-inset)
   }
   [data-theme-style=soft] .row[aria-current=true]{box-shadow:inset 3px 0 0 var(--accent),var(--soft-inset)}
+  [data-theme-style=soft] .release-welcome-card{
+    background:linear-gradient(148deg,var(--raised),var(--wash));
+    box-shadow:var(--soft-raised)
+  }
 }
 @media(forced-colors:active){
   .theme-style-option{border:1px solid ButtonText}

@@ -8,7 +8,7 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 ![编辑周末行记时，在右侧并排参考山间札记](docs/screenshots/side-reference.webp)
 
-[宽版纸页和浮动工具](docs/screenshots/space-theme.webp) · [侧栏文件夹与笔记图标](docs/screenshots/sidebar-icons.webp)
+[宽版纸页和浮动工具](docs/screenshots/space-theme.webp) · [顶部工具与柔光拟态](docs/screenshots/soft-light-welcome.webp)
 
 | 选区浮动工具栏 | 笔记属性 |
 | --- | --- |
@@ -120,7 +120,7 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 编辑区可开启专注模式、选择窄版／标准／宽版，或拖动双栏中间的分隔线；双击分隔线恢复对半。按 Ctrl+,（macOS 上对应 ⌘+,）可打开上次使用的设置页。
 
-Ctrl+P 按当前项目的文件名或相对路径快速打开笔记。支持最近打开、收藏、笔记前进后退、文件树定位和复制 Markdown 笔记链接；右键可在系统文件管理器中显示笔记或文件夹。
+顶部「工具」集中放置打开单篇、外部 Markdown 收录、模板、项目标签和小工具。Ctrl+P 按当前项目的文件名或相对路径快速打开笔记；Windows 可用 Alt+←／→ 在笔记历史前后切换。Windows 11 原生标题栏会跟随应用外观，无需更换系统窗口按钮。
 
 编辑停顿后，未保存的文字和暂存图片会备份到应用数据目录，原 Markdown 文件和附件只在保存时写入。重新启动后，可从「草稿恢复」恢复或放弃备份。成功保存或明确放弃会清理对应备份；不会按天数删除待恢复的草稿。保存全部按当前项目逐篇处理，冲突可对照磁盘与草稿或另存副本。
 
@@ -176,7 +176,7 @@ npm test
 npm start
 ```
 
-`npm run pack:win:portable` 在 `release/` 生成免安装的 Windows x64 EXE，是首发目标。历史安装包仍可用 `npm run pack:win` 生成；手动 GitHub Actions 入口仍是历史安装包，不随推送触发。两种 EXE 均未配置代码签名。免安装版默认沿用 Windows 用户数据目录，不承诺设置跟 EXE 走。打包须明确授权；macOS 尚未发布。
+`npm run pack:win:portable` 在 `release/` 生成免安装的 Windows x64 EXE，是首发目标。历史安装包仍可用 `npm run pack:win` 生成；手动 GitHub Actions 入口仍是历史安装包，不随推送触发。两种 EXE 均未配置代码签名。Windows 图标由 `src/brand.svg` 生成；需要重建图标时用 `node scripts/make-windows-icon.cjs`。免安装版默认沿用 Windows 用户数据目录，不承诺设置跟 EXE 走。打包须明确授权；macOS 尚未发布。
 
 ## 内置字体授权
 

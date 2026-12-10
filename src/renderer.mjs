@@ -1,3 +1,4 @@
+import './app-header.css'
 import {mountNoteSnapshots} from './note-snapshots-ui.mjs'
 import { allowOnboarding, compareMarkdownLines } from './release-100-model.mjs'
 import { mountSideReference } from './side-reference.mjs'
@@ -20,7 +21,7 @@ import {createImageViewer} from './image-viewer.mjs'
 import {imageSizingToken,applyImageSizing,installVisualImageSizing,mountImageSizing} from './image-sizing.mjs'
 import './image-sizing.css'
 import {mountNoteTags} from './note-tags-ui.mjs'
-import {readNoteTags} from './note-tags-model.mjs'
+import {separateVisualTags,joinVisualTags} from './visual-note-header.mjs'
 import {mountInNoteBookmarks} from './in-note-bookmarks.mjs'
 import '@milkdown/crepe/theme/common/style.css'
 import '@milkdown/crepe/theme/frame.css'
@@ -77,7 +78,6 @@ import DOMPurify from 'dompurify'
 import { Draft } from './draft.mjs'
 import {icon,noteBadge} from './icons.mjs'
 import { TabBook,tabCaption } from './tabs.mjs'
-import brandSvg from './brand.svg?raw'
 import './theme.css'
 import './settings.css'
 import './typography.css'
@@ -128,7 +128,6 @@ import {mountNoteTools} from './note-tools.mjs'
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 mountToolbarTips(document.getElementById('doc-actions'),document.getElementById('doc-action-tip'))
 const noteTools=mountNoteTools(document)
-$('brandmark').innerHTML=brandSvg
 const md=new MarkdownIt({html:false}).use(markdownMath).use(installPlotFence).use(installFlowchartFence).use(installCodeLineHighlightFence).use(markdownCallouts).use(documentBlocks).use(citationMarkdown).use(markdownInlineExtensions).use(markdownInlineInk)
 watchPlots($('editor'),{
   copyImage:window.notes.copyPlotImage?data=>api('copyPlotImage',data):null,
@@ -265,7 +264,7 @@ const imageSizing=mountImageSizing($('editor'),{
 })
 const currentTagContext=()=>({projectId:project?.id,relativePath:rel,markdown:draft?.text??'',draft})
 const noteTags=mountNoteTags({
-  api,getContext:currentTagContext,notify:notice,opener:$('note-tags-trigger'),
+  api,getContext:currentTagContext,notify:notice,opener:$('side-tools-trigger'),
   onChange:applyTagEdit,onOpen:file=>openTreeNote(file)
 })
 const inNoteBookmarks=mountInNoteBookmarks({
@@ -285,6 +284,13 @@ async function applyTagEdit(next,original){
   sync()
   if(!original?.draft||original.draft!==draft||original.relativePath!==rel||original.projectId!==project?.id||original.markdown!==draft.text)
     throw new Error('笔记已切换或变化，请关闭标签面板后重试。')
+  if(mounted?.kind==='visual'&&mounted.draft===draft){
+    const update=separateVisualTags(next),before=separateVisualTags(draft.text)
+    if(!update.header||update.body!==before.body)throw new Error('暂时无法安全更新标签。')
+    mounted.visualHeader=update.header
+    if(next!==draft.text){draft.edit(next);navigation.documentChanged();status()}
+    return
+  }
   if(mounted?.kind!=='split')await setEditorMode('split')
   if(original.draft!==draft||original.markdown!==draft.text||mounted?.kind!=='split')
     throw new Error('暂时无法更新这篇笔记的标签。')
@@ -336,8 +342,6 @@ const quick=createQuickOpen({
   openNote:file=>openTreeNote(file,'editor',{departureCaptured:true})
 })
 $('quick-trigger').onclick=()=>void quick.begin()
-$('history-back').onclick=()=>navigateHistory(-1)
-$('history-forward').onclick=()=>navigateHistory(1)
 const templatePicker=createTemplatePicker({
   $,api,parse:text=>md.parse(text,{}),preview:renderTemplatePreview,targetPath:displayPath,
   pending:(id,file)=>tabs.list(id).some(tab=>tab.rel.toLowerCase()===file.toLowerCase()&&tab.draft.dirty)||Boolean(recovery.find(id,file)),
@@ -398,7 +402,7 @@ function flushVisual(record){
     if(record.pendingPaint){record.pendingPaint=false;status()}
     return
   }
-  const text=record.editor.getMarkdown()
+  const text=joinVisualTags(record.visualHeader??'',record.editor.getMarkdown())
   record.syncedDoc=doc;record.pendingPaint=false
   if(text!==draft.text){draft.edit(text);navigation.documentChanged()}
   status()
@@ -589,8 +593,6 @@ function requestProject(p){
 }
 function paintHistory(){
   $('quick-trigger').disabled=!project||busy||saving||Boolean(imagePending)
-  for(const [id,delta] of [['history-back',-1],['history-forward',1]])
-    $(id).disabled=!project||busy||saving||Boolean(loading)||!noteNavigation.peek(project.id,delta)
 }
 function navigateHistory(delta){
   if(!project||transitionsBlocked()||loading)return
@@ -1095,11 +1097,9 @@ async function destroyEditor(){
   if(old?.kind==='visual')await old.editor.destroy().catch(()=>{})
   else if(old?.kind==='split'){old.chapterSync?.destroy();old.editor.destroy()}
 }
-function visualFallback(host,reason){
-  const n=node('div','notice',reason)
-  const b=node('button','btn','切到双栏');b.onclick=()=>$('split').click()
-  n.append(b)
-  const paper=node('article','paper');previewInto(paper,draft.text);host.replaceChildren(n,paper)
+function visualFallback(host){
+  $('read-only-badge').hidden=false
+  const paper=node('article','paper');previewInto(paper,draft.text);host.replaceChildren(paper)
 }
 function emptyEditor(){
   const section=node('section','empty-state')
@@ -1133,19 +1133,19 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   await destroyEditor()
   if(epoch!==editorEpoch)return
   const root=$('editor');root.replaceChildren();root.className='editor'
+  $('read-only-badge').hidden=true
   lightEditor=Boolean(draft&&shouldUseLightEditor(draft.text))
   noteTools.close();$('doc-actions').hidden=!draft;buttons()
   if(!draft){writingView.setFocus(false);root.append(emptyEditor());navigation.mount();return}
   const d=draft,p=project,file=rel
   const heavy=lightEditor||shouldDeferPreview(d.text)
   const cites=!heavy&&/\[@/.test(d.text)&&hasCitationTokens(md.parse(d.text,{}))
-  const tagged=Boolean(frontMatterRange(d.text)&&readNoteTags(d.text).tags?.length)
+  const {header:visualHeader,body:visualBody}=separateVisualTags(d.text)
   const embedded=!heavy&&d.text.includes('inspiration:include')&&hasTransclusions(d.text)
   if(embedded&&forceVisual)notice('含动态正文引用的笔记用双栏编辑。')
 
-  if(tagged&&forceVisual)notice('含标签的笔记使用双栏编辑，以保留 YAML 元数据。')
-  else if(cites&&forceVisual)notice('含学术引用的笔记用双栏编辑，右侧显示参考文献。')
-  if(mode==='split'||lightEditor||cites||tagged||embedded||heavy&&!forceVisual){
+  if(cites&&forceVisual)notice('含学术引用的笔记用双栏编辑，右侧显示参考文献。')
+  if(mode==='split'||lightEditor||cites||embedded||heavy&&!forceVisual){
     root.classList.add('split');root.classList.toggle('large-editor',lightEditor)
     const left=node('section','pane source'),right=node('section','pane'),source=node('div','note-editor'),paper=node('article','paper')
     paper.id='preview'
@@ -1217,10 +1217,10 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     return
   }
   const pane=node('section','pane'),paper=node('article','paper');root.append(pane);pane.append(paper)
-  if(unsupported(d.text)){visualFallback(pane,'此笔记含不适合直接可视化编辑的语法。双栏模式可保留原文。');navigation.mount(bookmark);return}
+  if(unsupported(visualBody)){visualFallback(pane);navigation.mount(bookmark);return}
   const F=Crepe.Feature
   const codeBundle=codeExtensions(codePrefs.get())
-  const config={root:paper,defaultValue:d.text,preserveSource:true,
+  const config={root:paper,defaultValue:visualBody,preserveSource:true,
     features:{[F.AI]:false,[F.Latex]:true,[F.Toolbar]:false},
     featureConfigs:{[F.CodeMirror]:{extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
       [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageInline]:{proxyDomURL:url=>assetFor(p,file,url,d)},[F.ImageBlock]:{
@@ -1247,7 +1247,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
   installInlineInk(editor)
   editor.editor.use(codeBlockDefaultPlugin(()=>codePrefs.get().defaultLanguage))
   let live=false
-  const record={kind:'visual',editor,draft:d,syncedDoc:null,codeBundle}
+  const record={kind:'visual',editor,draft:d,syncedDoc:null,codeBundle,visualHeader}
   editor.on(listener=>listener.stateUpdated((_ctx,state,prev)=>{
     if(!live||mounted!==record)return
     if(state.doc!==prev.doc)noteVisualChange(record)
@@ -1257,8 +1257,8 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     await editor.create()
     if(epoch!==editorEpoch){await editor.destroy();return}
     const normalized=editor.editor.action(ctx=>ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc))
-    if(md.render(normalized).trim()!==md.render(d.text).trim()){
-      await editor.destroy();if(epoch===editorEpoch){visualFallback(pane,'可视化转换会改变此笔记的部分内容。请用双栏编辑，保留原文。');navigation.mount(bookmark)}return
+    if(md.render(normalized).trim()!==md.render(visualBody).trim()){
+      await editor.destroy();if(epoch===editorEpoch){visualFallback(pane);navigation.mount(bookmark)}return
     }
     record.syncedDoc=editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
     mounted=record;live=true;navigation.mount(bookmark)
@@ -1266,7 +1266,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     imageViewer.bindVisual(paper,{isCurrent:()=>mounted===record})
   }catch{
     await editor.destroy().catch(()=>{})
-    if(epoch===editorEpoch){visualFallback(pane,'无法用可视化编辑器打开此笔记。原文仍可在双栏编辑。');navigation.mount(bookmark)}
+    if(epoch===editorEpoch){visualFallback(pane);navigation.mount(bookmark)}
   }
 }
 async function writeTab(p,tab){
@@ -1893,11 +1893,23 @@ $('side-tools-trigger').onclick=()=>{
   if(!$('side-tools-panel').hidden){closeTools(true);return}
   hideProjectMenu();hideFormat();dismissManagementMenu()
   $('side-tools-panel').hidden=false;$('side-tools-trigger').setAttribute('aria-expanded','true')
-  $('tool-table').focus()
+  $('side-tools-panel').querySelector('button:not(:disabled)')?.focus()
 }
-$('side-tools-panel').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeTools(true)}})
+$('side-tools-panel').addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeTools(true);return}
+  if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return
+  e.preventDefault()
+  const choices=[...$('side-tools-panel').querySelectorAll('button:not(:disabled)')]
+  if(!choices.length)return
+  const at=choices.indexOf(document.activeElement)
+  const next=e.key==='Home'?0:e.key==='End'?choices.length-1:(at+(e.key==='ArrowUp'?-1:1)+choices.length)%choices.length
+  choices[next].focus()
+})
+$('side-tools-panel').addEventListener('click',e=>{
+  if(e.target.closest('button:not(:disabled)'))closeTools(true)
+},true)
 document.addEventListener('pointerdown',e=>{
-  if(!$('side-tools-panel').hidden&&!e.target.closest?.('.side-tools'))closeTools()
+  if(!$('side-tools-panel').hidden&&!e.target.closest?.('.app-tools'))closeTools()
 })
 $('tool-table').onclick=()=>{closeTools();if(!transitionsBlocked())tableConverter.open()}
 $('tool-screenshot').onclick=()=>{closeTools();if(!transitionsBlocked())annotation.open()}
@@ -2410,6 +2422,12 @@ window.addEventListener('blur',endComposition)
 window.addEventListener('keydown',e=>{
   if(closingRequested){e.preventDefault();return}
   if(composing||e.isComposing||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.())return
+  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!/Mac/i.test(navigator.platform)&&['ArrowLeft','ArrowRight'].includes(e.key)&&
+     !transitionsBlocked()&&!loading){
+    const delta=e.key==='ArrowLeft'?-1:1
+    if(project&&noteNavigation.peek(project.id,delta)){e.preventDefault();e.stopImmediatePropagation();navigateHistory(delta)}
+    return
+  }
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='p'){
     e.preventDefault();e.stopImmediatePropagation()
     if(!e.repeat)void quick.begin()
@@ -2664,7 +2682,7 @@ if(readerPeekRoot)mountNoteLinkPeek({
   },read:readProjectNote,headings:text=>headingChoices(md.parse(text,{})),blocked:()=>!noteReader.isOpen()
 })
 const readerContexts=new WeakMap()
-$('reader-recent').onclick=()=>{if(!transitionsBlocked())void noteReader.recent($('reader-recent'))}
+$('reader-recent').onclick=()=>{if(!transitionsBlocked())void noteReader.recent($('side-tools-trigger'))}
 $('intake-trigger').onclick=()=>{if(!transitionsBlocked())void noteIntake.open()}
 $('read-note').onclick=()=>{
   if(!project||!draft||transitionsBlocked()||loading)return
@@ -2675,7 +2693,7 @@ window.notes.onDocumentDrop?.(result=>{
   if(!result.ok){notice(result.message||'无法打开拖入文件。');return}
   if(result.value?.kind==='intake'&&noteIntake.isOpen()&&!noteIntake.working()){void noteIntake.open(result.value.grant);return}
   if(transitionsBlocked()||loading){notice('当前操作完成后，请重新拖入文件。');return}
-  if(result.value?.kind==='read'){noteReader.showExternal(result.value.record,$('reader-recent'));return}
+  if(result.value?.kind==='read'){noteReader.showExternal(result.value.record,$('side-tools-trigger'));return}
   if(result.value?.kind==='intake'){
     if(!project){notice('请先打开接收文件的项目，再拖入要收录的文件。');return}
     void noteIntake.open(result.value.grant)
@@ -2846,7 +2864,7 @@ if(typeof window.notes.externalNoteProbe==='function'){
 let launchReady=false,launchDraining=false,launchRetry,launchBuffered
 async function acceptLaunch(record){
   if(record.kind==='error'){notice(record.message);return}
-  if(record.kind==='read'){noteReader.showExternal(record.record,$('reader-recent'));return}
+  if(record.kind==='read'){noteReader.showExternal(record.record,$('side-tools-trigger'));return}
   if(record.kind==='project'){
     if(project?.id!==record.project.id)await openProject(record.project,{skipLast:true})
     if(rel!==record.rel||loading||failedOpen)await loadNote(record.rel)

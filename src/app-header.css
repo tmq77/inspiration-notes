@@ -1,36 +1,9 @@
-.window{
-  grid-template-rows:auto minmax(0,1fr);
-}
-.window>.app-header{grid-area:1/1/2/-1}
-.window>.sidebar{grid-area:2/1/3/2;grid-template-rows:auto auto minmax(0,1fr) auto}
-.window>main{grid-area:2/2/3/3}
-.window[data-focus-mode=true]>main{grid-area:2/1/3/2}
-.app-header{
-  position:relative;display:flex;align-items:center;gap:13px;z-index:8;
-  min-height:37px;padding-inline:15px;background:var(--sidebar);
-}
-.app-menu-trigger{min-height:27px;padding:2px 9px;color:var(--muted);font-size:13px;font-weight:570}
-.app-menu-trigger:is(:hover,:focus-visible,[aria-expanded=true]){color:var(--ink);background:var(--hover)}
-.app-tools{position:relative}
-.app-tools-panel{
-  position:absolute;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:226px;max-width:calc(100vw - 105px);
-  max-height:calc(100dvh - 48px);overflow:auto;padding:5px;border:1px solid var(--line);
-  border-radius:11px;background:var(--raised);box-shadow:0 9px 24px var(--shadow)
-}
-.app-tools-panel button{
-  display:flex;align-items:center;gap:9px;width:100%;min-height:32px;
-  padding:4px 8px;text-align:start;font-size:12px
-}
-.app-tools-panel button .icon{width:15px;height:15px;color:var(--accent)}
-.app-tools-panel button:not(:disabled):is(:hover,:focus-visible){background:var(--hover)}
-.app-tools-panel button:disabled{opacity:.56}
-.app-tools-divider{margin:4px 5px;border-top:1px solid var(--line)}
+.window>.sidebar{grid-column:1;grid-row:1;grid-template-rows:auto auto minmax(0,1fr) auto}
+.window>main{grid-column:2;grid-row:1}
+.window[data-focus-mode=true]>main{grid-column:1}
 .window>.sidebar .project-heading{padding-block:12px 9px}
 .window>.sidebar .sidefoot{border-top-color:transparent;background:transparent}
 .window>.sidebar #tree-files>.empty{padding-block-start:9px}
-:root[data-theme-style] .window[data-project-backdrop]>.app-header{background:transparent}
-.window[data-focus-mode=true][data-focus-sidebar=open]>.sidebar{inset-block-start:37px}
-@media(forced-colors:active){.app-tools-panel{border-color:CanvasText}}
 
 .read-only-badge{flex:none;padding:1px 6px;border:1px solid var(--line);border-radius:5px;background:var(--wash);color:var(--muted);font-size:11px;white-space:nowrap}
 /* Explicit rows keep the tree tall even when its search field is hidden. */

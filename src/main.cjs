@@ -1,3 +1,4 @@
+const {createNativeToolsMenu}=require('./native-tools-menu.cjs')
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, shell, clipboard } = require('electron')
 const {createLinkAwareMoves}=require('./link-aware-move.cjs')
 const {registerNoteShare}=require('./note-share.cjs')
@@ -40,7 +41,7 @@ function serveLocal() {
     return net.fetch(pathToFileURL(path.join(dist,url.pathname.slice(1))).href)
   })
 }
-let win, workspace, vault, closeQuery, closeSeq=0, quitting=false
+let win, workspace, vault, nativeTools, closeQuery, closeSeq=0, quitting=false
 const titleTheme=createWindowTitleTheme({nativeTheme,getWindow:()=>win})
 const authorized = e => e.sender===win?.webContents && e.senderFrame?.url===trusted && e.senderFrame?.parent===null
 function handle(channel, fn) {
@@ -69,7 +70,9 @@ function queryClose(w){
 function makeWindow() {
   let confirming=false,allowed=false
   const w=win=new BrowserWindow({title:'灵感',width:1260,height:820,minWidth:760,minHeight:540,backgroundColor:'#fffefa',icon:windowIcon,
-    autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}})
+    autoHideMenuBar:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}})
+  nativeTools?.reset()
+  w.webContents.on('did-start-loading',()=>{if(win===w)nativeTools?.reset()})
   installNoteWindowGuard(w.webContents)
   w.webContents.on('before-input-event',(_e,input)=>{
     w.webContents.setIgnoreMenuShortcuts(Boolean((input.control||input.meta)&&!input.alt&&(['tab','w',',','p','enter','=','-'].includes(input.key?.toLowerCase())||input.code==='Comma')))
@@ -101,7 +104,7 @@ function makeWindow() {
       if(!allowed&&!w.isDestroyed())w.webContents.send('notes:resume-close')
     })
   })
-  w.on('closed',()=>{if(win===w)win=null})
+  w.on('closed',()=>{if(win===w){win=null;nativeTools?.reset()}})
   void w.loadURL(trusted)
 }
 const launchNotes=createLaunchNotes()
@@ -119,7 +122,10 @@ else {
     if(added)win.webContents.send('notes:launch-note-pending')
   })
   app.whenReady().then(async()=>{
-    if(process.platform==='win32')Menu.setApplicationMenu(null)
+    nativeTools=createNativeToolsMenu({
+      Menu,getWindow:()=>win,canDispatch:w=>!w.webContents.isDestroyed()&&w.webContents.getURL()===trusted
+    })
+    handle('setNativeToolsAvailable',commands=>nativeTools.setAvailable(commands))
     handle('setWindowTitleTheme',color=>titleTheme.set(color))
     if(process.platform==='win32')nativeTheme.on('updated',titleTheme.refresh)
     serveLocal()

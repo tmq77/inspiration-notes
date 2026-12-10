@@ -1,6 +1,8 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron')
 const ask=(name,...args)=>ipcRenderer.invoke('notes:'+name,...args)
 contextBridge.exposeInMainWorld('notes',Object.freeze({
+  setNativeToolsAvailable:commands=>ask('setNativeToolsAvailable',commands),
+  onNativeTool:callback=>{ipcRenderer.on('notes:native-tool',(_event,command)=>callback(command))},
   setWindowTitleTheme:color=>ask('setWindowTitleTheme',color),
   projects:()=>ask('projects'),open:purpose=>ask('open',purpose),
   nextLaunchNote:()=>ask('nextLaunchNote'),onLaunchNote:cb=>{ipcRenderer.on('notes:launch-note-pending',()=>cb())},

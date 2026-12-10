@@ -1,22 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>灵感</title></head><body>
 <div class="window" aria-label="灵感桌面应用">
-  <header class="app-header">
-    <nav class="app-tools" aria-label="应用菜单">
-      <button type="button" class="app-menu-trigger" id="side-tools-trigger" aria-expanded="false" aria-controls="side-tools-panel">工具</button>
-      <div class="app-tools-panel" id="side-tools-panel" role="group" aria-label="桌面工具" hidden>
-        <button type="button" id="reader-recent" data-icon="file">打开单篇 Markdown…</button>
-        <button type="button" id="quick-trigger" data-icon="search" title="快速打开笔记（Ctrl+P / ⌘P）" disabled>快速打开笔记…</button>
-        <button type="button" id="note" data-icon="file-plus" disabled>新建笔记…</button>
-        <button type="button" id="folder" data-icon="folder-plus" disabled>新建文件夹…</button>
-        <button type="button" id="template-open" data-icon="template" disabled>从模板新建…</button>
-        <button type="button" id="intake-trigger" data-icon="import" disabled>收录外部 Markdown…</button>
-        <button type="button" id="note-tags-trigger" data-icon="tag" disabled>项目标签…</button>
-        <div class="app-tools-divider" aria-hidden="true"></div>
-        <button type="button" id="tool-table" data-icon="table">表格转换器</button>
-        <button type="button" id="tool-screenshot" data-icon="image">截图标注</button>
-      </div>
-    </nav>
-  </header>
   <aside class="sidebar" aria-label="项目目录">
     <button type="button" class="project-heading" id="project-head" aria-label="选择项目根目录" title="选择项目根目录"><strong id="project-name"></strong><small id="project-root"></small></button>
     <div class="tree-filter" id="tree-filter" hidden>

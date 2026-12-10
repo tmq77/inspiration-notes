@@ -176,8 +176,7 @@ const assert=require('node:assert/strict')
     assert.equal(await hex.inputValue(),'#42668D')
     assert.equal(await page.evaluate(()=>window.testNativeTitle),
       await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--sidebar').trim()))
-    assert.equal(await page.locator('.app-header').evaluate(e=>getComputedStyle(e).backgroundColor),
-      await page.locator('.sidebar').evaluate(e=>getComputedStyle(e).backgroundColor))
+    assert.equal(await page.locator('.app-header').count(),0,'no web header consumes vertical space')
     await snapshot('06-soft-appearance')
     const shadows=()=>page.evaluate(()=>getComputedStyle(document.querySelector('.project')).boxShadow)
     const noteLighting=()=>page.locator('.pane > .paper:visible').evaluate(el=>({

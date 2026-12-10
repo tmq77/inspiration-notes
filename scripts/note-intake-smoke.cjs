@@ -1,3 +1,4 @@
+const {attachNativeTools,invokeNativeTool}=require('./native-tools-test.cjs')
 const {chromium}=require('playwright')
 const {createServer}=require('node:http')
 const {Workspace}=require('../src/workspace.cjs')
@@ -54,11 +55,10 @@ const assert=require('node:assert/strict')
       window.notes.dirty=()=>{}
       window.notes.onCloseCheck=()=>{}
     })
+    await attachNativeTools(page)
     await page.goto('http://127.0.0.1:'+server.address().port)
     await page.locator('#project-name').getByText('生活手账',{exact:true}).waitFor()
-    const trigger=page.locator('#intake-trigger')
-    await page.locator('#side-tools-trigger').click()
-    await trigger.click()
+    await invokeNativeTool(page,'batch-intake')
     const modal=page.getByRole('dialog',{name:'批量收录'})
     await modal.getByRole('button',{name:'更改目录',exact:true}).click()
     await modal.getByRole('button',{name:'收件箱',exact:true}).click()

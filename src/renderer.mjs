@@ -266,7 +266,7 @@ const imageSizing=mountImageSizing($('editor'),{
 })
 const currentTagContext=()=>({projectId:project?.id,relativePath:rel,markdown:draft?.text??'',draft})
 const noteTags=mountNoteTags({
-  api,getContext:currentTagContext,notify:notice,opener:$('side-tools-trigger'),
+  api,getContext:currentTagContext,notify:notice,opener:$('project'),
   onChange:applyTagEdit,onOpen:file=>openTreeNote(file)
 })
 const inNoteBookmarks=mountInNoteBookmarks({
@@ -274,10 +274,6 @@ const inNoteBookmarks=mountInNoteBookmarks({
   storage,context:()=>({record:mounted,text:draft?.text??'',project:project?.id,file:rel}),
   notify:notice,opener:$('note-bookmarks-trigger'),switchMode:kind=>setEditorMode(kind)
 })
-$('note-tags-trigger').onclick=()=>{
-  if(transitionsBlocked()||!project||loading)return
-  sync();noteTags.open()
-}
 $('note-bookmarks-trigger').onclick=()=>{
   if(transitionsBlocked()||!draft||!mounted||loading||failedOpen)return
   sync();inNoteBookmarks.open()
@@ -343,7 +339,6 @@ const quick=createQuickOpen({
   beforeOpen:()=>{sync();navigation.remember()},
   openNote:file=>openTreeNote(file,'editor',{departureCaptured:true})
 })
-$('quick-trigger').onclick=()=>void quick.begin()
 const templatePicker=createTemplatePicker({
   $,api,parse:text=>md.parse(text,{}),preview:renderTemplatePreview,targetPath:displayPath,
   pending:(id,file)=>tabs.list(id).some(tab=>tab.rel.toLowerCase()===file.toLowerCase()&&tab.draft.dirty)||Boolean(recovery.find(id,file)),
@@ -353,7 +348,6 @@ const templateManager=createTemplateManager({
   $,api,getProject:()=>project,
   use:item=>{$('settings').close();templatePicker.open(project,selected,item)}
 })
-$('template-open').onclick=()=>{if(!transitionsBlocked()&&!loading&&!failedOpen)templatePicker.open(project,selected)}
 initThemeSettings({$,templates:templateManager,isOtherDialogOpen:templatePicker.isOpen,preserve:navigation.preserveViewport,beforeOpen:()=>{
   if(transitionsBlocked()||composing)return false
   sync();hideProjectMenu();hideFormat();dismissManagementMenu();writingView.closeMenu()
@@ -458,7 +452,7 @@ function status(){
   window.notes.dirty?.(Boolean(tabs.dirty().length||pending||saving||imagePending))
   $('project').disabled=$('open').disabled=busy||saving||Boolean(imagePending)
   observeDraft(project?.id,rel,draft)
-  paintTabs();paintHistory()
+  paintTabs();queueNativeToolsState()
   $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
   $('export-note').disabled=!window.notes.exportDocument||!draft||busy||saving||Boolean(loading||failedOpen||exporting)
   $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!dirty
@@ -467,13 +461,10 @@ function status(){
   $('external-note-check').hidden=!external
   $('external-note-check').textContent=external==='changed'?'比较磁盘版本':'原文件有变动 · 查看'
   $('external-note-check').disabled=busy||saving||Boolean(loading||failedOpen)
-  $('intake-trigger').disabled=!window.notes.intakePick||!project||busy||saving||Boolean(loading||failedOpen)
-  $('reader-recent').disabled=!window.notes.readerRecent||busy||saving||Boolean(loading)
   $('read-note').disabled=!draft||busy||saving||Boolean(loading||failedOpen)
 }
 function buttons(){
   $('project').disabled=busy||saving||Boolean(imagePending);$('open').disabled=$('project').disabled
-  for(const k of ['folder','note','template-open'])$(k).disabled=!project||busy||Boolean(loading||failedOpen)
   $('paragraph-button').disabled=!draft||busy||Boolean(loading||failedOpen)
   $('note-properties-trigger').disabled=!window.notes.notePropertiesRead||!draft||busy||Boolean(loading||failedOpen)
   $('note-bookmarks-trigger').disabled=!draft||busy||Boolean(loading||failedOpen)
@@ -541,7 +532,6 @@ function paintProject(){
   const b=$('project');b.replaceChildren()
   const n=(project&&identity.displayName?.(project))||project?.name||'未打开项目',desc=node('span')
   $('project-head').disabled=!project||busy
-  $('note-tags-trigger').disabled=!project||busy||typeof window.notes.noteTagHeads!=='function'
   $('project-name').textContent=n;$('project-root').textContent=project?.root||'选一个本地文件夹开始'
   $('project-root').title=project?.root||''
   desc.append(node('strong','','切换项目'),node('small','',n))
@@ -550,10 +540,6 @@ function paintProject(){
   b.setAttribute('aria-label',project?'切换项目：'+n:'切换项目')
   b.title=project?.root||'切换项目'
   identity.paint(project)
-  const location=displayPath(project,selected)
-  for(const [key,label] of [['folder','新建文件夹'],['note','新建笔记']]){
-    $(key).title=location?label+'：'+location:label
-  }
 }
 function hideProjectMenu(focus=false){
   $('project-menu').hidden=true;$('project').setAttribute('aria-expanded','false')
@@ -594,9 +580,6 @@ function requestProject(p){
   const go=()=>void run(()=>openProject(p))
   if(rows.length)guardDrafts('当前项目有未保存的笔记',rows,'保留草稿并切换',go)
   else go()
-}
-function paintHistory(){
-  $('quick-trigger').disabled=!project||busy||saving||Boolean(imagePending)
 }
 function navigateHistory(delta){
   if(!project||transitionsBlocked()||loading)return
@@ -679,7 +662,7 @@ treeFilterInput.addEventListener('keydown',event=>{
 })
 $('tree-filter-clear').onclick=()=>{resetTreeFilter();treeFilterInput.focus();void drawTree()}
 async function drawTree(){
-  const epoch=++treeEpoch,p=project;paintProject();paintFavorites();paintHistory();identity.paintPins(p,rel)
+  const epoch=++treeEpoch,p=project;paintProject();paintFavorites();queueNativeToolsState();identity.paintPins(p,rel)
   $('project-reveal').hidden=!p
   $('tree-filter').hidden=!p||typeof window.notes.notePaths!=='function'
   if(treeFilterProject!==p?.id){treeFilterProject=p?.id;resetTreeFilter()}
@@ -797,7 +780,7 @@ function closeTab(tab){
     tabs.close(p,tab);draft=null;rel=''
     const next=tabs.active(p)
     if(next)void loadNote(next.rel,{focusTab:true})
-    else{reading.set(p,null);void paintEditor();void drawTree();$('note').focus()}
+    else{reading.set(p,null);void paintEditor();void drawTree();$('project').focus()}
   }
   if(tab.draft.dirty)guardDrafts('这篇笔记还有未保存的改动',[tab],'放弃并关闭',()=>{
     if(!hasVault){remove();return}
@@ -1111,7 +1094,7 @@ function emptyEditor(){
   const heading=node('h2','',project?'打开或新建笔记':'打开你的笔记文件夹')
   const detail=node('p','',project?'从左侧打开已有笔记，或者新建一篇。':'选一个本地文件夹，里面的 Markdown 文件会出现在左侧。')
   const b=node('button','solid',project?'新建笔记':'打开文件夹')
-  b.onclick=()=>$(project?'note':'open').click()
+  b.onclick=()=>project?createFromMenu('note'):$('open').click()
   section.append(mark,heading,detail,b)
   if(allowOnboarding({projects,launched:false})&&window.notes.intakePick){
     section.classList.add('release-welcome')
@@ -1801,8 +1784,7 @@ const projectTransfer=initProjectTransfer({
   imported:async()=>{projects=await api('projects');if(project)await drawTree()},
   openImported:row=>requestProject(projects.find(p=>p.id===row.id))
 })
-$('folder').onclick=()=>{if(!transitionsBlocked())showDialog('folder')}
-$('note').onclick=()=>{if(!transitionsBlocked())showDialog('note')}
+function createFromMenu(kind){if(project&&!transitionsBlocked()&&!loading&&!failedOpen)showDialog(kind)}
 $('save').onclick=()=>void save()
 const exportDialog=$('export-dialog')
 function exportState(text,working){
@@ -1888,7 +1870,7 @@ const tableChart=mountTableChart({
 const formulaBuilder=mountFormulaBuilder({onInserted:()=>{if(mounted)afterCommand(mounted)}})
 const annotation=mountScreenshotAnnotator({
   copyPng:data=>api('copyPlotImage',data),canInsert:()=>Boolean(mounted&&draft&&!busy&&!saving&&!imagePending&&!loading&&!failedOpen),
-  insertPng:file=>stageEditorImages([file]),opener:$('side-tools-trigger'),onInserted:()=>{if(mounted)focusEditor(mounted)}
+  insertPng:file=>stageEditorImages([file]),opener:$('project'),onInserted:()=>{if(mounted)focusEditor(mounted)}
 })
 const appendNote=mountAppendNote({
   api,context:()=>({project:project?.id,file:rel,draft,record:mounted}),sync,
@@ -1917,35 +1899,6 @@ const extractNote=mountExtractNote({
   api,current:()=>mounted,context:()=>({project:project?.id,file:rel,folder:selected,draft}),
   sync,onCreated:()=>drawTree(),onChange:()=>sync(),notify:notice
 })
-function closeTools(focus=false){
-  $('side-tools-panel').hidden=true;$('side-tools-trigger').setAttribute('aria-expanded','false')
-  if(focus)$('side-tools-trigger').focus()
-}
-$('side-tools-trigger').onclick=()=>{
-  if(transitionsBlocked())return
-  if(!$('side-tools-panel').hidden){closeTools(true);return}
-  hideProjectMenu();hideFormat();dismissManagementMenu()
-  $('side-tools-panel').hidden=false;$('side-tools-trigger').setAttribute('aria-expanded','true')
-  $('side-tools-panel').querySelector('button:not(:disabled)')?.focus()
-}
-$('side-tools-panel').addEventListener('keydown',e=>{
-  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeTools(true);return}
-  if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return
-  e.preventDefault()
-  const choices=[...$('side-tools-panel').querySelectorAll('button:not(:disabled)')]
-  if(!choices.length)return
-  const at=choices.indexOf(document.activeElement)
-  const next=e.key==='Home'?0:e.key==='End'?choices.length-1:(at+(e.key==='ArrowUp'?-1:1)+choices.length)%choices.length
-  choices[next].focus()
-})
-$('side-tools-panel').addEventListener('click',e=>{
-  if(e.target.closest('button:not(:disabled)'))closeTools(true)
-},true)
-document.addEventListener('pointerdown',e=>{
-  if(!$('side-tools-panel').hidden&&!e.target.closest?.('.app-tools'))closeTools()
-})
-$('tool-table').onclick=()=>{closeTools();if(!transitionsBlocked())tableConverter.open()}
-$('tool-screenshot').onclick=()=>{closeTools();if(!transitionsBlocked())annotation.open()}
 function openEditDialog(id,record){
   const link=id==='link'?linkSelection(record):null
   if(id==='link'&&!link){notice('请选择同一段内的链接文字。');return}
@@ -2510,7 +2463,7 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();e.stopImmediatePropagation()
   if(e.repeat&&!['undo','redo'].includes(id))return
   if(id==='save')void save()
-  else if(id==='new')$('note').click()
+  else if(id==='new')createFromMenu('note')
   else if(id==='mode')void setEditorMode(mounted?.kind==='split'?'visual':'split',true)
   else runEditorAction(id)
 },true)
@@ -2715,8 +2668,7 @@ if(readerPeekRoot)mountNoteLinkPeek({
   },read:readProjectNote,headings:text=>headingChoices(md.parse(text,{})),blocked:()=>!noteReader.isOpen()
 })
 const readerContexts=new WeakMap()
-$('reader-recent').onclick=()=>{if(!transitionsBlocked())void noteReader.recent($('side-tools-trigger'))}
-$('intake-trigger').onclick=()=>{if(!transitionsBlocked())void noteIntake.open()}
+
 $('read-note').onclick=()=>{
   if(!project||!draft||transitionsBlocked()||loading)return
   sync()
@@ -2726,7 +2678,7 @@ window.notes.onDocumentDrop?.(result=>{
   if(!result.ok){notice(result.message||'无法打开拖入文件。');return}
   if(result.value?.kind==='intake'&&noteIntake.isOpen()&&!noteIntake.working()){void noteIntake.open(result.value.grant);return}
   if(transitionsBlocked()||loading){notice('当前操作完成后，请重新拖入文件。');return}
-  if(result.value?.kind==='read'){noteReader.showExternal(result.value.record,$('side-tools-trigger'));return}
+  if(result.value?.kind==='read'){noteReader.showExternal(result.value.record,$('project'));return}
   if(result.value?.kind==='intake'){
     if(!project){notice('请先打开接收文件的项目，再拖入要收录的文件。');return}
     void noteIntake.open(result.value.grant)
@@ -2894,10 +2846,53 @@ if(typeof window.notes.externalNoteProbe==='function'){
   monitor.start()
 }
 
+const nativeToolActions=Object.freeze({
+  'open-single':()=>void noteReader.recent($('project')),
+  'quick-open':()=>void quick.begin(),
+  'new-note':()=>createFromMenu('note'),
+  'new-folder':()=>createFromMenu('folder'),
+  'from-template':()=>templatePicker.open(project,selected),
+  'batch-intake':()=>void noteIntake.open(),
+  'project-tags':()=>{sync();noteTags.open()},
+  'table-converter':()=>tableConverter.open(),
+  'screenshot-annotator':()=>annotation.open()
+})
+function availableNativeTools(){
+  if(transitionsBlocked()||loading)return []
+  const ids=[]
+  if(typeof window.notes.readerRecent==='function')ids.push('open-single')
+  if(project){
+    if(typeof window.notes.notePaths==='function')ids.push('quick-open')
+    if(!failedOpen)ids.push('new-note','new-folder')
+    if(!failedOpen&&typeof window.notes.templateList==='function')ids.push('from-template')
+    if(!failedOpen&&typeof window.notes.intakePick==='function')ids.push('batch-intake')
+    if(typeof window.notes.noteTagHeads==='function')ids.push('project-tags')
+  }
+  return ids.concat('table-converter','screenshot-annotator')
+}
+let lastNativeControls=null,nativeControlsQueued=false
+function queueNativeToolsState(){
+  if(nativeControlsQueued||!window.notes.setNativeToolsAvailable)return
+  nativeControlsQueued=true
+  queueMicrotask(()=>{
+    nativeControlsQueued=false
+    const next=availableNativeTools(),key=next.join(',')
+    if(key===lastNativeControls)return
+    lastNativeControls=key
+    void window.notes.setNativeToolsAvailable(next).catch(()=>{if(lastNativeControls===key)lastNativeControls=null})
+  })
+}
+window.notes.onNativeTool?.(id=>{
+  if(typeof id!=='string'||!Object.hasOwn(nativeToolActions,id)||!availableNativeTools().includes(id))return
+  hideProjectMenu();hideFormat();dismissManagementMenu()
+  nativeToolActions[id]()
+  queueNativeToolsState()
+})
+new MutationObserver(queueNativeToolsState).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']})
 let launchReady=false,launchDraining=false,launchRetry,launchBuffered
 async function acceptLaunch(record){
   if(record.kind==='error'){notice(record.message);return}
-  if(record.kind==='read'){noteReader.showExternal(record.record,$('side-tools-trigger'));return}
+  if(record.kind==='read'){noteReader.showExternal(record.record,$('project'));return}
   if(record.kind==='project'){
     if(project?.id!==record.project.id)await openProject(record.project,{skipLast:true})
     if(rel!==record.rel||loading||failedOpen)await loadNote(record.rel)

@@ -8,7 +8,7 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 ![编辑周末行记时，在右侧并排参考山间札记](docs/screenshots/side-reference.webp)
 
-[宽版纸页和浮动工具](docs/screenshots/space-theme.webp) · [顶部工具与柔光拟态](docs/screenshots/soft-light-welcome.webp)
+[宽版纸页和浮动工具](docs/screenshots/space-theme.webp) · [顶部工具与柔光拟态](docs/screenshots/soft-light-welcome.webp) · [在正文中直接编辑表格](docs/screenshots/visual-direct-edit.webp)
 
 | 选区浮动工具栏 | 笔记属性 |
 | --- | --- |

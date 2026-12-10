@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
    const first=path.join(roots[0],'现有.md')
    const source='# 测试笔记\n\n**重要**，保留原样。\n\n- [x] 原有事项\n'
    await fs.writeFile(first,source)
-   await fs.writeFile(path.join(roots[0],'特殊.md'),'---\nfoo: bar\n---\n\n# 特殊\n')
+   await fs.writeFile(path.join(roots[0],'特殊.md'),'<div>只保留这一块原文</div>\n')
    const ws=new Workspace(path.join(tmp,'settings.json'))
    await ws.add(roots[0])
    await new Promise(r=>server.listen(0,'127.0.0.1',r))

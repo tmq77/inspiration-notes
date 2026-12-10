@@ -103,7 +103,17 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)
 .paper a{color:var(--accent)}
 .paper table{margin:12px 0;max-width:100%;border-collapse:collapse}
 .paper tr:nth-child(even){background:var(--wash)}.paper :is(td,th){padding:5px 9px;border:1px solid var(--line)}
-.paper hr{margin:22px 0;border:0;border-top:1px solid var(--line)}
+/* Markdown thematic break: distinct from table borders, with a soft edge. */
+.paper hr,.paper .ProseMirror hr{
+  height:2px;margin:24px 0;padding:0;border:0;border-radius:2px;
+  background:linear-gradient(to right,transparent,
+    color-mix(in srgb,var(--control-edge) 83%,var(--accent)) 9%,
+    color-mix(in srgb,var(--control-edge) 83%,var(--accent)) 91%,transparent);
+  background-clip:border-box;
+}
+@media(forced-colors:active){
+  .paper hr,.paper .ProseMirror hr{height:2px;border-block-start:2px solid CanvasText;background:none}
+}
 footer{min-height:29px;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:0 16px;border-top:1px solid var(--line);background:var(--source);color:var(--muted);font-size:11px}
 #word-stats{white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:auto}
 #path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

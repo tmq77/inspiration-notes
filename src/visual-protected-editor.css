@@ -1,0 +1,4 @@
+/* A protected block is still rendered in place, but its source stays untouched. */
+.visual-protected-block{position:relative;min-width:0;user-select:text}
+.visual-protected-empty:empty{min-height:1px;pointer-events:none}
+.visual-protected-block:is(:hover,:focus-within):not(.visual-protected-empty){outline:1px dotted var(--line);outline-offset:3px}

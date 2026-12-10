@@ -11,7 +11,9 @@ import {mountNoteProperties} from './note-properties.mjs'
 import {createPreviewImageCache} from './preview-image-cache.mjs'
 import {mountChapterSync} from './chapter-sync.mjs'
 import { Crepe } from '@milkdown/crepe'
-import { editorViewCtx, serializerCtx } from '@milkdown/kit/core'
+import { editorViewCtx, parserCtx, serializerCtx } from '@milkdown/kit/core'
+import {visualProtectedPlan,inflateProtectedVisual} from './visual-protected-blocks.mjs'
+import {installVisualProtectedEditor} from './visual-protected-editor.mjs'
 import { prepareImages,stagedPayload } from './image-draft.mjs'
 import { cleanHref,formatActions,keyboardCommand,tableMarkdown,linkText } from './editing.mjs'
 import { focusEditor,linkSelection,putLink,putTable,putPlotBlock,captureVisualPlot,captureSourcePlot,insertParagraphBlock,insertDocumentStructure,sourceSelection,codeBlockContext,indentSourceCode,runEdit,tableActions,tableMenuState,applyTableAction,captureTableChart } from './editor-actions.mjs'
@@ -402,7 +404,9 @@ function flushVisual(record){
     if(record.pendingPaint){record.pendingPaint=false;status()}
     return
   }
-  const text=joinVisualTags(record.visualHeader??'',record.editor.getMarkdown())
+  let text
+  try{text=joinVisualTags(record.visualHeader??'',inflateProtectedVisual(record.editor.getMarkdown(),record.protectedPlan))}
+  catch(error){notice(errorText(error));return}
   record.syncedDoc=doc;record.pendingPaint=false
   if(text!==draft.text){draft.edit(text);navigation.documentChanged()}
   status()
@@ -1217,57 +1221,86 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     return
   }
   const pane=node('section','pane'),paper=node('article','paper');root.append(pane);pane.append(paper)
-  if(unsupported(visualBody)){visualFallback(pane);navigation.mount(bookmark);return}
-  const F=Crepe.Feature
-  const codeBundle=codeExtensions(codePrefs.get())
-  const config={root:paper,defaultValue:visualBody,preserveSource:true,
-    features:{[F.AI]:false,[F.Latex]:true,[F.Toolbar]:false},
-    featureConfigs:{[F.CodeMirror]:{extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
-      [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageInline]:{proxyDomURL:url=>assetFor(p,file,url,d)},[F.ImageBlock]:{
-      proxyDomURL:url=>assetFor(p,file,url,d),
-      onUpload:async file=>{
-        if(draft!==d||imagePending||saving)throw new Error('请稍后再插入图片。')
-        imagePending=d;status()
-        try {
-          const [a]=await prepareImages([file],d.images)
-          if(draft!==d)throw new Error('编辑区域已切换。')
-          d.images.set(a.src,a);return a.src
-        } catch(err){notice(errorText(err));throw err}
-        finally{imagePending=null;status()}
+  const nonce=()=>crypto.randomUUID()
+  const equivalent=(a,b)=>md.render(a).trim()===md.render(b).trim()
+  const unsupportedBody=unsupported(visualBody)
+  const firstPlan=unsupportedBody?visualProtectedPlan(visualBody,nonce()):null
+  if(unsupportedBody&&!firstPlan){visualFallback(pane);navigation.mount(bookmark);return}
+  const renderEnv={}
+  if(firstPlan)md.parse(visualBody,renderEnv)
+  async function mountVisual(plan,mayRetry){
+    const F=Crepe.Feature
+    const codeBundle=codeExtensions(codePrefs.get())
+    const config={root:paper,defaultValue:plan?.text??visualBody,preserveSource:true,
+      features:{[F.AI]:false,[F.Latex]:true,[F.Toolbar]:false},
+      featureConfigs:{[F.CodeMirror]:{extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
+        [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageInline]:{proxyDomURL:url=>assetFor(p,file,url,d)},[F.ImageBlock]:{
+        proxyDomURL:url=>assetFor(p,file,url,d),
+        onUpload:async file=>{
+          if(draft!==d||imagePending||saving)throw new Error('请稍后再插入图片。')
+          imagePending=d;status()
+          try {
+            const [a]=await prepareImages([file],d.images)
+            if(draft!==d)throw new Error('编辑区域已切换。')
+            d.images.set(a.src,a);return a.src
+          } catch(err){notice(errorText(err));throw err}
+          finally{imagePending=null;status()}
+        }
+      }}}
+    const editor=new Crepe(config)
+    installVisualImageSizing(editor,{getStagedImage:src=>d.images.get(src)})
+    installCalloutEditor(editor)
+    installStableHeadingEditor(editor)
+    installChapterFolds(editor)
+    editor.editor.use(visualHeadingNumbers(()=>numberHeadings.checked))
+    installVisualCodeLineHighlights(editor)
+    await installInlineEditor(editor)
+    installInlineInk(editor)
+    if(plan)installVisualProtectedEditor(editor,plan,(box,raw)=>{
+      renderSafeMarkdown(box,raw,60,'htmlAndMathml',false,bibliographies.get(p.id),renderEnv)
+      for(const img of box.querySelectorAll('img[data-note-image]'))
+        void assetFor(p,file,img.dataset.noteImage,d).then(url=>{if(url&&img.isConnected)img.src=url})
+    })
+    editor.editor.use(codeBlockDefaultPlugin(()=>codePrefs.get().defaultLanguage))
+    let live=false
+    const record={kind:'visual',editor,draft:d,syncedDoc:null,codeBundle,visualHeader,protectedPlan:plan}
+    editor.on(listener=>listener.stateUpdated((_ctx,state,prev)=>{
+      if(!live||mounted!==record)return
+      if(state.doc!==prev.doc)noteVisualChange(record)
+      else if(!composing&&!visualSync.has(record)&&!state.selection.eq(prev.selection))refreshWordStats()
+    }))
+    try{
+      await editor.create()
+      if(epoch!==editorEpoch){await editor.destroy();return}
+      const normalized=editor.editor.action(ctx=>ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc))
+      if(!equivalent(inflateProtectedVisual(normalized,plan),visualBody)){
+        const next=mayRetry?editor.editor.action(ctx=>{
+          const parse=ctx.get(parserCtx),serialize=ctx.get(serializerCtx)
+          return visualProtectedPlan(visualBody,nonce(),chunk=>{
+            const doc=parse(chunk)
+            return Boolean(doc&&equivalent(serialize(doc),chunk))
+          })
+        }):null
+        await editor.destroy()
+        if(epoch!==editorEpoch)return
+        if(next){paper.replaceChildren();md.parse(visualBody,renderEnv);await mountVisual(next,false);return}
+        visualFallback(pane);navigation.mount(bookmark);return
       }
-    }}}
-  const editor=new Crepe(config)
-  installVisualImageSizing(editor,{getStagedImage:src=>d.images.get(src)})
-  installCalloutEditor(editor)
-  installStableHeadingEditor(editor)
-  installChapterFolds(editor)
-  editor.editor.use(visualHeadingNumbers(()=>numberHeadings.checked))
-  installVisualCodeLineHighlights(editor)
-  await installInlineEditor(editor)
-  installInlineInk(editor)
-  editor.editor.use(codeBlockDefaultPlugin(()=>codePrefs.get().defaultLanguage))
-  let live=false
-  const record={kind:'visual',editor,draft:d,syncedDoc:null,codeBundle,visualHeader}
-  editor.on(listener=>listener.stateUpdated((_ctx,state,prev)=>{
-    if(!live||mounted!==record)return
-    if(state.doc!==prev.doc)noteVisualChange(record)
-    else if(!composing&&!visualSync.has(record)&&!state.selection.eq(prev.selection))refreshWordStats()
-  }))
-  try{
-    await editor.create()
-    if(epoch!==editorEpoch){await editor.destroy();return}
-    const normalized=editor.editor.action(ctx=>ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc))
-    if(md.render(normalized).trim()!==md.render(visualBody).trim()){
-      await editor.destroy();if(epoch===editorEpoch){visualFallback(pane);navigation.mount(bookmark)}return
+      record.syncedDoc=editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
+      mounted=record;live=true;navigation.mount(bookmark)
+      inNoteBookmarks.refresh?.()
+      imageViewer.bindVisual(paper,{isCurrent:()=>mounted===record})
+    }catch{
+      await editor.destroy().catch(()=>{})
+      if(epoch!==editorEpoch)return
+      if(!plan&&mayRetry){
+        const next=visualProtectedPlan(visualBody,nonce())
+        if(next){paper.replaceChildren();md.parse(visualBody,renderEnv);await mountVisual(next,false);return}
+      }
+      visualFallback(pane);navigation.mount(bookmark)
     }
-    record.syncedDoc=editor.editor.action(ctx=>ctx.get(editorViewCtx).state.doc)
-    mounted=record;live=true;navigation.mount(bookmark)
-    inNoteBookmarks.refresh?.()
-    imageViewer.bindVisual(paper,{isCurrent:()=>mounted===record})
-  }catch{
-    await editor.destroy().catch(()=>{})
-    if(epoch===editorEpoch){visualFallback(pane);navigation.mount(bookmark)}
   }
+  await mountVisual(firstPlan,true)
 }
 async function writeTab(p,tab){
   const d=tab.draft,snapshot=d.text,file=tab.rel

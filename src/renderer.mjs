@@ -68,6 +68,7 @@ import {markdownInlineExtensions,installInlineEditor} from './inline-extensions.
 import './inline-extensions.css'
 import './callouts.css'
 import {isMarkdownComment} from './markdown-comments.mjs'
+import {installVisualBlockMotion} from './visual-block-motion.mjs'
 import {installVisualAnnotations,insertVisualFootnote} from './visual-annotations.mjs'
 import {documentBlocks,frontMatterRange,hasDocumentBlocks,headingChoices,findHeading} from './document-blocks.mjs'
 import {anchorInsertion,isStableHeadingId} from './stable-anchors.mjs'
@@ -1278,6 +1279,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     editor.editor.use(visualHeadingNumbers(()=>numberHeadings.checked))
     installVisualCodeLineHighlights(editor)
     await installInlineEditor(editor)
+    await installVisualBlockMotion(editor)
     installInlineInk(editor)
     if(plan)installVisualProtectedEditor(editor,plan,(box,raw)=>{
       renderSafeMarkdown(box,raw,60,'htmlAndMathml',false,bibliographies.get(p.id),renderEnv)

@@ -1,0 +1,20 @@
+@media (prefers-reduced-motion:no-preference){
+  .paper .ProseMirror hr.note-fresh-divider{
+    transform-origin:center;
+    animation:note-divider-enter 225ms cubic-bezier(.2,.72,.28,1) both
+  }
+  /* Only the paint spreads; the text and cursor are ready on the first frame. */
+  .paper .milkdown .ProseMirror blockquote.note-fresh-quote:not([data-note-callout]){
+    isolation:isolate;background:none
+  }
+  .paper .ProseMirror blockquote.note-fresh-quote::after{
+    content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;border-radius:inherit;
+    background:var(--quote-fill);transform-origin:left center;
+    animation:note-quote-enter 210ms cubic-bezier(.2,.72,.28,1) both
+  }
+  .paper .ProseMirror .note-fresh-soft{animation:note-block-enter 145ms ease-out both}
+}
+@keyframes note-divider-enter{from{transform:scaleX(.025);opacity:.7}to{transform:scaleX(1);opacity:1}}
+@keyframes note-quote-enter{from{transform:scaleX(.025);opacity:.65}to{transform:scaleX(1);opacity:1}}
+@keyframes note-block-enter{from{opacity:.7;translate:0 2px}to{opacity:1;translate:0 0}}
+@media (forced-colors:active){.paper .ProseMirror blockquote.note-fresh-quote::after{background:Canvas}}

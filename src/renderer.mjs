@@ -67,6 +67,8 @@ import {markdownCallouts,installCalloutEditor} from './callouts.mjs'
 import {markdownInlineExtensions,installInlineEditor} from './inline-extensions.mjs'
 import './inline-extensions.css'
 import './callouts.css'
+import {isMarkdownComment} from './markdown-comments.mjs'
+import {installVisualAnnotations,insertVisualFootnote} from './visual-annotations.mjs'
 import {documentBlocks,frontMatterRange,hasDocumentBlocks,headingChoices,findHeading} from './document-blocks.mjs'
 import {anchorInsertion,isStableHeadingId} from './stable-anchors.mjs'
 import {installStableHeadingEditor,putFixedVisualLink} from './stable-anchor-editor.mjs'
@@ -1081,8 +1083,8 @@ window.addEventListener('drop',e=>{
 })
 function unsupported(text){
   const tokens=rawScan.parse(text,{})
-  return (/\[\^|\[toc\]|^(?:---|\+\+\+)/i.test(text)&&hasDocumentBlocks(md.parse(text,{})))
-    || tokens.some(t=>t.type==='html_block'||t.type==='note_stable_anchor'&&!t.meta?.valid||t.children?.some(c=>c.type==='html_inline'))
+  return (/\[\^|\[toc\]|^(?:---|\+\+\+)/i.test(text)&&hasDocumentBlocks(md.parse(text,{}),{includeFootnotes:false}))
+    || tokens.some(t=>t.type==='html_block'&&!isMarkdownComment(t.content)||t.type==='note_stable_anchor'&&!t.meta?.valid||t.children?.some(c=>c.type==='html_inline'&&!isMarkdownComment(c.content)))
 }
 async function destroyEditor(){
   imageViewer.reset();linkPeek.hide()
@@ -1240,6 +1242,7 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     const editor=new Crepe(config)
     installVisualImageSizing(editor,{getStagedImage:src=>d.images.get(src)})
     installCalloutEditor(editor)
+    installVisualAnnotations(editor)
     installStableHeadingEditor(editor)
     installChapterFolds(editor)
     editor.editor.use(visualHeadingNumbers(()=>numberHeadings.checked))
@@ -2187,6 +2190,11 @@ async function runEditorAction(id){
     }
     if(['footnote','reference-link','toc','front-matter'].includes(id)){
       sync()
+      if(id==='footnote'&&mounted?.kind==='visual'){
+        if(insertVisualFootnote(mounted,draft.text))afterCommand(mounted)
+        else notice('请把光标放到可编辑的正文，再插入脚注。')
+        return
+      }
       let placement=sourceSelection(mounted,draft.text)
       if(id==='toc'){const to=frontMatterRange(draft.text)?.to??0;placement={from:to,to}}
       if(id==='front-matter')placement={from:0,to:0}

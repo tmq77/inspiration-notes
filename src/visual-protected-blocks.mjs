@@ -1,14 +1,16 @@
 import {fromMarkdown} from 'mdast-util-from-markdown'
 import {gfm} from 'micromark-extension-gfm'
 import {gfmFromMarkdown} from 'mdast-util-gfm'
+import {isMarkdownComment} from './markdown-comments.mjs'
 import {frontMatterRange} from './document-blocks.mjs'
 
 const MAX_TEXT=125000,MAX_BLOCKS=4096,MAX_CHECKS=90,MAX_PROTECTED=36
 const guardName='inspiration-guard-'
-const protectedTypes=new Set(['html','definition','linkReference','imageReference','footnoteDefinition','footnoteReference'])
+const protectedTypes=new Set(['definition','linkReference','imageReference'])
 function protectedNode(node){
+  if(node.type==='html')return !isMarkdownComment(node.value)
   if(protectedTypes.has(node.type))return true
-  if(node.type==='text'&&/(?:\[\^[^\]]+\]|^\s*\[toc\]\s*$)/im.test(node.value??''))return true
+  if(node.type==='text'&&/^\s*\[toc\]\s*$/im.test(node.value??''))return true
   return node.children?.some(protectedNode)??false
 }
 export function visualProtectedPlan(source,token,editorAccepts){

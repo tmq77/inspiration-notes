@@ -1,3 +1,4 @@
+import {markdownComments} from './markdown-comments.mjs'
 import {anchorLine,anchorTag,isStableHeadingId} from './stable-anchors.mjs'
 const footnotes=Symbol('inspiration.footnote-registry')
 const nestedNote=Symbol('inspiration.footnote-body')
@@ -35,8 +36,9 @@ export function frontMatterRange(text){
   const range=findFrontMatter(text)
   return range?{from:range.from,to:range.to}:null
 }
-export function hasDocumentBlocks(tokens){
-  return tokens.some(t=>t.type==='note_frontmatter'||t.type==='note_document_toc'||t.type==='note_footnote_section'||t.type==='note_unused_footnote')
+export function hasDocumentBlocks(tokens,{includeFootnotes=true}={}){
+  return tokens.some(t=>t.type==='note_frontmatter'||t.type==='note_document_toc'||
+    includeFootnotes&&(t.type==='note_footnote_section'||t.type==='note_unused_footnote'))
 }
 
 function frontMatter(state,start,_end,silent){
@@ -238,6 +240,7 @@ export function findHeading(rows,fragment){
 }
 
 export function documentBlocks(md){
+  md.use(markdownComments)
   // All state is per source render; renders may reuse the caller's env.
   md.core.ruler.before('block','inspiration_document_init',state=>{
     state.env[footnotes]={definitions:new Map(state.env.chapterExport?.footnotes),used:new Map(),inner:Boolean(state.env[nestedNote])||state.inlineMode}
@@ -268,7 +271,7 @@ export function documentBlocks(md){
   md.renderer.rules.note_unused_footnote=()=> ''
   md.renderer.rules.note_footnote_section=(tokens,i,options,env,self)=>{
     const notes=tokens[i].meta.entries.map(({num,count,children})=>{
-      const links=Array.from({length:count},(_,n)=>'<a href="#'+footnoteRefId(num,n+1)+'" aria-label="返回脚注 '+num+' 的第 '+(n+1)+' 处引用">↩'+(count>1?' '+(n+1):'')+'</a>').join(' ')
+      const links=Array.from({length:count},(_,n)=>'<a href="#'+footnoteRefId(num,n+1)+'" aria-label="返回脚注 '+num+' 的第 '+(n+1)+' 处引用">↩︎'+(count>1?' '+(n+1):'')+'</a>').join(' ')
       return '<li id="'+footnoteId(num)+'">'+self.render(children,options,env)+'<span class="note-footnote-backlinks">'+links+'</span></li>'
     }).join('\n')
     return '<section class="note-footnotes" aria-label="脚注"><div class="note-footnotes-label">脚注</div><ol>'+notes+'</ol></section>\n'

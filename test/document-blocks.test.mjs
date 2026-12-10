@@ -90,3 +90,22 @@ test('footnote bodies can contain lists and attachments without hiding them from
   visit(md.parse(src,{}))
   assert.deepEqual(refs.sort(),['assets/a.png','assets/b.png'])
 })
+
+test('closed Markdown comments are omitted while escaped markers, code, malformed comments and raw HTML stay literal',()=>{
+  const md=markdown()
+  const src='# 笔记\n\n<!--私有块\n不要出现在输出-->\n\n正文<!--私有行内 -->续文。\n\n`<!--代码示例-->`\n\n\\<!--转义-->\n\n<img src=x onerror=x()>\n\n<!--未结束'
+  const html=md.render(src)
+  assert.match(html,/<p>正文续文。<\/p>/)
+  assert.equal((html.match(/<p>/g)||[]).length,5)
+  assert.doesNotMatch(html,/私有块|私有行内|不要出现在输出|<img/)
+  assert.match(html,/<code>&lt;!--代码示例--&gt;<\/code>/)
+  assert.match(html,/&lt;!--转义--&gt;/)
+  assert.match(html,/&lt;!--未结束/)
+})
+
+test('comments do not contribute hidden headings, links, or footnote definitions',()=>{
+  const html=markdown().render('<!--\n# 不进大纲\n[^fake]: 隐藏脚注\n-->\n\n# 可见\n\n[TOC]\n\n正文[^fake]，另一条[^real]。\n\n[^real]: 脚注正文<!--脚注内部的注释-->。')
+  assert.match(html,/正文\[\^fake\]/)
+  assert.match(html,/脚注正文。/)
+  assert.doesNotMatch(html,/不进大纲|隐藏脚注|脚注内部的注释/)
+})

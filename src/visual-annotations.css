@@ -1,0 +1,25 @@
+.paper .ProseMirror [data-note-comment]{
+  display:inline-block;font-size:0;color:transparent;user-select:none
+}
+.paper .ProseMirror [data-note-comment]::before{
+  content:"注释";display:inline-block;margin-inline:.23rem;padding:0 .23rem;
+  border-radius:4px;background:var(--wash);color:var(--muted);
+  font:500 10px/1.55 var(--note-system);vertical-align:middle
+}
+.paper .ProseMirror [data-type=footnote_reference] button{
+  padding:0 .12rem;color:var(--accent);background:transparent;
+  font-size:.74em;line-height:1.4;font-weight:680;cursor:pointer
+}
+.paper .ProseMirror [data-type=footnote_definition]{
+  display:grid;gap:.22rem;margin:.9em 0;padding:.56rem .8rem;
+  border:1px solid var(--line);border-radius:8px;background:var(--wash)
+}
+.paper .ProseMirror [data-type=footnote_definition] dt{
+  display:flex;gap:.38rem;align-items:center;color:var(--accent);font-size:.78em;font-weight:720
+}
+.paper .ProseMirror [data-type=footnote_definition] button{
+  padding:0 .3rem;color:inherit;background:transparent;cursor:pointer
+}
+.paper .ProseMirror [data-type=footnote_definition] dd{margin:0}
+.paper .ProseMirror [data-type=footnote_definition] dd > :last-child{margin-bottom:0}
+.paper .ProseMirror [data-footnote-jump]:focus-visible{outline:2px solid var(--focus);outline-offset:1px}

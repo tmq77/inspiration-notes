@@ -12,9 +12,15 @@ const tools=Object.freeze([
 ])
 const toolIds=Object.freeze(tools.filter(Boolean).map(([id])=>id))
 const ids=new Set(toolIds)
+const captionHeight=34
+function toolsCaptionOptions(platform=process.platform){
+  return platform==='win32'?
+    {titleBarStyle:'hidden',titleBarOverlay:{height:captionHeight,color:'#ebe9f0',symbolColor:'#000000'}}:{}
+}
 
 function createNativeToolsMenu({Menu,getWindow,canDispatch,platform=process.platform}){
   let available=new Set()
+  let activePopup
   const submenu=tools.map(tool=>{
     if(!tool)return {type:'separator'}
     const [id,label]=tool
@@ -25,16 +31,39 @@ function createNativeToolsMenu({Menu,getWindow,canDispatch,platform=process.plat
       current.webContents.send('notes:native-tool',id)
     }}
   })
-  const template=platform==='darwin'?[{role:'appMenu'},{role:'editMenu'},{label:'工具',submenu},{role:'windowMenu'}]:[{label:'工具',submenu}]
-  const menu=Menu.buildFromTemplate(template)
-  Menu.setApplicationMenu(menu)
+  const inCaption=platform==='win32'
+  const menu=Menu.buildFromTemplate(inCaption?submenu:platform==='darwin'?
+    [{role:'appMenu'},{role:'editMenu'},{label:'工具',submenu},{role:'windowMenu'}]:[{label:'工具',submenu}])
+  Menu.setApplicationMenu(inCaption?null:menu)
   function setAvailable(payload){
     if(!Array.isArray(payload)||payload.length>toolIds.length||!payload.every(id=>ids.has(id)))return false
     const next=new Set(payload)
     for(const id of toolIds)if(available.has(id)!==next.has(id))menu.getMenuItemById('tool-'+id).enabled=next.has(id)
     available=next
+    if(!available.size&&activePopup){
+      const {window,finish}=activePopup
+      try{if(!window.isDestroyed())menu.closePopup(window)}finally{finish()}
+    }
     return true
   }
-  return {setAvailable,reset:()=>setAvailable([])}
+  function popup(anchor){
+    const window=getWindow()
+    if(!inCaption||activePopup||!available.size||!window||window.isDestroyed()||!canDispatch(window))return false
+    if(!Number.isFinite(anchor?.x)||!Number.isFinite(anchor?.y)||anchor.x<0||anchor.y<0||anchor.y>captionHeight+14)return false
+    const zoom=window.webContents.getZoomFactor()
+    const x=Math.round(anchor.x*zoom),y=Math.round(anchor.y*zoom)
+    const {width,height}=window.getContentBounds()
+    if(x>=width||y>=height)return false
+    return new Promise((resolve,reject)=>{
+      const entry={window,finish(){
+        if(activePopup===entry)activePopup=null
+        resolve(true)
+      }}
+      activePopup=entry
+      try{menu.popup({window,x,y,callback:entry.finish})}
+      catch(error){if(activePopup===entry)activePopup=null;reject(error)}
+    })
+  }
+  return {setAvailable,popup,reset:()=>setAvailable([])}
 }
-module.exports={createNativeToolsMenu,toolIds}
+module.exports={createNativeToolsMenu,toolIds,toolsCaptionOptions}

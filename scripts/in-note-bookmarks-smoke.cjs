@@ -8,6 +8,10 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
  const sample='# 第一章\n\n深夜读 **好书** 使人快乐。\n\n# 第二章\n\nThis plain line is another bookmark target.\n'
  await fs.writeFile(path.join(root,'手账.md'),sample)
  await fs.writeFile(path.join(root,'别的笔记.md'),'这篇没有书签。\n')
+ const table='# 表格书签测试\n\n'+Array.from({length:24},(_,i)=>'练习段落 '+i+'。').join('\n\n')+
+   '\n\n| 清单事项 | 备注说明 | 状态记录 |\n| --- | --- | --- |\n'+
+   Array.from({length:10},(_,i)=>'| 事项 '+i+' | 这是一段用来拉高本行的占位说明。 | 完成 |').join('\n')+'\n'
+ await fs.writeFile(path.join(root,'清单.md'),table)
  const ws=new Workspace(path.join(tmp,'projects.json'));await ws.add(root)
  const dist=process.env.APP_DIST||path.join(__dirname,'../dist')
  let exported
@@ -107,7 +111,33 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await showNoteTools(page);await open.click()
   await dialog.getByRole('button',{name:'跳转到 视觉正文书签'}).click()
   await dialog.getByText('书签附近的内容已变化或不再唯一，未跳转。').waitFor()
+  await dialog.getByRole('button',{name:'关闭'}).click()
+  await page.locator('#tree-files').getByRole('button',{name:'清单.md',exact:true}).click()
+  const tr=editor.getByRole('row').first(),cell=tr.getByText('清单事项',{exact:true})
+  await cell.scrollIntoViewIfNeeded()
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+  await cell.hover()
+  const start=await cell.boundingBox()
+  await page.mouse.move(start.x+start.width/2+2,start.y+start.height/2)
+  const hit=await quick.boundingBox({timeout:2000}),row=await tr.boundingBox()
+  assert.ok(hit&&row&&start)
+  assert.ok(hit.x>=row.x+row.width,'书签按钮在表格右侧，不能遮住临近单元格')
+  const y=start.y+start.height/2,x=start.x+start.width/2
+  // A real trajectory crosses all the cells and then the blank gutter, not a teleporting locator.click().
+  await page.mouse.move(hit.x+hit.width/2,y,{steps:24})
+  await quick.waitFor()
+  const arrived=await quick.boundingBox()
+  assert.ok(Math.abs(arrived.y-hit.y)<2,'横跨同一表格行时目标不漂移')
+  await page.mouse.move(hit.x+hit.width/2,hit.y+hit.height/2,{steps:4})
+  await page.waitForTimeout(330)
+  assert.ok(await quick.evaluate(el=>{const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))}),'按钮停在鼠标下并能接收点击')
+  await page.mouse.down();await page.mouse.up()
+  const rowMark=edge.getByRole('button',{name:'跳转到 清单事项',exact:true})
+  await rowMark.waitFor()
+  await rowMark.click()
+  assert.equal(await page.evaluate(()=>getSelection().anchorNode?.textContent),'清单事项')
+  assert.equal(await fs.readFile(path.join(root,'清单.md'),'utf8'),table)
   assert.deepEqual(errors,[])
-  console.log('PASS: page-edge next/previous, visual/split caret, fold reveal, cross-mode jump, stale warning, disk sidecar, note isolation, deletion, unchanged Markdown and HTML export.')
+  console.log('PASS: page-edge next/previous, visual/split caret, fold reveal, cross-mode jump, stale warning, disk sidecar, note isolation, deletion, unchanged Markdown and HTML export; table row marker stays reachable across cells and the gutter.')
  }finally{await browser?.close();if(server.listening)await new Promise(r=>server.close(r));await fs.rm(tmp,{recursive:true,force:true})}
 })().catch(error=>{console.error(error);process.exitCode=1})

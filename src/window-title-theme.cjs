@@ -30,8 +30,8 @@ function loadDwm(){
   }
 }
 
-function createWindowTitleTheme({getWindow,nativeTheme,platform=process.platform,release=systemRelease(),loadDwm:load=loadDwm}){
-  const supported=platform==='win32'&&Number(/^10\.0\.(\d+)(?:\.|$)/.exec(release)?.[1])>=22000
+function createWindowTitleTheme({getWindow,nativeTheme,platform=process.platform,release=systemRelease(),loadDwm:load=loadDwm,overlay=false,systemPalette}){
+  const supported=overlay||platform==='win32'&&Number(/^10\.0\.(\d+)(?:\.|$)/.exec(release)?.[1])>=22000
   let applyNative,window,desired=null,applied=null,needsReset=false
   function write(attribute,color){
     try{return Boolean(applyNative?.(window,attribute,color))}catch{return false}
@@ -47,7 +47,15 @@ function createWindowTitleTheme({getWindow,nativeTheme,platform=process.platform
     const current=getWindow()
     if(current!==window){window=current;applied=null;needsReset=false}
     if(!window||window.isDestroyed())return false
-    if(nativeTheme.shouldUseHighContrastColors||nativeTheme.inForcedColorsMode){reset();return false}
+    const forced=nativeTheme.shouldUseHighContrastColors||nativeTheme.inForcedColorsMode
+    if(overlay){
+      const palette=forced?systemPalette?.():desired?.overlay
+      if(!palette)return false
+      const key=palette.color+palette.symbolColor
+      if(applied===key)return true
+      try{window.setTitleBarOverlay(palette);applied=key;return true}catch{return false}
+    }
+    if(forced){reset();return false}
     if(!desired)return false
     if(applied===desired.caption)return true
     if(applyNative===undefined){
@@ -63,7 +71,7 @@ function createWindowTitleTheme({getWindow,nativeTheme,platform=process.platform
   function set(color){
     const palette=titleColors(color)
     if(!supported||!palette)return false
-    desired=palette
+    desired={...palette,overlay:{color:color.toLowerCase(),symbolColor:palette.text?'#ffffff':'#000000'}}
     return refresh()
   }
   return {set,refresh}

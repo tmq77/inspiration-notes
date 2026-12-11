@@ -1,4 +1,8 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>灵感</title></head><body>
+<header id="window-caption" class="window-caption" aria-label="窗口标题栏" hidden>
+  <span class="caption-brand"><img src="./src/brand.svg" alt="">灵感</span>
+  <button type="button" id="window-tools" aria-haspopup="menu" aria-expanded="false">工具</button>
+</header>
 <div class="window" aria-label="灵感桌面应用">
   <aside class="sidebar" aria-label="项目目录">
     <button type="button" class="project-heading" id="project-head" aria-label="选择项目根目录" title="选择项目根目录"><strong id="project-name"></strong><small id="project-root"></small></button>
@@ -83,7 +87,7 @@
         </section>
       </div>
     </div>
-    <footer><span id="path"></span><button type="button" id="external-note-check" class="btn external-note-check" hidden>比较磁盘版本</button><span id="font-feedback" role="status" hidden></span><span id="read-only-badge" class="read-only-badge" hidden>只读</span><span id="word-stats" hidden></span><span id="status" aria-live="polite"></span></footer>
+    <footer><button type="button" id="external-note-check" class="btn external-note-check" hidden>比较磁盘版本</button><span id="font-feedback" role="status" hidden></span><span id="read-only-badge" class="read-only-badge" hidden>只读</span><span id="word-stats" hidden></span><span id="status" aria-live="polite"></span></footer>
   </main>
 </div>
 <div id="format-menu" class="tree-menu format-menu" role="group" aria-label="Markdown 格式" hidden></div>

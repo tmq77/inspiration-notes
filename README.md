@@ -6,6 +6,8 @@ Windows 优先的离线 Markdown 桌面应用。一个项目对应一个真实�
 
 以下为实际构建后的界面，使用演示笔记。
 
+[单行标题栏与右下角状态](docs/screenshots/window-caption.webp)（Windows 布局的渲染截图，不含系统窗口按钮）
+
 ![编辑周末行记时，在右侧并排参考山间札记](docs/screenshots/side-reference.webp)
 
 [宽版纸页和浮动工具](docs/screenshots/space-theme.webp) · [在正文中直接编辑表格](docs/screenshots/visual-direct-edit.webp)

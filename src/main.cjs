@@ -1,5 +1,5 @@
-const {createNativeToolsMenu}=require('./native-tools-menu.cjs')
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, shell, clipboard } = require('electron')
+const {createNativeToolsMenu,toolsCaptionOptions}=require('./native-tools-menu.cjs')
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, protocol, shell, clipboard, systemPreferences } = require('electron')
 const {createLinkAwareMoves}=require('./link-aware-move.cjs')
 const {registerNoteShare}=require('./note-share.cjs')
 const {createNoteSnapshots}=require('./note-snapshots.cjs')
@@ -42,7 +42,10 @@ function serveLocal() {
   })
 }
 let win, workspace, vault, nativeTools, closeQuery, closePrompt, closeSeq=0, quitting=false
-const titleTheme=createWindowTitleTheme({nativeTheme,getWindow:()=>win})
+const captionOptions=toolsCaptionOptions(),captionOverlay=Boolean(captionOptions.titleBarOverlay)
+const titleTheme=createWindowTitleTheme({nativeTheme,getWindow:()=>win,overlay:captionOverlay,systemPalette:()=>{
+  return {color:systemPreferences.getColor('window'),symbolColor:systemPreferences.getColor('window-text')}
+}})
 const authorized = e => e.sender===win?.webContents && e.senderFrame?.url===trusted && e.senderFrame?.parent===null
 function handle(channel, fn) {
   ipcMain.handle('notes:'+channel,async (e,...args)=>{
@@ -91,7 +94,9 @@ function queryClosePrompt(w,prompt){
 function makeWindow() {
   let confirming=false,allowed=false
   const w=win=new BrowserWindow({title:'灵感',width:1260,height:820,minWidth:760,minHeight:540,backgroundColor:'#fffefa',icon:windowIcon,
-    autoHideMenuBar:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}})
+    ...captionOptions,autoHideMenuBar:false,
+    webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}})
+  titleTheme.refresh()
   nativeTools?.reset()
   w.webContents.on('did-start-loading',()=>{if(win===w)nativeTools?.reset()})
   installNoteWindowGuard(w.webContents)
@@ -147,8 +152,9 @@ else {
       Menu,getWindow:()=>win,canDispatch:w=>!w.webContents.isDestroyed()&&w.webContents.getURL()===trusted
     })
     handle('setNativeToolsAvailable',commands=>nativeTools.setAvailable(commands))
+    handle('openNativeTools',anchor=>nativeTools.popup(anchor))
     handle('setWindowTitleTheme',color=>titleTheme.set(color))
-    if(process.platform==='win32')nativeTheme.on('updated',titleTheme.refresh)
+    if(captionOverlay)nativeTheme.on('updated',titleTheme.refresh)
     serveLocal()
     workspace=new Workspace(path.join(app.getPath('userData'),'projects.json'))
     await workspace.load()

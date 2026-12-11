@@ -84,3 +84,21 @@ test('DWM failures do not leave a half-themed caption or interrupt the renderer'
   const missing=native().createWindowTitleTheme({platform:'win32',release:'10.0.22000',getWindow:()=>target,nativeTheme:{},loadDwm:()=>{throw Error('DLL unavailable')}})
   assert.equal(missing.set('#222222'),false)
 })
+
+test('title-bar overlay follows app colors without DWM, and follows OS colors in high contrast',()=>{
+  const updates=[]
+  const window={isDestroyed:()=>false,setTitleBarOverlay:palette=>updates.push(palette)}
+  const nativeTheme={shouldUseHighContrastColors:false,inForcedColorsMode:false}
+  const theme=native().createWindowTitleTheme({platform:'win32',release:'10.0.19045',overlay:true,
+    getWindow:()=>window,nativeTheme,systemPalette:()=>({color:'#FFFFFF',symbolColor:'#000080'}),
+    loadDwm:()=>{throw Error('must use the overlay')},
+  })
+  assert.equal(theme.set('#222222'),true)
+  assert.equal(theme.set('#222222'),true)
+  nativeTheme.inForcedColorsMode=true
+  assert.equal(theme.refresh(),true)
+  assert.equal(theme.set('#ddefee'),true)
+  nativeTheme.inForcedColorsMode=false
+  assert.equal(theme.refresh(),true)
+  assert.deepEqual(updates,[{color:'#222222',symbolColor:'#ffffff'},{color:'#FFFFFF',symbolColor:'#000080'},{color:'#ddefee',symbolColor:'#000000'}])
+})

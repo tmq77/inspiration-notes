@@ -1,4 +1,5 @@
 import './app-header.css'
+import './window-caption.css'
 import {mountNoteSnapshots} from './note-snapshots-ui.mjs'
 import { allowOnboarding, compareMarkdownLines } from './release-100-model.mjs'
 import { mountSideReference } from './side-reference.mjs'
@@ -463,7 +464,6 @@ function status(){
   $('project').disabled=$('open').disabled=busy||saving||Boolean(imagePending)
   observeDraft(project?.id,rel,draft)
   paintTabs();queueNativeToolsState()
-  $('path').textContent=rel?displayPath(project,rel):project?.root||'本地工作区';$('path').title=$('path').textContent
   $('export-note').disabled=!window.notes.exportDocument||!draft||busy||saving||Boolean(loading||failedOpen||exporting)
   $('save').disabled=!draft||busy||saving||loading||failedOpen||imagePending===draft||!dirty
   $('save-all').disabled=!project||busy||saving||Boolean(loading||failedOpen||imagePending)||!pending&&!tabs.dirty(project.id).length
@@ -506,7 +506,7 @@ function paintTabs(){
     const holder=node('div','paper-tab');holder.dataset.active=String(active)
     const open=node('button','tab-open');open.type='button';open.title=t.rel;open.dataset.tabId=t.id
     if(active)open.setAttribute('aria-current','page')
-    if(active)open.title=[project?.name,t.rel].filter(Boolean).join(' / ')
+    if(active)open.title=displayPath(project,t.rel)
     open.setAttribute('aria-label','打开笔记：'+t.rel+(dirty?'，未保存':''))
     const label=node('span','tab-name',name);if(active)label.id='doc-name'
     open.append(icon('file'),label)
@@ -2925,12 +2925,26 @@ function availableNativeTools(){
   return ids.concat('table-converter','screenshot-annotator')
 }
 let lastNativeControls=null,nativeControlsQueued=false
+const windowTools=$('window-tools')
+if(typeof window.notes.openNativeTools==='function'){
+  $('window-caption').hidden=false
+  windowTools.onclick=async()=>{
+    if(windowTools.getAttribute('aria-expanded')==='true'||!availableNativeTools().length)return
+    const {left} = windowTools.getBoundingClientRect()
+    const {bottom} = $('window-caption').getBoundingClientRect()
+    windowTools.setAttribute('aria-expanded','true')
+    try{await api('openNativeTools',{x:left,y:bottom})}
+    catch(error){notice(errorText(error))}
+    finally{windowTools.setAttribute('aria-expanded','false')}
+  }
+}
 function queueNativeToolsState(){
   if(nativeControlsQueued||!window.notes.setNativeToolsAvailable)return
   nativeControlsQueued=true
   queueMicrotask(()=>{
     nativeControlsQueued=false
     const next=availableNativeTools(),key=next.join(',')
+    windowTools.disabled=!next.length
     if(key===lastNativeControls)return
     lastNativeControls=key
     void window.notes.setNativeToolsAvailable(next).catch(()=>{if(lastNativeControls===key)lastNativeControls=null})

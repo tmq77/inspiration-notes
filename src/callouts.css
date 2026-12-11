@@ -49,3 +49,23 @@
 @media(forced-colors:active){
   .note-callout[data-note-callout]{--callout-ink:CanvasText;--callout-bg:Canvas;--ink:CanvasText;border:1px solid CanvasText;border-inline-start-width:4px}
 }
+
+/* Crepe puts its caret before the editable blocks. Lift the widget above
+   their paint layers (such as positioned callouts), not above toolbars. */
+.paper .milkdown .ProseMirror .prosemirror-virtual-cursor{
+  z-index:2;
+  border-radius:2px;
+}
+.paper .milkdown .ProseMirror .prosemirror-virtual-cursor:not(.prosemirror-virtual-cursor-left,.prosemirror-virtual-cursor-right){
+  border-left-width:3px;
+}
+.paper .milkdown .ProseMirror:not(.ProseMirror-focused) .prosemirror-virtual-cursor{visibility:hidden}
+.paper .milkdown .ProseMirror.ProseMirror-focused{
+  --prosemirror-virtual-cursor-color:color-mix(in oklab,var(--accent) 65%,var(--crepe-color-on-background));
+}
+@media(prefers-reduced-motion:reduce){
+  .paper .milkdown .ProseMirror-focused .prosemirror-virtual-cursor-animation{animation:none}
+}
+@media(forced-colors:active){
+  .paper .milkdown .ProseMirror.ProseMirror-focused{--prosemirror-virtual-cursor-color:Highlight}
+}

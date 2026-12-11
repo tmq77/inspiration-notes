@@ -1,6 +1,7 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron')
 const ask=(name,...args)=>ipcRenderer.invoke('notes:'+name,...args)
 contextBridge.exposeInMainWorld('notes',Object.freeze({
+  ...(process.platform==='win32'?{openNativeTools:anchor=>ask('openNativeTools',anchor)}:{}),
   setNativeToolsAvailable:commands=>ask('setNativeToolsAvailable',commands),
   onNativeTool:callback=>{ipcRenderer.on('notes:native-tool',(_event,command)=>callback(command))},
   setWindowTitleTheme:color=>ask('setWindowTitleTheme',color),

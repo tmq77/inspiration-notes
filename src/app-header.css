@@ -12,29 +12,32 @@
 .window>.sidebar>#tree{grid-row:3}
 .window>.sidebar>.sidefoot{grid-row:4}
 
-/* No third grid row: let the desk, paper or split divider reach the window edge.
-   Only a real action captures the pointer; all other metadata floats above the surface. */
+/* Keep metadata in a quiet desk corner, not a separate strip. The editor
+   reserves the same shallow area so note content never sits under the text. */
 .window>main{
-  --document-status-height:27px;
+  --document-status-height:26px;
   grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
 }
 .window>main>:is(.note-strip,#editor-stage){grid-column:1}
 .window>main>footer{
-  grid-area:2/1/3/2;align-self:end;position:relative;z-index:2;min-width:0;
+  grid-area:2/1/3/2;align-self:end;justify-self:end;position:relative;z-index:2;min-width:0;
+  max-width:calc(100% - var(--reference-dock-inline,0px) - 22px);
   inset-block-end:var(--reference-dock-block,0px);
-  margin-inline-end:var(--reference-dock-inline,0px);
-  min-height:var(--document-status-height);padding:0 15px 3px;gap:8px;
+  margin-inline-end:calc(var(--reference-dock-inline,0px) + 14px);
+  min-height:var(--document-status-height);padding:0 0 3px;gap:9px;justify-content:end;
   background:none;border:0;box-shadow:none;
   color:var(--status-ink,var(--muted));pointer-events:none;
 }
-.window>main>footer #path{flex:0 1 auto}
+.window>main>#editor-stage{background:var(--desk,var(--paper))}
+.window[data-project-backdrop]>main>#editor-stage,
+.window>main>#editor-stage:has(>.editor.source-only){background:transparent}
+.window>main>#editor-stage>.editor{padding-block-end:var(--document-status-height)}
+.window>main>footer #word-stats{margin:0}
 .window>main>footer #font-feedback{min-width:0;overflow:hidden;text-overflow:ellipsis;color:inherit}
 .window>main>footer #status:not([data-dirty=true]){color:inherit}
 .window>main>footer #read-only-badge{
   padding:0;border:0;background:none;color:inherit;font-weight:640;
 }
-.window>main>footer:has(#read-only-badge:not([hidden])) #read-only-badge{margin-inline-start:auto}
-.window>main>footer:has(#read-only-badge:not([hidden])) #word-stats{margin-inline-start:0}
 .window>main>footer #external-note-check{
   flex:none;pointer-events:auto;min-height:23px;padding:2px 2px;
   border:0;background:none;box-shadow:none;color:inherit;
@@ -45,7 +48,7 @@
 }
 .window>main>footer #external-note-check:focus-visible{outline:2px solid currentColor;outline-offset:1px}
 @media (min-width:1081px){
-  .window>main:has(>#editor-stage.has-outline:not(.has-side-reference))>footer{margin-inline-end:220px}
+  .window>main:has(>#editor-stage.has-outline:not(.has-side-reference))>footer{margin-inline-end:234px;max-width:calc(100% - 242px)}
 }
 @media (max-width:1080px){
   .window>main>#editor-stage.has-outline>.outline-panel{
@@ -62,11 +65,6 @@
   .window>main>footer #external-note-check{color:LinkText}
 }
 @media screen and (forced-colors:none){
-  /* Fade the scrolling surface, not the status overlay, so text never
-     sits on top of a visible document line and there is no colored strip. */
-  .window>main>#editor-stage>.editor{
-    mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - var(--document-status-height) - 8px),transparent calc(100% - var(--document-status-height) + 1px));
-  }
   .window:not([data-project-backdrop])>main>#editor-stage:has(>.editor[data-project-paper=dark]){
     background:#292c33;
   }

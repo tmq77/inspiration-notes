@@ -24,6 +24,36 @@ const dividerInput=$inputRule(()=>new InputRule(/^(?:---|___\s|\*\*\*\s)$/,(stat
   }
   return target?tr.setSelection(target):null
 }))
+// CSS margins between top-level blocks are outside the cell's editable DOM.
+function tableGapSelection(view,event){
+  if(event.target!==view.dom)return null
+  const {clientX:x,clientY:y}=event
+  for(const table of view.dom.querySelectorAll(':scope > .milkdown-table-block')){
+    const box=table.getBoundingClientRect()
+    if(y<box.top)break
+    if(!box.width||!box.height||x<box.left||x>box.right||y<box.bottom||y-box.bottom>48)continue
+    const next=table.nextElementSibling?.getBoundingClientRect()
+    if(next?.height&&y>=next.top)continue
+    const hint=view.posAtDOM(table,0)
+    const at=[hint,hint-1].find(pos=>pos>=0&&view.state.doc.nodeAt(pos)?.type.name==='table'&&view.nodeDOM(pos)===table)
+    if(at==null)continue
+    const end=at+view.state.doc.nodeAt(at).nodeSize
+    const selection=Selection.findFrom(view.state.doc.resolve(end),-1,true)
+    if(selection?.head>at&&selection.head<end)return selection
+  }
+  return null
+}
+
+function selectAtPointer(view,event,target){
+  if(!target)return false
+  event.preventDefault()
+  const pane=view.dom.closest('.pane'),top=pane?.scrollTop
+  view.dispatch(view.state.tr.setSelection(target))
+  view.focus()
+  if(pane&&pane.scrollTop!==top)pane.scrollTop=top
+  return true
+}
+
 const motion=$prose(()=>new Plugin({
   key,
   state:{
@@ -43,21 +73,14 @@ const motion=$prose(()=>new Plugin({
     decorations:state=>key.getState(state),
     handleDOMEvents:{
       mousedown(view,event){
+        if(event.button!==0||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||!view.editable)return false
         const divider=event.target.closest?.('hr')
-        if(event.button!==0||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||!view.editable||!divider||!view.dom.contains(divider))return false
+        if(!divider)return selectAtPointer(view,event,tableGapSelection(view,event))
+        if(!view.dom.contains(divider))return false
         const hint=view.posAtDOM(divider,0)
         const at=[hint,hint-1].find(pos=>pos>=0&&view.state.doc.nodeAt(pos)?.type.name==='hr'&&view.nodeDOM(pos)===divider)
         if(at==null)return false
-        // Let the editor place a local caret instead of delegating selection of the leaf to the browser.
-        event.preventDefault()
-        const target=Selection.findFrom(view.state.doc.resolve(at+1),1,true)??Selection.findFrom(view.state.doc.resolve(at),-1,true)
-        if(target){
-          const pane=view.dom.closest('.pane'),top=pane?.scrollTop
-          view.dispatch(view.state.tr.setSelection(target))
-          view.focus()
-          if(pane&&pane.scrollTop!==top)pane.scrollTop=top
-        }
-        return true
+        return selectAtPointer(view,event,Selection.findFrom(view.state.doc.resolve(at+1),1,true)??Selection.findFrom(view.state.doc.resolve(at),-1,true))
       },
       animationend(view,event){
         const current=effects.has(event.animationName)&&key.getState(view.state)?.find()[0]

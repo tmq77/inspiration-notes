@@ -18,7 +18,9 @@ const button=(text,click,className='btn')=>{
 function sourceText(record){return record.editor.state.doc.toString()}
 function visual(record,fn){return record.editor.editor.action(ctx=>fn(ctx.get(editorViewCtx)))}
 
-function capture({record,text},coords){
+function capture({record,text},point){
+  const coords=point?.coords
+  if(point&&point.record!==record)return null
   if(record.kind==='split'){
     const raw=sourceText(record)
     const editor=record.editor,doc=editor.state.doc
@@ -28,7 +30,9 @@ function capture({record,text},coords){
   if(record.kind==='visual'){
     return visual(record,view=>{
       const {doc,selection}=view.state,map=visualTextMap(doc)
-      const pos=coords?view.posAtCoords(coords)?.pos:selection.head
+      const element=point?.rowAnchor
+      if(element&&(!element.isConnected||!view.dom.contains(element)))return null
+      const pos=element?view.posAtDOM(element,0):coords?view.posAtCoords(coords)?.pos:selection.head
       const block=map.blocks.find(b=>b.from<=pos&&pos<=b.to)
       if(!block)return null
       const target=coords?block.from:pos
@@ -113,35 +117,50 @@ export function mountInNoteBookmarks({storage,api,editorRoot,blocked=()=>false,c
   const next=edgeButton('下一个书签','m6 10 6 6 6-6',()=>void move(1))
   rail.append(previous,listOnEdge,next)
   editorRoot?.parentElement?.append(rail)
-  const quick=edgeButton('添加页边书签','M6 4h12v16l-6-4-6 4z M9 9h6 M12 6v6',()=>void addAt(hoverCoordinates))
+  const quick=edgeButton('添加页边书签','M6 4h12v16l-6-4-6 4z M9 9h6 M12 6v6',()=>void addAt(hoverTarget))
   quick.classList.add('note-bookmark-quick');quick.hidden=true
   quick.onpointerdown=event=>event.preventDefault()
-  editorRoot?.parentElement?.append(quick)
-  let hoverCoordinates=null,hoverTimer
+  const stageElement=editorRoot?.parentElement
+  stageElement?.append(quick)
+  let hoverTarget=null
   function hideQuick(){
-    clearTimeout(hoverTimer);quick.hidden=true;hoverCoordinates=null
+    quick.hidden=true;hoverTarget=null
   }
-  // The reference pane (and other layout changes) can move the editor edge
-  // without moving the pointer. Discard a hover position from the old layout.
+  // A table cell is not a right page edge. Keep one anchor for the row, and
+  // keep the button reachable across the whitespace between text and the margin.
   if(editorRoot&&typeof ResizeObserver==='function')new ResizeObserver(hideQuick).observe(editorRoot)
-  editorRoot?.addEventListener('pointermove',event=>{
-    const current=context(),block=event.target.closest?.('.ProseMirror p,.cm-line')
-    if(!block||!current?.record||current.record.manual||blocked()||!editorRoot.contains(block)){
+  stageElement?.addEventListener('pointermove',event=>{
+    const {clientX:x,clientY:y,target}=event,current=context()
+    if(quick.contains(target))return
+    if(!current?.record||current.record.manual||blocked()||event.pointerType==='touch'){
       hideQuick();return
     }
-    const box=block.getBoundingClientRect(),stage=editorRoot.parentElement.getBoundingClientRect(),editor=editorRoot.getBoundingClientRect()
-    if(box.width<12||box.height<10||event.pointerType==='touch')return
-    clearTimeout(hoverTimer)
-    hoverCoordinates={left:Math.max(box.left+2,Math.min(event.clientX,box.right-2)),top:event.clientY}
-    quick.style.left=Math.max(4,Math.min(editor.right-stage.left-30,box.right-stage.left+3))+'px'
-    quick.style.top=Math.max(4,box.top-stage.top-4)+'px'
+    const row=target.closest?.('.ProseMirror tr')
+    const block=target.closest?.('.ProseMirror p,.cm-line')
+    const region=row||block
+    if(!region||!editorRoot.contains(region)){
+      const bounds=hoverTarget?.record===current.record&&hoverTarget.bounds
+      if(!bounds||x<bounds.left||x>bounds.right||y<bounds.top||y>bounds.bottom)hideQuick()
+      return
+    }
+    const pane=region.closest('.pane')
+    if(!pane){hideQuick();return}
+    const box=region.getBoundingClientRect(),clip=pane.getBoundingClientRect(),stage=stageElement.getBoundingClientRect()
+    if(box.width<12||box.height<10){hideQuick();return}
+    const rowCell=row&&(Array.from(row.cells).find(cell=>cell.textContent.trim())||row.cells[0])
+    const rowAnchor=rowCell&&(rowCell.querySelector('p')||rowCell)
+    if(row&&!rowAnchor){hideQuick();return}
+    const width=28
+    const left=Math.max(clip.left+4,Math.min(clip.left+pane.clientWidth-width-4,box.right+4))
+    const top=Math.max(clip.top+4,Math.min(clip.bottom-width-4,row?(box.top+box.bottom-width)/2:box.top-4))
+    hoverTarget={record:current.record,rowAnchor,
+      coords:{left:Math.max(box.left+2,Math.min(x,box.right-2)),top:y},
+      bounds:{left:box.left,right:left+width,top:Math.min(box.top,top),bottom:Math.max(box.bottom,top+width)}}
+    quick.style.left=left-stage.left-stageElement.clientLeft+'px'
+    quick.style.top=top-stage.top-stageElement.clientTop+'px'
     quick.hidden=false
   })
-  editorRoot?.addEventListener('pointerleave',()=>{
-    clearTimeout(hoverTimer);hoverTimer=setTimeout(hideQuick,220)
-  })
-  quick.addEventListener('pointerenter',()=>clearTimeout(hoverTimer))
-  quick.addEventListener('pointerleave',()=>{if(quick!==document.activeElement)hideQuick()})
+  stageElement?.addEventListener('pointerleave',hideQuick)
   editorRoot?.addEventListener('scroll',hideQuick,true)
   window.addEventListener('keydown',event=>{
     if(event.defaultPrevented||event.repeat||event.isComposing||!event.altKey||!event.shiftKey||event.ctrlKey||event.metaKey||blocked())return
@@ -154,11 +173,11 @@ export function mountInNoteBookmarks({storage,api,editorRoot,blocked=()=>false,c
       event.preventDefault();void addAt(null)
     }
   })
-  async function addAt(coords){
+  async function addAt(point){
     if(writePending||blocked()||dialog.open)return
     const current=context()
     if(!current?.record||!current.file)return
-    const captured=capture(current,coords)
+    const captured=capture(current,point)
     if(!captured?.anchor)return
     const name=(captured.anchor.after.split(/\r?\n/,1)[0].trim()||captured.anchor.before.trim()||'书签').slice(0,60)
     writePending=true
@@ -213,7 +232,7 @@ export function mountInNoteBookmarks({storage,api,editorRoot,blocked=()=>false,c
       return
     }
     if(!force&&same(readScope,current))return
-    activeId=null;readScope=current
+    hideQuick();activeId=null;readScope=current
     const ticket=++readId
     paintEdge([])
     void store.load(current.project,current.file).then(result=>{

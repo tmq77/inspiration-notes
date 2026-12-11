@@ -234,8 +234,6 @@ main>footer{grid-row:3}
   .paper-tab{max-width:195px}
 }
 
-.cm-editor .cm-cursor,.cm-editor .cm-dropCursor{border-left-color:var(--focus)}
-.cm-editor .cm-content{caret-color:var(--focus)}
 .editor .cm-editor .cm-selectionLayer .cm-selectionBackground{background:var(--active)}
 .editor .cm-editor .cm-selectionMatch{background:var(--badge)}
 ::selection{background:var(--active);color:var(--ink)}

@@ -16,11 +16,10 @@ export const codePaperTheme=[
   EditorView.theme({
     '&':{backgroundColor:'var(--code-surface)',color:'var(--code-ink)',lineHeight:'1.58'},
     '&.cm-focused':{outline:'none'},
-    '.cm-content':{caretColor:'var(--focus)',padding:'9px 0 11px'},
+    '.cm-content':{padding:'9px 0 11px'},
     '.cm-line':{padding:'0 13px'},
     '.cm-gutters':{backgroundColor:'var(--code-surface)',color:'var(--code-muted)',borderRight:'1px solid var(--code-edge)'},
     '.cm-activeLine, .cm-activeLineGutter':{backgroundColor:'var(--code-current)'},
-    '.cm-cursor, .cm-dropCursor':{borderLeftColor:'var(--focus)'},
     '& .cm-selectionBackground, &.cm-focused .cm-selectionBackground, & .cm-content ::selection':{backgroundColor:'var(--code-selection)'},
     '.cm-foldPlaceholder':{backgroundColor:'var(--code-current)',color:'var(--code-ink)',borderColor:'var(--code-edge)'},
     '.cm-panels, .cm-tooltip':{backgroundColor:'var(--code-surface)',color:'var(--code-ink)'}

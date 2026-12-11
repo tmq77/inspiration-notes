@@ -1,0 +1,43 @@
+/* One accent across the app, with project-paper contrast where applicable. */
+:root,.editor[data-project-paper]{
+  --writing-caret:color-mix(in oklab,var(--accent) 65%,var(--ink));
+  --writing-caret-width:3px;
+  --writing-caret-radius:2px;
+}
+
+/* Native fields retain their own caret geometry and input method support. */
+:where(input,textarea){
+  caret-color:var(--writing-caret);
+  caret-shape:bar;
+}
+
+/* Crepe inserts its caret before the editable blocks. Keep it above callout
+   backgrounds, but below toolbars; preserve its inline mark-side indicators. */
+.paper .milkdown .ProseMirror .prosemirror-virtual-cursor{
+  z-index:2;
+  border-radius:var(--writing-caret-radius);
+}
+.paper .milkdown .ProseMirror .prosemirror-virtual-cursor:not(.prosemirror-virtual-cursor-left,.prosemirror-virtual-cursor-right){
+  border-left-width:var(--writing-caret-width);
+}
+.paper .milkdown .ProseMirror:not(.ProseMirror-focused) .prosemirror-virtual-cursor{visibility:hidden}
+.paper .milkdown .ProseMirror.ProseMirror-focused{--prosemirror-virtual-cursor-color:var(--writing-caret)}
+
+/* CodeMirror draws the caret for both source modes and embedded code blocks. */
+.cm-editor .cm-cursor{
+  border-left-width:var(--writing-caret-width);
+  border-left-color:var(--writing-caret);
+  border-radius:var(--writing-caret-radius);
+  margin-left:calc(var(--writing-caret-width) / -2);
+}
+.cm-editor .cm-dropCursor{border-left-color:var(--writing-caret)}
+
+@media(prefers-reduced-motion:reduce){
+  :where(input,textarea){caret-animation:manual}
+  .paper .milkdown .ProseMirror-focused .prosemirror-virtual-cursor-animation{animation:none}
+  /* CodeMirror restarts blinking by writing the animation name inline. */
+  .cm-editor.cm-focused>.cm-scroller>.cm-cursorLayer{animation-name:none!important}
+}
+@media(forced-colors:active){
+  :root,.editor[data-project-paper]{--writing-caret:Highlight}
+}

@@ -6,6 +6,15 @@ test('正文与无选择区不出现不能用的格式操作',()=>{
  assert.deepEqual(ids(menu.editorContextRows({selected:false})),['paste'])
  assert.deepEqual(ids(menu.editorContextRows({selected:true,format:true,link:true,highlight:true})),['cut','copy','paste','bold','highlight','link','table','embed-note','note-stamp','formula-builder','extract-note','append-note'])
 })
+test('选区的拆分、追加归入整理内容，空选区、表格与代码不出现空分组',()=>{
+ const groups=menu.editorContextRows({selected:true,format:true,link:true,highlight:true})
+ assert.deepEqual(groups.map(group=>group.label),['剪贴板','格式','插入','整理内容'])
+ assert.deepEqual(ids(groups.filter(group=>group.label==='整理内容')),['extract-note','append-note'])
+ for(const state of [{format:true},{selected:true,format:true,table:{}},{selected:true,code:true}]){
+   const other=menu.editorContextRows(state)
+   assert.ok(other.every(group=>group.items.length>0&&group.label!=='整理内容'))
+ }
+})
 test('代码区不给格式；表格只出有效的表操作',()=>{
  assert.deepEqual(ids(menu.editorContextRows({selected:true,code:true})),['cut','copy','paste','code-copy','code-language','code-lines'])
  assert.deepEqual(ids(menu.editorContextRows({table:{rowDelete:false,columnDelete:true}})),['paste','table/row-add','table/column-add','table/column-delete'])

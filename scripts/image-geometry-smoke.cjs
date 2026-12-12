@@ -1,4 +1,4 @@
-const {showNoteTools}=require('./note-tools-test.cjs')
+const {showNoteTools,showEditorModes}=require('./note-tools-test.cjs')
 const {chromium}=require('playwright')
 const {createServer}=require('node:http')
 const {Workspace}=require('../src/workspace.cjs')
@@ -60,7 +60,8 @@ const assert=require('node:assert/strict')
     for(const mode of ['visual','split']){
       const file=mode==='visual'?'视觉.md':'双栏.md'
       await select(file)
-      if(await page.locator('#'+mode).getAttribute('aria-pressed')!=='true')await page.locator('#'+mode).click()
+      if(mode==='visual'){await showEditorModes(page);await page.locator('#visual').click()}
+      else if(await page.locator('#split').getAttribute('aria-pressed')!=='true')await page.locator('#split').click()
       const surface=mode==='visual'?'.ProseMirror':'#preview'
       const dropFrom=mode==='visual'?'.ProseMirror':'#source-pane .cm-content'
       const target=page.locator(dropFrom).getByText('起点',{exact:true})

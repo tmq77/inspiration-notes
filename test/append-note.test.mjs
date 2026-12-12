@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,readFile,writeFile,mkdir,rm} from 'node:fs/promises'
+import {mkdtemp,readFile,writeFile,mkdir,rm,rename} from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {Workspace} from '../src/workspace.cjs'
@@ -33,8 +33,13 @@ test('append checks raw optimistic version and preserves BOM and mixed line-endi
     const file=path.join(root,'目标.md'),original=Buffer.from('\ufeff旧首行\r\n第二行\n尾巴')
     await writeFile(file,original);await writeFile(path.join(root,'来源.md'),'原文')
     const ws=new Workspace(path.join(temp,'projects.json')),project=await ws.add(root)
+    const old=await ws.read(project.id,'目标.md')
+    await rename(file,path.join(root,'原稿.md'))
+    await writeFile(file,original)
+    await assert.rejects(appendNoteToFile(ws,{id:project.id,source:'来源.md',target:'目标.md',base:old.version,identity:old.identity,suffix:'摘录'}),{code:'CONFLICT'})
     const snap=await ws.read(project.id,'目标.md')
-    const result=await appendNoteToFile(ws,{id:project.id,source:'来源.md',target:'目标.md',base:snap.version,suffix:'\n\n> 摘自：[来源](./来源.md)\n\n摘录\n'})
+    const result=await appendNoteToFile(ws,{id:project.id,source:'来源.md',target:'目标.md',base:snap.version,identity:snap.identity,suffix:'\n\n> 摘自：[来源](./来源.md)\n\n摘录\n'})
+    assert.equal(result.identity,(await ws.read(project.id,'目标.md')).identity)
     assert.notEqual(result.version,snap.version)
     assert.deepEqual((await readFile(file)).subarray(0,original.length),original)
     await assert.rejects(appendNoteToFile(ws,{id:project.id,source:'来源.md',target:'目标.md',base:snap.version,suffix:'\n\n新内容\n'}),{code:'CONFLICT'})

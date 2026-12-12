@@ -11,6 +11,7 @@ const {registerNoteReader}=require('./note-reader.cjs')
 const {registerExternalNoteRefresh}=require('./external-note-refresh.cjs')
 const { pathToFileURL } = require('node:url')
 const { DraftVault,registerDraftActions } = require('./draft-vault.cjs')
+const {registerQuickDrafts}=require('./quick-drafts.cjs')
 const { registerNavigationActions } = require('./reveal.cjs')
 const { registerNoteTagActions } = require('./note-tags-ipc.cjs')
 const {writeRichClipboard}=require('./rich-copy.cjs')
@@ -157,14 +158,14 @@ else {
     if(captionOverlay)nativeTheme.on('updated',titleTheme.refresh)
     serveLocal()
     workspace=new Workspace(path.join(app.getPath('userData'),'projects.json'))
-    await workspace.load()
+    const registryWarning=await workspace.load()
     registerProjectAppearance(handle,{workspace})
     registerPortableBookmarks(handle,{workspace})
     registerNoteCollections(handle,{workspace})
     registerNoteProperties(handle,{workspace})
     handle('appendNote',request=>appendNoteToFile(workspace,request))
     vault=new DraftVault(path.join(app.getPath('userData'),'draft-recovery-v1'),id=>workspace.projects().some(p=>p.id===id))
-    registerDraftActions(handle,vault)
+    registerQuickDrafts(handle,{workspace,dir:path.join(app.getPath('userData'),'quick-drafts-v1')})
     handle('projects',()=>workspace.projects())
     const moves=createLinkAwareMoves(workspace,{drafts:()=>vault.list()})
     handle('moveLinksPreview',r=>moves.preview(r))
@@ -179,8 +180,9 @@ else {
     })
     handle('projectRelinkCommit',(id,token)=>relink.commit(id,token))
     handle('open',async purpose=>{
-      const intake=purpose==='intake'
-      const picked=await dialog.showOpenDialog(win,{properties:intake?['openDirectory','createDirectory']:['openDirectory'],title:intake?'选择或新建收录目标文件夹':'打开文件夹作为项目'})
+      const intake=purpose==='intake',firstNote=purpose==='first-note'
+      const title=firstNote?'为第一篇笔记选择或新建文件夹':intake?'选择或新建收录目标文件夹':'打开文件夹作为项目'
+      const picked=await dialog.showOpenDialog(win,{properties:intake||firstNote?['openDirectory','createDirectory']:['openDirectory'],title})
       return picked.canceled?null:workspace.add(picked.filePaths[0])
     })
     registerNavigationActions(handle,{workspace,shell,clipboard})
@@ -200,6 +202,7 @@ else {
       const picked=await dialog.showSaveDialog(win,options)
       return picked.canceled?null:picked.filePath
     }
+    registerDraftActions(handle,vault,{saveArchive:savePath,privateRoot:app.getPath('userData')})
     registerNoteShare(handle,{workspace,saveArchive:savePath,privateRoot:app.getPath('userData')})
     const intake=registerNoteIntake(handle,{workspace,pickSources:async kind=>{
       const folders=kind==='folders'
@@ -250,6 +253,7 @@ else {
     app.on('before-quit',()=>{quitting=true})
     workspaceReady=true
     makeWindow()
+    if(registryWarning)void dialog.showMessageBox(win,{type:'warning',message:registryWarning})
     app.on('activate',()=>{if(!win)makeWindow()})
   }).catch(()=>{dialog.showErrorBox('灵感无法启动','无法读取本地配置。请检查应用数据目录权限。');app.quit()})
   app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()})

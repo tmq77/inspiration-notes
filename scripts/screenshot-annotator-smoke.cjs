@@ -1,4 +1,5 @@
 const {showNoteTools}=require('./note-tools-test.cjs')
+const {attachNativeTools,invokeNativeTool}=require('./native-tools-test.cjs')
 const { chromium }=require('playwright')
 const assert=require('node:assert/strict')
 const path=require('node:path')
@@ -40,11 +41,9 @@ async function main(){
     await page.addInitScript(()=>{
       window.notes=Object.fromEntries(['projects','list','read','save','image','notePaths','copyPlotImage'].map(k=>[k,(...args)=>window.shotBridge(k,args)]))
     })
+    await attachNativeTools(page)
     await page.goto('http://127.0.0.1:'+server.address().port)
-    const openShot=async()=>{
-      await page.getByRole('button',{name:'工具',exact:true}).click()
-      await page.getByRole('button',{name:'截图标注',exact:true}).click()
-    }
+    const openShot=()=>invokeNativeTool(page,'screenshot-annotator')
     await openShot()
     await page.evaluate(async()=>{
       const img=document.createElement('canvas')

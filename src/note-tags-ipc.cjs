@@ -67,7 +67,7 @@ function registerNoteTagActions(handle,{workspace}) {
   handle('noteTagHeads', async id=>{
     if(active.has(id)) return active.get(id)
     const run=async()=>{
-      const {paths,truncated:limited}=await workspace.notePaths(id)
+      const {paths,truncated:limited}=await workspace.notePaths(id,{cached:true,maxNotes:6000})
       const entries=[]
       let truncated=limited, total=0
       for(let i=0;i<paths.length;i+=8) {

@@ -1,5 +1,5 @@
 export function createVisualSyncQueue({
-  current,write,blocked=()=>false,now=Date.now,
+  current,write,onError=()=>{},blocked=()=>false,now=Date.now,
   schedule=setTimeout,cancel=clearTimeout,delay=240,maxDelay=900
 }){
   let pending=null,timer=null
@@ -13,9 +13,16 @@ export function createVisualSyncQueue({
     if(blocked())return false
     const record=current()
     cancelPending()
-    if(!record)return false
-    write(record)
-    return true
+    if(!record)return true
+    try{
+      write(record)
+      return true
+    }catch(error){
+      // Keep the editor dirty. Retry only on a new edit or an explicit flush.
+      pending={record,started:now()}
+      onError(record,error)
+      return false
+    }
   }
   function arm(){
     stopTimer()

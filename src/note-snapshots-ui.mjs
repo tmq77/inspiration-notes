@@ -191,5 +191,5 @@ export function mountNoteSnapshots({api,onRestored=()=>{},canCreate=()=>true}){
     if(modal.open)return
     scope=null;rows=[];active=null;base=null;savedLines.replaceChildren();currentLines.replaceChildren()
   })
-  return {open,isOpen:()=>modal.open}
+  return {open,isOpen:()=>modal.open,working:()=>working}
 }

@@ -51,11 +51,22 @@ test('history persists bounded opaque capabilities, reports missing notes and de
 test('drops and relative reads reject symlink redirects and non-Markdown paths',async t=>{
   const f=await fixture(t)
   const doc=await f.reader.open(f.file)
-  const alias=path.join(f.folder,'external.md')
-  await fs.symlink(path.join(f.root,'private.md'),alias)
-  await assert.rejects(f.reader.open(alias),{code:'INVALID'})
-  await assert.rejects(f.reader.follow(doc.id,'external.md'),{code:'INVALID'})
   await assert.rejects(f.reader.open(path.join(f.folder,'assets','sample.png')),{code:'INVALID'})
+  const outside=path.join(f.root,'other')
+  await fs.mkdir(outside)
+  await fs.writeFile(path.join(outside,'private.md'),'private')
+  await fs.symlink(outside,path.join(f.folder,'redirect'),'junction')
+  await assert.rejects(f.reader.follow(doc.id,'redirect/private.md'),{code:'INVALID'})
+  await t.test('a direct file symlink cannot be opened or followed',async child=>{
+    const alias=path.join(f.folder,'external.md')
+    try{await fs.symlink(path.join(f.root,'private.md'),alias)}
+    catch(error){
+      if(process.platform==='win32'&&error.code==='EPERM')return child.skip('Windows file symlink privilege unavailable')
+      throw error
+    }
+    await assert.rejects(f.reader.open(alias),{code:'INVALID'})
+    await assert.rejects(f.reader.follow(doc.id,'external.md'),{code:'INVALID'})
+  })
 })
 test('picker cancellation is benign and a registered reader only looks up known IDs',async t=>{
   const f=await fixture(t)

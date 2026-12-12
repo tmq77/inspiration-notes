@@ -12,6 +12,7 @@ main:has(>#editor-stage.has-side-reference) { --reference-dock-inline: clamp(260
 #editor-stage.has-side-reference:has(.outline-panel:not([hidden])) > .note-bookmark-edge { inset-inline-end: calc(var(--reference-width) + 230px); }
 #editor-stage > .side-reference:not([hidden]) {
   display: grid;
+  container: side-reference / inline-size;
   grid-column: 2;
   grid-row: 1;
   grid-template-rows: auto minmax(0, 1fr);
@@ -22,13 +23,14 @@ main:has(>#editor-stage.has-side-reference) { --reference-dock-inline: clamp(260
 }
 .side-reference-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 9px; align-items: center; min-height: 51px; padding: 6px 11px 6px 16px; background: var(--wash); border-bottom: 1px solid var(--line); }
 .side-reference-identity { min-width: 0; }
-.side-reference-kicker { margin: 0 0 1px; color: var(--muted); font-size: 10px; font-weight: 620; line-height: 1.4; }
+.side-reference-kicker { margin: 0 0 1px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.side-reference-kicker.has-draft { color: var(--accent); font-weight: 600; }
 .side-reference-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: 13px; font-weight: 680; line-height: 1.4; }
 .side-reference-badge { padding: 2px 7px; border-radius: 6px; background: var(--active); color: var(--accent); font-size: 10px; font-weight: 650; }
 .side-reference-close { display: grid; place-items: center; width: 29px; height: 29px; padding: 3px; color: var(--muted); }
 .side-reference-close:is(:hover, :focus-visible) { color: var(--ink); background: var(--active); }
 .side-reference-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.side-reference-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; background: var(--paper); }
+.side-reference-scroll { overflow: auto; overflow-anchor: none; min-height: 0; overscroll-behavior: contain; background: var(--paper); }
 .side-reference-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 #editor-stage .side-reference-paper { min-height: 100%; width: 100%; max-width: none; padding: 21px clamp(15px, 2vw, 26px) 36px; font-size: calc(var(--note-size, 16px) * .92); }
 #editor-stage .side-reference-paper h1 { font-size: 29px; margin-block-end: 15px; }
@@ -39,6 +41,16 @@ main:has(>#editor-stage.has-side-reference) { --reference-dock-inline: clamp(260
 #editor-stage .side-reference-paper table { display: block; overflow-x: auto; }
 .side-reference-status { margin: 0; padding: 18px 16px; color: var(--muted); font-size: 13px; }
 .side-reference-paper .side-reference-status { padding: 0; }
+
+/* A stacked pane spans the editor instead of the 405px sidebar. */
+@container side-reference (min-width: 410px) {
+  .side-reference-head { min-height: 37px; padding-block: 3px; }
+  .side-reference-identity { display: flex; align-items: baseline; gap: 10px; }
+  .side-reference-title { order: -1; }
+  .side-reference-kicker { flex: none; margin: 0; }
+  #editor-stage .side-reference-paper { padding-block: 10px 20px; }
+  #editor-stage .side-reference-paper > .side-reference-duplicate { display: none; }
+}
 
 @media (max-width: 1080px) {
   main:has(>#editor-stage.has-side-reference) { --reference-dock-inline: 0px; --reference-dock-block: 36.4%; }

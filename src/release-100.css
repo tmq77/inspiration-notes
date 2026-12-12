@@ -1,9 +1,138 @@
-.empty-state.release-welcome{width:min(560px,100%);max-width:560px}
-.release-welcome-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;margin-top:10px}
-.release-welcome-card{display:grid;justify-items:start;text-align:left;gap:7px;padding:15px 16px;border:1px solid var(--line);border-radius:13px;background:var(--wash);color:inherit;cursor:pointer}
-.release-welcome-card svg{width:20px;height:20px;color:var(--accent)}
-.release-welcome-card:hover,.release-welcome-card:focus-visible{border-color:var(--accent)}
-.release-welcome-card small{color:var(--muted);line-height:1.5}
+/* Keep Settings and the project menu within reach on first launch. If there
+   are recoverable drafts, preserve the entire sidebar and its recovery entry. */
+.window:has(.release-welcome):has(#recovery-open[hidden]) > main{grid-column:1/-1}
+.window:has(.release-welcome):has(#recovery-open[hidden]) > .sidebar{
+  align-self:end;z-index:2;background:none;border:0
+}
+.window:has(.release-welcome):has(#recovery-open[hidden]) > .sidebar > :is(.project-header,#tree){display:none}
+.editor:has(>.empty-state){overflow:auto}
+.editor:has(>.release-welcome){
+  background:radial-gradient(ellipse 490px 380px at 50% 43%,color-mix(in srgb,var(--paper) 65%,transparent),transparent)
+}
+.editor>.empty-state{align-self:safe center;gap:11px}
+.empty-state.release-welcome{width:min(584px,100%);max-width:none;gap:12px;container-type:inline-size}
+
+/* Folded cover with two ruled sheets behind it. Size all details with the cover. */
+.welcome-paper{
+  font-size:56px;width:1em;height:1.22em;margin:.2em 0 .24em;
+  display:grid;isolation:isolate;position:relative;pointer-events:none;
+  --crease:color-mix(in srgb,var(--paper) 73%,var(--accent));
+  --ruling:color-mix(in srgb,var(--brand-mid) 22%,transparent)
+}
+.release-welcome .welcome-paper{font-size:74px}
+.welcome-paper::before,.welcome-paper::after{
+  content:"";position:absolute;inset:.11em .025em .01em;z-index:-1;
+  border-radius:.09em;transform-origin:50% 93%;
+  background:repeating-linear-gradient(transparent 0 .122em,var(--ruling) .122em calc(.122em + 1px))
+    center / 80% 80% no-repeat var(--paper);
+  box-shadow:0 0 0 1px var(--ruling),0 5px 9px color-mix(in srgb,var(--accent) 8%,transparent)
+}
+.welcome-paper::before{
+  transform:translateX(-12%) rotate(-18deg);
+  background-color:color-mix(in srgb,var(--paper) 86%,var(--brand-mid))
+}
+.welcome-paper::after{transform:translateX(12%) rotate(16deg)}
+.welcome-cover{
+  display:grid;place-items:center;position:relative;
+  color:var(--on-accent);filter:drop-shadow(0 .08em .09em color-mix(in srgb,var(--accent-strong) 24%,transparent))
+}
+.welcome-cover::before{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:.1em;
+  clip-path:polygon(0 0,72% 0,100% .28em,100% 100%,0 100%);
+  background:linear-gradient(145deg,var(--brand-mid),var(--accent) 52%,var(--accent-strong))
+}
+.welcome-cover::after{
+  content:"";position:absolute;inset:0 0 auto auto;width:.28em;height:.28em;
+  border-radius:0 0 0 .055em;background:var(--crease);
+  clip-path:polygon(0 0,100% 100%,0 100%)
+}
+.welcome-paper .icon{width:.55em;height:.55em;fill:currentColor;stroke:none}
+.welcome-paper .welcome-glint{
+  position:absolute;right:-.42em;top:-.06em;width:.22em;height:.22em;color:var(--brand-mid)
+}
+.empty-state:not(.release-welcome) .welcome-cover::before{background:var(--paper)}
+.empty-state:not(.release-welcome) .welcome-cover{color:var(--accent)}
+
+.editor>.empty-state h2{font-size:22px;font-weight:700;letter-spacing:.015em;line-height:1.35}
+.empty-state.release-welcome h2{font-size:clamp(25px,2.3vw,30px)}
+.editor>.empty-state p{line-height:1.7;text-wrap:balance}
+.empty-state .start-note{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:10px 17px;border-radius:10px;font-size:14px;font-weight:600;
+  --button-highlight:color-mix(in srgb,currentColor 16%,transparent);
+  --button-shadow:color-mix(in srgb,var(--accent) 12%,transparent);
+  box-shadow:inset 0 1px 0 var(--button-highlight),0 2px 4px var(--button-shadow),0 5px 14px var(--button-shadow)
+}
+.start-note kbd{
+  margin-inline-start:8px;padding:1px 6px;border:1px solid color-mix(in srgb,currentColor 24%,transparent);
+  background:color-mix(in srgb,currentColor 8%,transparent);
+  border-radius:5px;font-family:inherit;font-size:12px;font-weight:500;line-height:1.45
+}
+.release-welcome-actions{display:flex;justify-content:center;gap:14px;width:100%;margin-top:24px}
+.release-welcome-card{
+  flex:1;max-width:265px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  gap:3px 10px;align-items:center;text-align:left;padding:15px;
+  border:1px solid var(--line);border-radius:13px;background:var(--paper);color:inherit;
+  box-shadow:0 2px 4px color-mix(in srgb,var(--shadow) 20%,transparent)
+}
+.release-welcome-card .icon{grid-row:1/3;width:36px;height:36px;padding:7px;color:var(--accent);background:var(--active);border-radius:10px}
+.release-welcome-card .welcome-arrow{grid-column:3;width:15px;height:15px;padding:0;background:none;color:var(--muted)}
+.release-welcome-card:is(:hover,:focus-visible){background:var(--raised);border-color:var(--brand-mid)}
+.release-welcome-card strong{font-weight:620}
+.release-welcome-card small{font-size:12px;color:var(--muted);line-height:1.5}
+
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  .editor>.empty-state{
+    --settle:var(--motion-settle,180ms) var(--ease-out,cubic-bezier(.2,.75,.25,1));
+    --quick:var(--motion-fast,120ms) var(--ease-out,cubic-bezier(.2,.75,.25,1));
+    transition:opacity var(--settle),translate var(--settle)
+  }
+  .welcome-paper::before,.welcome-paper::after,.welcome-paper .icon,.release-welcome-card .icon{
+    transition:transform var(--settle)
+  }
+  .empty-state button{
+    transition:transform var(--quick),background-color var(--quick),border-color var(--quick),box-shadow var(--settle)
+  }
+  .empty-state button:not(:disabled):hover{transform:translateY(-1px)}
+  .empty-state button:not(:disabled):active{transform:translateY(0) scale(.985)}
+  .empty-state .start-note:not(:disabled):hover{
+    box-shadow:inset 0 1px 0 var(--button-highlight),0 4px 6px var(--button-shadow),0 8px 18px var(--button-shadow)
+  }
+  .release-welcome-card:is(:hover,:focus-visible) .welcome-arrow{transform:translateX(2px)}
+  .empty-state:has(.start-note:is(:hover,:focus-visible)) .welcome-paper::before{transform:translateX(-15%) rotate(-21deg)}
+  .empty-state:has(.start-note:is(:hover,:focus-visible)) .welcome-paper::after{transform:translateX(15%) rotate(19deg)}
+  .empty-state:has(.start-note:is(:hover,:focus-visible)) .welcome-glint{transform:translate(1px,-2px) scale(1.15)}
+  @starting-style{
+    .editor>.empty-state{opacity:0;translate:0 5px}
+    .welcome-paper::before,.welcome-paper::after{transform:none}
+    .welcome-paper .icon{transform:scale(.8)}
+  }
+}
+@media(max-height:620px){
+  .empty-state.release-welcome{gap:9px}
+  .release-welcome .welcome-paper{font-size:56px;margin-block:7px}
+  .release-welcome-actions{margin-top:13px}
+}
+@media(max-height:500px){
+  .empty-state.release-welcome{padding-block:10px 52px}
+  .editor:has(>.release-welcome){scroll-padding-block-end:74px}
+}
+@container(max-width:530px){
+  .release-welcome-card{grid-template-columns:auto minmax(0,1fr);padding:13px 12px}
+  .release-welcome-card .welcome-arrow{display:none}
+}
+@container(max-width:444px){
+  .release-welcome-actions{flex-direction:column;align-items:center;gap:9px}
+  .release-welcome-card{width:100%}
+}
+@media(forced-colors:active){
+  .welcome-paper::before,.welcome-paper::after,.welcome-cover::after{display:none}
+  .welcome-cover{filter:none}
+  .welcome-cover::before{border:2px solid CanvasText;clip-path:none}
+  .welcome-paper .icon{fill:CanvasText}
+  .empty-state button .icon{color:ButtonText;background:none}
+  .empty-state button:focus-visible{outline:2px solid Highlight;outline-offset:3px}
+}
 .root-relink{display:block;margin-top:9px}
 .release-dialog{width:min(570px,calc(100vw - 28px))}
 .release-dialog .actions{justify-content:flex-end}
@@ -19,4 +148,3 @@
 .conflict-compare pre span[data-line]::before{content:attr(data-line);position:absolute;left:1px;width:31px;color:var(--muted);text-align:right;user-select:none}
 #compare-disk .release-diff-changed{background:color-mix(in srgb,#db6476 23%,transparent);border-inline-start:2px solid #db6476}
 #compare-mine .release-diff-changed{background:color-mix(in srgb,#4ca180 23%,transparent);border-inline-start:2px solid #4ca180}
-@media(max-width:660px){.release-welcome-actions{grid-template-columns:1fr}}

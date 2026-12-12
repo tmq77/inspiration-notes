@@ -3,7 +3,7 @@ import {$nodeSchema,$prose,$remark} from '@milkdown/kit/utils'
 import {Plugin,PluginKey} from '@milkdown/kit/prose/state'
 import {trackProtectedBlocks,mapProtectedBlocks} from './visual-protected-transactions.mjs'
 
-export function installVisualProtectedEditor(crepe,plan,render){
+export function installVisualProtectedEditor(crepe,plan,render,onBlocked=()=>{}){
   const name='inspiration_protected_block'
   const blocks=new Map(plan.blocks.map(block=>[block.key,block]))
   const toAtom=$remark('inspirationProtectedBlock',()=>()=>tree=>{
@@ -39,6 +39,7 @@ export function installVisualProtectedEditor(crepe,plan,render){
     filterTransaction(tr,state){
       if(!tr.docChanged)return true
       cached={tr,value:mapProtectedBlocks(tr,key.getState(state),name)}
+      if(!cached.value)onBlocked()
       return Boolean(cached.value)
     }
   }))

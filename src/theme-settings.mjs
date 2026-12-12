@@ -9,6 +9,12 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   let storage
   try{storage=window.localStorage}catch{}
   const prefs=new ThemePreference(storage)
+  const extension=$('note-extension')
+  function displayExtension(show){
+    extension.checked=show
+    document.documentElement.toggleAttribute('data-hide-md',!show)
+  }
+  extension.onchange=()=>{displayExtension(extension.checked);status()}
   const dialog=$('settings'),hex=$('theme-hex'),picker=$('theme-picker')
   const apply=$('theme-apply'),feedback=$('theme-error'),live=$('theme-live')
   const font=$('type-font'),size=$('type-size'),leading=$('type-leading'),typeError=$('type-error')
@@ -90,7 +96,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
     $('settings-color').hidden=next!=='colour';$('settings-type').hidden=!isType
     $('settings-template').hidden=!isTemplates;$('settings-code').hidden=!isCode;$('appearance-footer').hidden=isTemplates||isCode
     $('settings-heading').textContent=isTemplates?'模板':isCode?'代码块':isType?'笔记排版':'外观'
-    $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isCode?'这些偏好即时保存，只影响代码块。':isType?'把正文调到自己读起来舒服的样子。':'切换界面风格，为每种风格挑一个主色。'
+    $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isCode?'这些偏好即时保存，只影响代码块。':isType?'正文排版应用于本机所有项目，不改动笔记内容。':'界面设置应用于本机所有项目。单独的纸张和背景可在「项目外观」中设置。'
     apply.textContent=isType?'应用排版':'应用主题'
     if(isTemplates&&dialog.open)templates.open();else templates.close()
     for(const [nav,on] of [[colourNav,next==='colour'],[typeNav,isType],[templateNav,isTemplates],[codeNav,isCode]]){
@@ -139,7 +145,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
       const saved=prefs.paletteFor(id)
       return saved.id!==previews[id].id||saved.seed!==previews[id].seed
     })
-    const changed=style!==prefs.style||dirtyPalette||!sameTypography(type,prefs.typography)
+    const changed=extension.checked!==prefs.showExtension||style!==prefs.style||dirtyPalette||!sameTypography(type,prefs.typography)
     live.textContent=invalid&&section==='type'?'请先修正主题配色中的 HEX 值':changed?'正在预览 · 尚未应用':section==='type'?'当前排版已应用':'当前主题已应用'
     $('theme-caption').textContent=presets.find(p=>p.id===preview.id)?.name??'自定义'
   }
@@ -150,7 +156,13 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
     if(!fromPanel)colourPanel.set(theme.seed)
     renderPalette(preview);status()
   }
-  function restore(){fontMenu.close();colourPanel.close();style=prefs.style;previews=savedPalettes();choose(prefs.current);applyTypography(prefs.typography)}
+  function restore(){
+    fontMenu.close();colourPanel.close()
+    style=prefs.style;previews=savedPalettes()
+    displayExtension(prefs.showExtension)
+    choose(prefs.current)
+    applyTypography(prefs.typography)
+  }
   function settleCancel(){
     if(section==='templates'&&!templates.unlocked())return
     restore()
@@ -165,7 +177,11 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   }
   $('settings-close').onclick=settleCancel
   $('theme-cancel').onclick=settleCancel
-  $('theme-reset').onclick=()=>section==='type'?applyTypography(defaultTypography):choose(themeStyles.find(item=>item.id===style).defaultPalette)
+  $('theme-reset').onclick=()=>{
+    if(section==='type')return applyTypography(defaultTypography)
+    displayExtension(true)
+    choose(themeStyles.find(item=>item.id===style).defaultPalette)
+  }
   dialog.addEventListener('cancel',e=>{e.preventDefault();settleCancel()})
   dialog.addEventListener('close',()=>{if(!dialog.open){templates.close();restore();if(!isOtherDialogOpen?.())($('settings-open').getClientRects().length?$('settings-open'):$('focus-toggle')).focus({preventScroll:true})}})
   hex.addEventListener('input',()=>{
@@ -178,7 +194,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   hex.addEventListener('blur',()=>{if(!invalid)hex.value=preview.seed})
   $('theme-form').addEventListener('submit',e=>{
     e.preventDefault();if(invalid||section==='templates')return
-    try{prefs.commit(preview,type,style,previews)}
+    try{prefs.commit(preview,type,style,previews,extension.checked)}
     catch{(section==='type'?typeError:feedback).textContent='外观设置未能保存，请重试。';return}
     dialog.close()
   })

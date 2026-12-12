@@ -25,7 +25,7 @@ function trial(extra={}){
       if(value instanceof Error)throw value
       return value
     },
-    onClean:e=>{events.push(['clean',e.tab.rel,e.result.version,e.active]);e.tab.draft.edit(e.result.text);e.tab.draft.saved(e.result.text,e.result.version)},
+    onClean:e=>{events.push(['clean',e.tab.rel,e.result.version,e.active]);e.tab.draft.edit(e.result.text);e.tab.draft.saved(e.result.text,e.result.version,e.result.identity)},
     onConflict:e=>events.push([e.kind,e.tab.rel,e.result?.version,e.active]),
     onAvailable:e=>events.push(['available',e.tab.rel,e.result?.version,e.active]),
     ...extra
@@ -86,6 +86,42 @@ test('a same-byte file at a disappeared path remains a collision, not permission
   t.files.set('a.md',err('ENOENT'));await t.monitor.scan()
   t.files.set('a.md',content('a.md'));t.fingers.set('a.md','new-file-with-equal-bytes');await t.monitor.scan()
   assert.deepEqual(t.events,[['missing','a.md',undefined,true],['replaced','a.md','origin',true]])
+})
+test('a same-byte replacement between two probes conflicts with pending edits, while a clean tab can rebind',async()=>{
+  const t=trial()
+  t.a.draft.identity='before'
+  t.a.draft.edit('local')
+  t.files.set('a.md',{...content('a.md'),identity:'after'})
+  await t.monitor.scan()
+  assert.deepEqual(t.events,[['replaced','a.md','origin',true]])
+  assert.equal(t.a.draft.text,'local')
+  t.a.draft.edit(t.a.draft.base)
+  await t.monitor.scan()
+  assert.equal(t.events[1][0],'clean')
+  assert.equal(t.a.draft.identity,'after')
+  assert.equal(t.events[2][0],'available')
+})
+test('a failed active sync leaves the disk update unconsumed until the editor is ready',async()=>{
+  let ready=false
+  const t=trial({syncActive:()=>ready})
+  t.files.set('a.md',content('a.md','disk'))
+  await t.monitor.scan()
+  assert.deepEqual(t.events,[])
+  ready=true
+  await t.monitor.scan()
+  assert.deepEqual(t.events,[['clean','a.md','disk',true]])
+})
+test('an in-flight read cannot replace a freshly saved file with an identical hash',async()=>{
+  const gate=defer(),started=defer()
+  const t=trial({read:async()=>{started.resolve();return gate.promise}})
+  t.setScope({projectId:'p',active:t.a,tabs:[t.a]})
+  t.a.draft.identity='before'
+  const pending=t.monitor.scan()
+  await started.promise
+  t.a.draft.identity='after'
+  gate.resolve(content('a.md','stale'))
+  await pending
+  assert.deepEqual(t.events,[])
 })
 test('in-flight disk read cannot replace a just-saved draft or a switched project',async()=>{
   const gate=defer(),started=defer()

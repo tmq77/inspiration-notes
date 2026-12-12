@@ -2,11 +2,15 @@
   position:relative;grid-row:1;display:flex;align-items:center;min-width:0;
   border-bottom:1px solid var(--line);background:var(--strip)
 }
-.note-strip .doc-actions{display:flex;align-items:center;gap:3px;flex:none;padding-inline:4px 10px}
+.note-strip .doc-actions{display:flex;align-items:center;gap:4px;flex:none;padding-inline:6px 10px}
 .note-strip .doc-actions > button[data-icon]{
   display:grid;place-items:center;width:32px;height:32px;padding:0;
   color:var(--muted);background:none;border:1px solid transparent;box-shadow:none
 }
+.note-strip .doc-actions > button[data-icon=more]{
+  color:var(--accent);border-color:var(--line);background:color-mix(in srgb,var(--raised) 68%,transparent)
+}
+.note-strip .doc-actions > [data-icon=more] .icon{stroke-width:3.2}
 .note-strip .doc-actions > button:is([aria-expanded=true],[aria-pressed=true]){
   background:var(--active);color:var(--accent)
 }
@@ -15,30 +19,72 @@
 }
 .note-strip .doc-actions button:disabled>.icon{opacity:.56}
 .note-strip .doc-actions button:focus-visible{outline-offset:1px}
-.more-note-panel{
-  position:absolute;z-index:15;top:calc(100% + 4px);right:10px;width:min(222px,calc(100vw - 20px));
-  display:grid;gap:2px;padding:6px;border-radius:12px;background:var(--raised);
+.editor-mode-control{
+  display:flex;align-items:center;position:relative;height:32px;
+  border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--raised) 68%,transparent)
+}
+.editor-mode-control>button{
+  height:30px;display:flex;align-items:center;justify-content:center;gap:5px;
+  padding:0 8px;font-size:13px;font-weight:570;color:var(--muted)
+}
+.editor-mode-control>button:enabled:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--hover);color:var(--accent)}
+.editor-mode-control #split{width:32px;border-radius:8px 0 0 8px}
+.editor-mode-control #split[aria-pressed=true]{color:var(--accent);background:var(--active)}
+#editor-mode{border-radius:0 8px 8px 0;border-inline-start:1px solid var(--line);white-space:nowrap}
+#editor-mode:enabled{color:var(--ink)}
+#editor-mode .icon{width:13px;height:13px;color:var(--muted)}
+#editor-mode[aria-expanded=true] .icon{rotate:180deg}
+#editor-mode-panel,.more-note-panel{
+  position:absolute;z-index:15;display:grid;padding:6px;border-radius:12px;background:var(--raised);
   border:1px solid var(--line);box-shadow:0 10px 30px var(--shadow)
 }
-.more-note-heading{padding:5px 8px;color:var(--muted);font-size:11px;font-weight:650}
+#editor-mode-panel{top:calc(100% + 11px);right:0;width:min(212px,calc(100vw - 64px));gap:3px}
+#editor-mode-panel button{
+  display:grid;grid-template-columns:20px minmax(0,1fr) 16px;align-items:center;column-gap:10px;
+  text-align:left;border-radius:7px;padding:7px 10px;font-size:13px;font-weight:600
+}
+#editor-mode-panel small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+#editor-mode-panel button[aria-checked=true]{color:var(--accent);background:var(--active)}
+#editor-mode-panel button:not([aria-checked=true]) [data-icon=check]{visibility:hidden}
+#editor-mode-panel button:enabled:is(:hover,:focus-visible){background:var(--hover)}
+#editor-mode-panel button:focus-visible{outline-offset:-2px}
+#editor-mode-panel button:disabled{opacity:.62}
+.more-note-panel{top:calc(100% + 4px);right:10px;width:min(232px,calc(100vw - 20px))}
+.more-note-group+.more-note-group{margin-top:4px;padding-top:3px;border-top:1px solid var(--line)}
+.more-note-heading{padding:3px 8px;color:var(--muted);font-size:11px;line-height:1.4;font-weight:650;letter-spacing:.025em}
 .more-note-panel button[data-icon]{
-  display:flex;align-items:center;gap:9px;width:100%;min-height:31px;
+  display:flex;align-items:center;gap:9px;width:100%;min-height:32px;
   padding:3px 8px;border:1px solid transparent;color:var(--ink);text-align:start;background:none;box-shadow:none
 }
-.more-note-panel button[data-icon]::after{content:attr(aria-label);font-size:12px}
+.more-note-panel button[data-icon]::after{content:attr(aria-label);font-size:13px}
+.more-note-panel button[data-icon] .icon{width:16px;height:16px;color:var(--muted)}
+.more-note-panel button[data-icon] small{order:1;margin-inline-start:auto;color:var(--muted);font-size:11px}
 .more-note-panel button[data-icon]:disabled{color:var(--muted);opacity:.65}
 .more-note-panel button[data-icon]:not(:disabled):is(:hover,:focus-visible){
   background:var(--hover);border-color:var(--control-edge)
 }
 .more-note-panel button[data-icon][aria-pressed=true]{color:var(--accent)}
 .more-note-panel .width-menu{top:6px;right:calc(100% + 8px)}
+@media(max-height:610px){
+  .more-note-panel{padding:5px}
+  .more-note-heading{padding-block:1px}
+  .more-note-group+.more-note-group{margin-top:2px;padding-top:2px}
+  .more-note-panel button[data-icon]{height:27px;min-height:27px;padding-block:1px}
+}
+@media(max-height:510px){
+  .more-note-panel{max-height:calc(100dvh - var(--caption-height,0px) - 58px);overflow:auto}
+  .more-note-panel .width-menu{top:-32px;right:3px}
+}
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+  #editor-mode-panel{animation:note-control-in var(--motion-fast) var(--ease-out)}
+}
 .doc-action-tip{
   position:fixed;z-index:20;max-width:calc(100vw - 16px);padding:5px 9px;border-radius:6px;
   background:var(--ink);color:var(--paper);border:1px solid transparent;box-shadow:0 3px 9px var(--shadow);
   font-size:12px;line-height:1.45;overflow-wrap:anywhere
 }
 @media(forced-colors:active){
-  .doc-action-tip,.more-note-panel{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}
+  .doc-action-tip,.more-note-panel,#editor-mode-panel{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}
   .note-strip .doc-actions button:is([aria-pressed=true],[aria-expanded=true]){border-color:Highlight}
 }
 /* Legacy format popup belongs to the tools panel; keep it above that panel. */

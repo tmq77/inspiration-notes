@@ -29,17 +29,16 @@
     box-shadow:0 2px 3px #2630430a,0 13px 33px -17px #26304335;
   }
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1{
-    color:var(--ink);font-size:clamp(27px,2.9vw,36px);font-weight:750;letter-spacing:-.025em;
+    color:var(--ink);font-weight:750;letter-spacing:-.025em;
     padding-block-end:14px;margin-block:0 .53em;
     background:linear-gradient(90deg,var(--accent),var(--brand-mid)) left bottom / 34px 2px no-repeat;
   }
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)> :is(p,ul,ol,blockquote,pre,table,hr,h2,h3)+h1{margin-block-start:1em}
-  :root[data-theme-style=classic] .window .editor.split .pane>#preview>h1{font-size:clamp(24px,2.6vw,30px)}
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h2{
-    font-size:clamp(20px,2vw,24px);font-weight:680;letter-spacing:-.014em;margin-block:1.15em .42em
+    font-weight:680;letter-spacing:-.014em;margin-block:.85em .42em
   }
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h3{
-    font-weight:660;margin-block:1.35em .4em
+    margin-block:1em .4em
   }
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>p{margin-block:0 1em}
   :root[data-theme-style=classic] .theme-preview .mini-doc{
@@ -66,12 +65,11 @@
       -4px -4px 13px color-mix(in srgb,var(--depth-light) 76%,transparent);
   }
   [data-theme-style=soft] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1{
-    color:var(--accent-strong);font-size:clamp(27px,2.9vw,36px);letter-spacing:-.025em;margin-block-end:.58em
+    color:var(--accent-strong);letter-spacing:-.025em;margin-block-end:.58em
   }
   [data-theme-style=soft] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h2{
     font-weight:670;margin-block:1.35em .48em
   }
-  [data-theme-style=soft] .window .editor.split .pane>#preview>h1{font-size:clamp(24px,2.6vw,30px)}
   [data-theme-style=soft] .window .editor.split .pane>.paper{border-block:0;border-radius:0;box-shadow:none}
   [data-theme-style=soft] :is(.project,.btn:not(.solid),.paper-control,.theme-card,.theme-preview,.mini-doc){
     box-shadow:var(--soft-raised)

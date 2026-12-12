@@ -1,6 +1,6 @@
 import {insertHrInputRule} from '@milkdown/kit/preset/commonmark'
 import {InputRule} from '@milkdown/kit/prose/inputrules'
-import {Plugin,PluginKey,Selection} from '@milkdown/kit/prose/state'
+import {Plugin,PluginKey,Selection,NodeSelection} from '@milkdown/kit/prose/state'
 import {Decoration,DecorationSet} from '@milkdown/kit/prose/view'
 import {$inputRule,$prose} from '@milkdown/kit/utils'
 import './visual-block-motion.css'
@@ -56,6 +56,14 @@ function selectAtPointer(view,event,target){
 
 const motion=$prose(()=>new Plugin({
   key,
+  filterTransaction(tr){
+    // Milkdown schedules a paragraph selection one frame after a cell click.
+    // Keep the browser's caret so the next keystroke cannot replace the cell.
+    if(tr.docChanged||!tr.selectionSet||!(tr.selection instanceof NodeSelection))return true
+    const {node,$from}=tr.selection
+    if(node.type.name!=='paragraph')return true
+    return !['table_cell','table_header'].includes($from.parent.type.name)
+  },
   state:{
     init:()=>DecorationSet.empty,
     apply(tr,old,previous){

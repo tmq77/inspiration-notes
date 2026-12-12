@@ -1,3 +1,4 @@
+const {ProjectSearch}=require('./project-search.cjs')
 const {directoryMarkdown}=require('./directory-copy.cjs')
 async function revealInManager(workspace,shell,project,rel,kind){
   if(!['file','dir'].includes(kind)||(kind==='file'&&(typeof rel!=='string'||!/\.md$/i.test(rel))))
@@ -9,7 +10,10 @@ async function revealInManager(workspace,shell,project,rel,kind){
   return true
 }
 function registerNavigationActions(handle,{workspace,shell,clipboard}){
-  handle('notePaths',id=>workspace.notePaths(id))
+  handle('notePaths',id=>workspace.notePaths(id,{cached:true}))
+  const search=new ProjectSearch(workspace)
+  handle('searchNotes',(id,query,exclude)=>search.search(id,query,exclude))
+  handle('cancelSearch',()=>search.cancel())
   handle('directoryMarkdown',(id,rel)=>directoryMarkdown(workspace,id,rel))
   handle('reveal',(id,rel,kind)=>revealInManager(workspace,shell,id,rel,kind))
   handle('copyText',value=>{

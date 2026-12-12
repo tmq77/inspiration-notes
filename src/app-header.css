@@ -1,13 +1,24 @@
 .window>.sidebar{grid-column:1;grid-row:1;grid-template-rows:auto auto minmax(0,1fr) auto}
 .window>main{grid-column:2;grid-row:1}
 .window[data-focus-mode=true]>main{grid-column:1}
-.window>.sidebar .project-heading{padding-block:12px 9px}
+.window>.sidebar .project-heading{padding:5px 6px;border-radius:8px}
+.project-header{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  min-width:0;gap:4px;padding:9px 10px 7px;
+}
+.project-header #project-new-note{
+  width:31px;height:31px;padding:0;border-radius:8px;
+  color:var(--accent);background:color-mix(in srgb,var(--raised) 68%,transparent);
+  border:1px solid var(--line)
+}
+.project-header #project-new-note:not(:disabled):hover{background:var(--raised);border-color:var(--control-edge)}
+.project-header #project-new-note .icon{width:18px;height:18px;stroke-width:2}
 .window>.sidebar .sidefoot{border-top-color:transparent;background:transparent}
 .window>.sidebar #tree-files>.empty{padding-block-start:9px}
 
 .read-only-badge{flex:none;padding:1px 6px;border:1px solid var(--line);border-radius:5px;background:var(--wash);color:var(--muted);font-size:11px;white-space:nowrap}
 /* Explicit rows keep the tree tall even when its search field is hidden. */
-.window>.sidebar>.project-heading{grid-row:1}
+.window>.sidebar>.project-header{grid-row:1}
 .window>.sidebar>.tree-filter{grid-row:2}
 .window>.sidebar>#tree{grid-row:3}
 .window>.sidebar>.sidefoot{grid-row:4}
@@ -32,8 +43,23 @@
 .window[data-project-backdrop]>main>#editor-stage,
 .window>main>#editor-stage:has(>.editor.source-only){background:transparent}
 .window>main>#editor-stage>.editor{padding-block-end:var(--document-status-height)}
-.window>main>footer #word-stats{margin:0}
+.window>main>footer #word-stats{margin:0;font-size:12px}
+#editing-rescue-text{
+  width:100%;max-height:45vh;resize:vertical;white-space:pre-wrap;
+  color:var(--ink);background:var(--wash);padding:12px;border:1px solid var(--line);border-radius:8px;
+}
 .window>main>footer #font-feedback{min-width:0;overflow:hidden;text-overflow:ellipsis;color:inherit}
+.window>main>footer #status{
+  flex:none;min-height:22px;border:0;background:none;box-shadow:none;opacity:1;
+  padding:0 2px;font:inherit;font-size:12px;pointer-events:none;
+}
+.window>main>footer #status:enabled{cursor:pointer;pointer-events:auto}
+.window>main>footer #status[data-backed=true]:enabled{
+  padding-inline:7px;border-radius:6px;background:var(--active);color:var(--accent-strong);font-weight:600
+}
+.window>main>footer #status:enabled:is(:hover,:focus-visible){text-decoration:underline;text-underline-offset:3px}
+.window>main>footer #backup-status{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.window>main>footer #backup-status[data-failed=true]{color:var(--danger,#ab4141);flex:none}
 .window>main>footer #status:not([data-dirty=true]){color:inherit}
 .window>main>footer #read-only-badge{
   padding:0;border:0;background:none;color:inherit;font-weight:640;

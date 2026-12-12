@@ -76,7 +76,11 @@ test('a symbolic bibliography file is rejected even if its directory is valid',a
   const marker='@book{outside, title={Private text}}'
   await fs.writeFile(outside,marker)
   await fs.mkdir(path.dirname(library))
-  await fs.symlink(outside,library)
+  try{await fs.symlink(outside,library)}
+  catch(error){
+    if(process.platform==='win32'&&error.code==='EPERM')return t.skip('Windows file symlink privilege unavailable')
+    throw error
+  }
   await assert.rejects(call('citationList'),{code:'INVALID'})
   await assert.rejects(call('citationAdd',{key:'x',author:'A',title:'Title',year:'2024'}),{code:'INVALID'})
   assert.equal(await fs.readFile(outside,'utf8'),marker)

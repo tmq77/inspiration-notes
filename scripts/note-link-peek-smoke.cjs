@@ -7,7 +7,7 @@ const {createServer}=require('node:http')
 const {join,resolve,sep,extname}=require('node:path')
 const {chromium}=require('playwright')
 
-const files=new Set(['note-link-peek.mjs','note-link-peek.css','document-blocks.mjs','stable-anchors.mjs','note-navigation.mjs'])
+const files=new Set(['note-link-peek.mjs','note-link-peek.css','document-blocks.mjs','markdown-comments.mjs','stable-anchors.mjs','note-navigation.mjs'])
 const html=`<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/note-link-peek.css">
 <style>main{padding:60px 8px 20px;display:grid;gap:30px;justify-items:end}a{font-size:16px}</style>
 <button id="start">前一个焦点</button><main>

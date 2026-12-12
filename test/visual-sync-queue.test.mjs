@@ -69,3 +69,42 @@ test('after an in-flight disk read, pending local text is flushed before replace
   assert.deepEqual(writes,['changed'])
   assert.equal(tab.draft.text,live.text)
 })
+
+test('a failed conversion keeps its unsynced work until a successful retry',()=>{
+  const record={},errors=[]
+  let fails=true,current=record
+  const queue=module.createVisualSyncQueue({
+    current:()=>current,write:()=>{if(fails)throw Error('转换失败')},
+    onError:(r,e)=>errors.push([r,e.message])
+  })
+  assert.equal(queue.flush(),false)
+  assert.equal(queue.has(record),true)
+  assert.deepEqual(errors,[[record,'转换失败']])
+  fails=false
+  queue.note(record)
+  assert.equal(queue.flush(),true)
+  assert.equal(queue.has(record),false)
+  current=null
+  assert.equal(queue.flush(),true,'source mode has nothing to convert')
+})
+
+test('editor session publishes only fully converted Markdown and can undo a failed edit',async()=>{
+  const {createVisualSession}=await import('../src/visual-session.mjs')
+  const before={},after={},draft={text:'原文',edit(text){this.text=text}}
+  let doc=before,changes=0,raw='修改'
+  const record={draft,syncedDoc:before,editor:{getMarkdown(){if(raw===null)throw Error('失败');return raw}}}
+  const session=createVisualSession({current:()=>record,getDoc:()=>doc,onChange:()=>changes++})
+  raw=null;doc=after
+  assert.equal(session.flush(),false)
+  assert.equal(record.syncedDoc,before)
+  assert.equal(draft.text,'原文')
+  assert.equal(session.failed(record),true)
+  doc=before
+  assert.equal(session.flush(),true)
+  assert.equal(session.failed(record),false)
+  assert.equal(changes,0)
+  raw='新文字';doc=after
+  assert.equal(session.flush(),true)
+  assert.equal(draft.text,raw)
+  assert.equal(changes,1)
+})

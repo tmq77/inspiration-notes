@@ -13,6 +13,7 @@ const keyOf=(id,rel)=>createHash('sha256').update(JSON.stringify([id,rel])).dige
 function sanitize(s){
   if(!s||typeof s.base!=='string'||typeof s.text!=='string'||s.text===s.base||
       typeof s.version!=='string'||!/^[a-f0-9]{64}$/.test(s.version)||
+      (s.identity!==undefined&&(typeof s.identity!=='string'||!/^[a-f0-9]{64}$/.test(s.identity)))||
       !['visual','split'].includes(s.mode)||!Array.isArray(s.images))throw invalid()
   if(Buffer.byteLength(s.base)>TEXT_LIMIT||Buffer.byteLength(s.text)>TEXT_LIMIT)throw failure('LIMIT','草稿正文超出 8 MiB 限制。')
   if(s.images.length>12)throw failure('IMAGE','草稿图片数量超过限制。')
@@ -25,7 +26,7 @@ function sanitize(s){
     return {name:a.name,bytes}
   })
   const checked=validateAttachments(items,s.text)
-  return {base:s.base,text:s.text,version:s.version,mode:s.mode,images:checked.map(a=>({name:a.name,data:a.bytes.toString('base64')}))}
+  return {base:s.base,text:s.text,version:s.version,mode:s.mode,...(s.identity?{identity:s.identity}:{}),images:checked.map(a=>({name:a.name,data:a.bytes.toString('base64')}))}
 }
 class DraftVault{
   #dir
@@ -56,41 +57,59 @@ class DraftVault{
         await fs.rm(path.join(this.#dir,f.name),{force:true}).catch(()=>{})
     }
   }
-  async #header(file){
-    const h=await fs.open(file,'r')
+  async #record(file,full=false){
+    const before=await fs.lstat(file,{bigint:true})
+    if(!before.isFile()||before.nlink!==1n||before.size>RECORD)throw invalid()
+    const h=await fs.open(file,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW??0)|(fs.constants.O_NONBLOCK??0))
     try{
-      const stat=await h.stat()
-      if(!stat.isFile()||stat.size>RECORD)throw invalid()
-      const buf=Buffer.alloc(HEADER)
-      const {bytesRead}=await h.read(buf,0,buf.length,0)
-      const eol=buf.subarray(0,bytesRead).indexOf(10)
+      // Validate the header and payload from one bounded handle, even when
+      // the original project is no longer available for cross-checking.
+      const stat=await h.stat({bigint:true})
+      if(!stat.isFile()||stat.nlink!==1n||stat.dev!==before.dev||stat.ino!==before.ino||stat.size>RECORD)throw invalid()
+      const size=Number(stat.size),buf=Buffer.alloc(full?size+1:Math.min(size,HEADER))
+      let total=0
+      while(total<buf.length){
+        const {bytesRead}=await h.read(buf,total,buf.length-total,total)
+        if(!bytesRead)break
+        total+=bytesRead
+      }
+      const eol=buf.subarray(0,Math.min(total,HEADER)).indexOf(10)
       if(eol<0)throw invalid()
       const m=JSON.parse(buf.toString('utf8',0,eol))
       if(!validProject(m?.project)||!validRel(m.rel)||keyOf(m.project,m.rel)!==path.basename(file)||
          m.v!==1||!Number.isFinite(m.updated)||!Number.isInteger(m.images)||m.images<0||m.images>12)throw invalid()
-      return {project:m.project,rel:m.rel,updated:m.updated,images:m.images}
+      if(!full)return {project:m.project,rel:m.rel,updated:m.updated,images:m.images}
+      const after=await h.stat({bigint:true})
+      if(total!==size||after.mtimeNs!==stat.mtimeNs||after.ctimeNs!==stat.ctimeNs)throw invalid()
+      const doc=sanitize(JSON.parse(buf.toString('utf8',eol+1,total)))
+      if(doc.images.length!==m.images)throw invalid()
+      return doc
+    }catch(error){
+      if(error instanceof SyntaxError)throw invalid()
+      throw error
     }finally{await h.close()}
   }
-  list(){
+  list({includeOrphans=false}={}){
     return this.#queue(async()=>{
       await this.#cleanTemps()
       const rows=[]
       for(const f of await this.#files()){
         try{
-          const x=await this.#header(path.join(this.#dir,f.name))
+          const x=await this.#record(path.join(this.#dir,f.name))
           if(this.#known(x.project))rows.push(x)
+          else if(includeOrphans)rows.push({...x,orphan:true})
         }catch{/* A damaged snapshot never blocks other recoveries. */}
       }
       return rows.sort((a,b)=>b.updated-a.updated)
     })
   }
   get(id,rel){
+    return this.#queue(()=>this.#record(this.#file(id,rel),true))
+  }
+  getOrphan(id,rel){
     return this.#queue(async()=>{
-      const file=this.#file(id,rel),stat=await fs.lstat(file)
-      if(!stat.isFile()||stat.isSymbolicLink()||stat.size>RECORD)throw invalid()
-      await this.#header(file)
-      const body=await fs.readFile(file,'utf8')
-      return sanitize(JSON.parse(body.slice(body.indexOf('\n')+1)))
+      if(!validProject(id)||this.#known(id)||!validRel(rel))throw invalid()
+      return this.#record(path.join(this.#dir,keyOf(id,rel)),true)
     })
   }
   put(id,rel,raw){
@@ -118,8 +137,25 @@ class DraftVault{
     return this.#queue(async()=>{await fs.rm(this.#file(id,rel),{force:true});return true})
   }
 }
-function registerDraftActions(handle,vault){
-  for(const [wire,method] of [['draftList','list'],['draftGet','get'],['draftPut','put'],['draftRemove','remove']])
+function registerDraftActions(handle,vault,{saveArchive,privateRoot}={}){
+  handle('draftList',()=>vault.list({includeOrphans:true}))
+  for(const [wire,method] of [['draftGet','get'],['draftPut','put'],['draftRemove','remove']])
     handle(wire,(...args)=>vault[method](...args))
+  handle('draftOrphanRead',async(id,rel)=>{
+    const {text}=await vault.getOrphan(id,rel)
+    return {text}
+  })
+  let exporting=false
+  handle('draftOrphanExport',async(id,rel)=>{
+    if(exporting||!saveArchive||!privateRoot)throw invalid()
+    exporting=true
+    try{
+      const doc=await vault.getOrphan(id,rel)
+      const picked=await saveArchive({title:'另存草稿和暂存图片',defaultPath:'恢复的笔记.zip',filters:[{name:'草稿 ZIP',extensions:['zip']}]})
+      if(!picked)return null
+      const {publishDraftArchive}=require('./note-share.cjs')
+      return await publishDraftArchive(doc,picked,privateRoot)
+    }finally{exporting=false}
+  })
 }
 module.exports={DraftVault,registerDraftActions}

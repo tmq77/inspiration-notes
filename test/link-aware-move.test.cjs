@@ -67,6 +67,80 @@ test('a new or externally edited note invalidates preview without moving anythin
   assert.equal(await get('团队/周报.md'),'# A')
   assert.equal(await get('Inbox.md'),'[A](团队/周报.md#external-edit)')
 })
+test('a no-link preview is rechecked against the live directory, file contents and identities',async t=>{
+  const {root,put,get,preview,commit}=await fixture(t)
+  const link='[report](团队/周报.md)',plain='a'.repeat(Buffer.byteLength(link))
+  const file=path.join(root,'notes.md')
+  await put('团队/周报.md','# A')
+  await put('归档/2026/.keep','')
+  async function changesDuringPreview(change){
+    const plan=await preview()
+    assert.equal(plan.links,0)
+    await change()
+    await assert.rejects(commit(plan.token),{code:'CONFLICT'})
+    assert.equal(await get('团队/周报.md'),'# A')
+    await assert.rejects(get(plan.next),{code:'ENOENT'})
+  }
+  await changesDuringPreview(()=>put('notes.md',link))
+  assert.equal(await get('notes.md'),link)
+  await put('notes.md',plain)
+  await changesDuringPreview(()=>fs.unlink(file))
+  await put('notes.md',plain)
+  await changesDuringPreview(async()=>{
+    const stat=await fs.stat(file)
+    await put('notes.md',link)
+    await fs.utimes(file,stat.atime,stat.mtime)
+  })
+  assert.equal(await get('notes.md'),link)
+  await put('notes.md',plain)
+  await changesDuringPreview(async()=>{
+    await fs.rename(file,file+'.previous')
+    await put('notes.md',plain)
+  })
+  assert.equal(await get('notes.md'),plain)
+  await changesDuringPreview(async()=>{
+    const source=path.join(root,'团队/周报.md')
+    await fs.rename(source,source+'.previous')
+    await put('团队/周报.md','# A')
+  })
+})
+test('scan overlaps bounded file reads while retaining deterministic change order and scan limits',async t=>{
+  const {ws,put,preview,commit}=await fixture(t)
+  await put('团队/周报.md','# A')
+  await put('归档/2026/.keep','')
+  const names=Array.from({length:35},(_,n)=>'note-'+String(n).padStart(2,'0')+'.md')
+  const references=names.filter((_,index)=>index%5===0)
+  for(const name of names)await put(name,references.includes(name)?'[A](团队/周报.md)':'普通正文')
+  const resolve=ws.resolve.bind(ws),list=ws.notePaths.bind(ws)
+  const options=[]
+  let pending=0,peak=0
+  ws.notePaths=(id,limits)=>{options.push(limits);return list(id,limits)}
+  ws.resolve=async(id,rel,kind)=>{
+    if(kind!=='file')return resolve(id,rel,kind)
+    peak=Math.max(peak,++pending)
+    try{return await resolve(id,rel,kind)}finally{pending--}
+  }
+  const plan=await preview()
+  assert.deepEqual(plan.changes.map(item=>item.rel),references)
+  assert.ok(peak>1&&peak<=8,'expected bounded reading, got '+peak+' simultaneous file resolutions')
+  const answer=await commit(plan.token)
+  assert.equal(answer.repaired,references.length)
+  assert.deepEqual(answer.changed.map(item=>item.rel),references)
+  assert.deepEqual(options,Array(2).fill({maxNotes:6000,maxEntries:40000}))
+})
+test('a scan without Markdown brackets still reports invalid encoding and HTML destinations',async t=>{
+  const {put,preview,commit}=await fixture(t)
+  await put('团队/周报.md','<img src="photo.png">')
+  await put('归档/2026/.keep','')
+  await put('binary.md',Buffer.from([0xff,0xfe,0xff]))
+  await put('text.md','普通正文。www.example.org')
+  const plan=await preview()
+  assert.equal(plan.links,0)
+  assert.equal(plan.skipped.length,2)
+  assert.match(plan.skipped.find(item=>item.rel==='binary.md').reason,/编码/)
+  assert.match(plan.skipped.find(item=>item.rel==='团队\/周报.md').reason,/HTML/)
+  assert.deepEqual((await commit(plan.token)).skipped,plan.skipped)
+})
 test('whole-folder moves preserve unchanged relative references and update used GFM definitions',async t=>{
   const {put,get,preview,commit}=await fixture(t)
   const old='|同层|引用|\r\n|---|---|\r\n|[A](周报.md)|[外部笔记][后续]|\r\n\r\n[后续]: <../目标.md#保留> "定义标题"\r\n\r\n`[例子](../目标.md)`\r\n'

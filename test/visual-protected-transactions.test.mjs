@@ -6,7 +6,7 @@ import {trackProtectedBlocks,mapProtectedBlocks} from '../src/visual-protected-t
 
 const schema=new Schema({nodes:{
   doc:{content:'block+'},paragraph:{group:'block',content:'text*'},text:{group:'inline'},
-  guard:{group:'block',atom:true,attrs:{key:{}}}
+  blockquote:{group:'block',content:'block+'},guard:{group:'block',atom:true,attrs:{key:{}}}
 }})
 const paragraph=text=>schema.node('paragraph',null,schema.text(text))
 const node=key=>schema.node('guard',{key})
@@ -21,4 +21,11 @@ test('delete, change or duplicate an opaque node is rejected',()=>{
   assert.equal(mapProtectedBlocks(s.tr.delete(pos,pos+1),old,'guard'),null)
   assert.equal(mapProtectedBlocks(s.tr.setNodeMarkup(pos,undefined,{key:'bad'}),old,'guard'),null)
   assert.equal(mapProtectedBlocks(s.tr.insert(s.doc.content.size,node('0')),old,'guard'),null)
+})
+
+test('protected Markdown must remain at the top level even when a wrap preserves its key',()=>{
+  const s=start(),old=trackProtectedBlocks(s.doc,'guard')
+  const range=s.doc.resolve(0).blockRange(s.doc.resolve(s.doc.content.size))
+  const tr=s.tr.wrap(range,[{type:schema.nodes.blockquote}])
+  assert.equal(mapProtectedBlocks(tr,old,'guard'),null)
 })

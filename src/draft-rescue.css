@@ -13,6 +13,10 @@
 .recovery-actions{display:flex;gap:5px;flex:none}
 .recovery-actions button,.recovery-row>.btn{font-size:12px}
 .recovery-discard{color:#9a3941}
+.recovery-viewer{margin-top:12px}
+.recovery-viewer strong{display:block;font-size:12px;overflow-wrap:anywhere}
+#recovery-preview{max-height:min(30vh,250px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;margin:6px 0 0;padding:10px 12px;border-radius:8px;background:var(--wash);border:1px solid var(--line);font:13px/1.65 var(--note-mono)}
+#recovery-result{color:var(--accent);font-size:12px;overflow-wrap:anywhere}
 #modal.compare-dialog{width:min(900px,calc(100vw - 36px));max-height:calc(100dvh - 36px);overflow:auto}
 .conflict-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:11px 0}
 .conflict-compare section{min-width:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}

@@ -55,7 +55,7 @@ if(!process.versions.electron){
     assert.equal(await run(()=>document.querySelector('#close-prompt').textContent.includes('周末灵感.md')),true)
     if(process.env.CLOSE_DIALOG_SCREENSHOT){
       await run(async()=>{
-        for(const el of [document.querySelector('#close-prompt-files li'),document.querySelector('#path')])el.textContent='D:/Notes/纸页手账/周末灵感.md'
+        document.querySelector('#close-prompt-files li').textContent='D:/Notes/纸页手账/周末灵感.md'
         const sidebar=document.querySelector('#project-root')
         if(sidebar)sidebar.textContent='D:/Notes/纸页手账'
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
@@ -66,6 +66,7 @@ if(!process.versions.electron){
     contents.sendInputEvent({type:'keyUp',keyCode:'Escape'})
     await waitFor(async()=>!await isOpen()&&await run(()=>!document.querySelector('.window').inert),'Escape returns to editor')
     assert.equal(await run(()=>document.querySelector('#editor').textContent.includes('阅读灯')),true)
+    assert.equal(await run(()=>document.querySelector('#status').disabled),false,'cancelling close re-enables saving')
     assert.equal(fs.readFileSync(file,'utf8'),original)
     const vault=path.join(profile,'draft-recovery-v1')
     assert.ok(fs.readdirSync(vault).length,'backup exists after cancelling')

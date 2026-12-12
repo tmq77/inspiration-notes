@@ -1,7 +1,14 @@
 async function closeDecision(request,show,discard=async()=>true){
   const state=await request()
   if(!state||state.blocked){
-    await show({type:'info',message:state?'请等当前编辑或保存完成，再关闭窗口。':'暂时无法确认草稿状态，请稍后再关闭窗口。',buttons:['返回编辑']},{kind:state?'blocked':'unknown',actions:['back']})
+    const kind=!state?'unknown':['conversion','jot'].includes(state.reason)?state.reason:'blocked'
+    const message={
+      jot:'随手记还没保存到本机。请返回重试或复制文字。',
+      conversion:'请点击右下角的“转换失败”取回文字，或撤销最近的修改后再保存。',
+      blocked:'请等当前编辑或保存完成，再关闭窗口。',
+      unknown:'暂时无法确认草稿状态，请稍后再关闭窗口。'
+    }[kind]
+    await show({type:'info',message,buttons:['返回编辑']},{kind,actions:['back']})
     return false
   }
   if(!state.dirty.length)return true

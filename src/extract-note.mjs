@@ -143,7 +143,8 @@ export function mountExtractNote({api,current,context,sync,onCreated=()=>{},onCh
   return {
     open(){
       if(working||dialog.open)return false
-      sync();const record=current(),ctx=context()
+      if(sync()===false)return false
+      const record=current(),ctx=context()
       if(!record||!ctx.project||!ctx.file)return false
       try{
         const scope=captureSelection(record)

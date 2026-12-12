@@ -66,12 +66,20 @@ test('source changes and destination races fail closed before committing',()=>fi
   await assert.rejects(actions.intakeCommit(fresh.token),{code:'CONFLICT'})
   assert.equal(await fs.readFile(other,'utf8'),'# concurrent')
 }))
-test('symlink and assets beyond the source grant are never followed or silently used',()=>fixture(async ({temp,ext,root,p,actions,intake})=>{
+test('symlink and assets beyond the source grant are never followed or silently used',t=>fixture(async ({temp,ext,root,p,actions,intake})=>{
   const outside=await file(temp,'secret.png',png)
   const truth=await file(ext,'冲突.png',png)
   await file(root,'冲突.png',Buffer.from('conflicting'))
-  await fs.symlink(outside,path.join(ext,'跳转.png'),'file')
-  const from=await file(ext,'测试.md','![跨界](../secret.png)\n![符号链接](跳转.png)\n![冲突](冲突.png)')
+  let alias='跳转.png'
+  try{await fs.symlink(outside,path.join(ext,alias),'file')}
+  catch(error){
+    if(process.platform!=='win32'||error.code!=='EPERM')throw error
+    t.diagnostic('Windows file symlink privilege unavailable, testing an external image via a directory junction')
+    const redirected=await file(temp,'外部图片/跳转.png',png)
+    await fs.symlink(path.dirname(redirected),path.join(ext,'链接'),'junction')
+    alias='链接/跳转.png'
+  }
+  const from=await file(ext,'测试.md','![跨界](../secret.png)\n![符号链接]('+alias+')\n![冲突](冲突.png)')
   const {token}=intake.grant([from])
   const plan=await actions.intakeInspect(p.id,'',token,'skip')
   assert.equal(plan.items[0].status,'skipped')

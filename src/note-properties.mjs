@@ -1,6 +1,7 @@
 import './note-properties.css'
 
 const busyMessage='请先保存当前笔记，再编辑属性。'
+const matches=(draft,base)=>draft.version===base.version&&(!draft.identity||draft.identity===base.identity)
 export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>true,request,afterSave=()=>{},notify=()=>{}}){
   const doc=trigger.ownerDocument,dialog=doc.createElement('dialog')
   dialog.id='note-properties-dialog';dialog.className='note-properties'
@@ -70,7 +71,7 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
   })
   async function open(){
     if(dialog.open||saving||!canOpen())return
-    sync()
+    if(sync()===false)return
     const current=getContext()
     if(!current?.draft)return
     if(current.draft.dirty||current.draft.pendingPaint){notify(busyMessage);return}
@@ -82,12 +83,12 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
     try{
       const result=await request('notePropertiesRead',current.project,current.file)
       if(!dialog.open||turn!==generation)return
-      sync()
+      if(sync()===false){tell(busyMessage,true);return}
       const fresh=getContext()
-      if(!same(fresh,current)||fresh.draft.dirty||fresh.draft.version!==result.version){
+      if(!same(fresh,current)||fresh.draft.dirty||!matches(fresh.draft,result)){
         tell('笔记状态已变化，请重新打开笔记后再编辑属性。',true);return
       }
-      base=result.version
+      base=result
       date.value=result.properties.date
       status.value=result.properties.status
       tags.value=result.properties.tags.join('\n')
@@ -102,13 +103,13 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
   form.addEventListener('submit',async event=>{
     event.preventDefault()
     if(!editable())return
-    sync()
+    if(sync()===false){tell(busyMessage,true);return}
     const wanted=getContext()
-    if(!same(wanted)||wanted.draft.dirty||wanted.draft.version!==base){tell(busyMessage,true);return}
+    if(!same(wanted)||wanted.draft.dirty||!matches(wanted.draft,base)){tell(busyMessage,true);return}
     const values={date:date.value,status:status.value,tags:tags.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
     saving=true;tell('正在保存属性…');paint()
     try{
-      const result=await request('notePropertiesWrite',wanted.project,wanted.file,base,values)
+      const result=await request('notePropertiesWrite',wanted.project,wanted.file,base.version,values,base.identity)
       if(result.changed){
         try{await afterSave(wanted,result)}
         catch{notify('属性已写入原文件，但编辑器未能刷新，请重新打开这篇笔记。');dialog.close();return}

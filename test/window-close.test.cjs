@@ -30,3 +30,24 @@ test('native exit can keep recovery drafts or explicitly discard only the closin
  assert.equal(await closeDecision(state,answer(2),discard),true)
  assert.deepEqual(called,records)
 })
+
+test('conversion failure explains recovery instead of asking the writer to wait',async()=>{
+ const state={blocked:true,reason:'conversion',dirty:[]}
+ const result=await closeDecision(async()=>state,async(options,dialog)=>{
+   assert.equal(dialog.kind,'conversion')
+   assert.deepEqual(dialog.actions,['back'])
+   assert.match(options.message,/转换失败/)
+   return {response:0}
+ })
+ assert.equal(result,false)
+})
+
+test('an unconfirmed quick draft offers recovery without a discard choice',async()=>{
+ const result=await closeDecision(async()=>({blocked:true,reason:'jot',dirty:[]}),async(options,dialog)=>{
+   assert.equal(dialog.kind,'jot')
+   assert.deepEqual(dialog.actions,['back'])
+   assert.match(options.message,/随手记/)
+   return {response:0}
+ })
+ assert.equal(result,false)
+})

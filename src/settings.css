@@ -60,3 +60,16 @@
 .insertion-language{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 .insertion-language button{padding:5px 10px;color:var(--ink);font-size:12px}
 .insertion-language button[aria-pressed=true]{color:var(--accent);background:var(--active);border-color:var(--focus);font-weight:700}
+
+:root[data-hide-md] .note-extension{display:none}
+.mini-tabs .note-extension{font-style:normal}
+.note-extension-setting{
+  display:flex;align-items:flex-start;gap:8px;margin:14px 0 0;text-align:left;
+  font-size:13px;font-weight:600;cursor:pointer
+}
+.note-extension-setting input[type=checkbox]{
+  flex:none;width:15px;height:15px;margin:2px 0 0;padding:0;accent-color:var(--accent);cursor:pointer
+}
+.note-extension-setting small{
+  display:block;margin-top:4px;font-size:12px;line-height:1.5;color:var(--muted);font-weight:400
+}

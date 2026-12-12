@@ -3,10 +3,12 @@ const {constants}=require('node:fs')
 const {createHash,randomUUID}=require('node:crypto')
 const path=require('node:path')
 const {TextDecoder}=require('node:util')
+const {setImmediate:yieldToLoop}=require('node:timers/promises')
 const {within,mapped,planLinks}=require('./relocate-markdown-links.cjs')
 const MAX_TEXT=2*1024*1024
 const MAX_BYTES=64*1024*1024
 const MAX_WRITES=512
+const READ_BATCH=8
 const TTL=5*60*1000
 const MAX_PREVIEWS=12
 const utf8=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
@@ -99,7 +101,7 @@ async function validate(ws,request){
 async function build(ws,move,retain=false){
   const {id,rel,next,kind}=move
   if(rel===next)return {digest:'same',changes:[],skipped:[],links:0}
-  const listing=await ws.notePaths(id)
+  const listing=await ws.notePaths(id,{maxNotes:6000,maxEntries:40000})
   const paths=[...listing.paths]
   if(kind==='file'&&!paths.some(p=>fold(p)===fold(rel)))paths.unshift(rel)
   const changes=[],skipped=[]
@@ -122,43 +124,67 @@ async function build(ws,move,retain=false){
   }
   let links=0,used=0
   if(listing.truncated)skipped.push({rel:'',reason:'目录扫描达到上限，部分笔记未检查'})
-  for(const file of paths){
-    let old
-    if(used>=MAX_BYTES||changes.length>=MAX_WRITES){
-      skipped.push({rel:'',reason:'处理量达到上限，部分笔记未检查'})
-      add(['limit',file,paths.length])
-      break
-    }
-    try{old=await readRaw(ws,id,file)}catch(e){
-      if(e.code==='CONFLICT')throw e
-      skipped.push({rel:file,reason:e.code==='LIMIT'?'笔记过大，未检查':'笔记无法读取，未检查'})
-      add([file,e.code])
-      continue
+  async function inspect({file,old,error}){
+    if(error){
+      if(error.code==='CONFLICT')throw error
+      skipped.push({rel:file,reason:error.code==='LIMIT'?'笔记过大，未检查':'笔记无法读取，未检查'})
+      add([file,error.code])
+      return
     }
     used+=old.bytes.length
     add([file,old.digest,old.id])
     let result
-    try{result=await planLinks(utf8.decode(old.bytes),file,move,resolve)}catch(e){
+    try{
+      const text=utf8.decode(old.bytes)
+      // Local Markdown links (including references) need '['. HTML paths
+      // need '<'. Keep the full byte and identity checks even for plain text.
+      if(!text.includes('[')&&!text.includes('<'))return
+      result=await planLinks(text,file,move,resolve)
+    }catch(e){
       // An unrecognized encoding, syntax or exhausted parser must never make
       // us guess at source positions or silently rewrite a binary file.
       if(['EIO','ENOSPC','EMFILE','ENFILE'].includes(e.code))throw e
       skipped.push({rel:file,reason:'笔记编码或格式无法安全检查'})
       add([file,'unparsed'])
-      continue
+      return
     }
     if(result.skipped.length)skipped.push({rel:file,reason:result.skipped.join('；')})
-    if(!result.edits.length)continue
+    if(!result.edits.length)return
     const bytes=Buffer.from(result.text)
     if(bytes.length>MAX_TEXT+256*1024){
       skipped.push({rel:file,reason:'修正后笔记过大，未改写'})
       add([file,'expanded'])
-      continue
+      return
     }
     const targets=result.edits.map(x=>({before:x.target.rel,next:x.actual,id:x.target.id}))
     const change={rel:file,next:mapped(file,move),count:result.edits.length}
     changes.push(retain?{...change,old,bytes,targets}:change)
     add([change,hash(bytes),targets])
     links+=change.count
+  }
+  for(let i=0;i<paths.length;){
+    if(used>=MAX_BYTES||changes.length>=MAX_WRITES){
+      skipped.push({rel:'',reason:'处理量达到上限，部分笔记未检查'})
+      add(['limit',paths[i],paths.length])
+      break
+    }
+    // Only the reads overlap. Reserve room for each file at the maximum
+    // size, and keep hashing, target resolution and planning in path order.
+    const slots=Math.max(1,Math.floor((MAX_BYTES-used)/MAX_TEXT))
+    const count=Math.min(READ_BATCH,slots,MAX_WRITES-changes.length)
+    const batch=await Promise.all(paths.slice(i,i+count).map(async file=>{
+      try{return {file,old:await readRaw(ws,id,file)}}
+      catch(error){return {file,error}}
+    }))
+    let start=performance.now()
+    for(const item of batch){
+      await inspect(item)
+      if(performance.now()-start>12){
+        await yieldToLoop()
+        start=performance.now()
+      }
+    }
+    i+=batch.length
   }
   add([listing.truncated,skipped])
   return {changes,skipped,links,digest:account.digest('hex')}

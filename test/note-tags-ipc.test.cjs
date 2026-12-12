@@ -20,12 +20,20 @@ test('project tag IPC reads only bounded headers from real Markdown files beneat
   await fs.writeFile(path.join(a,'plain.md'),'Plain body includes a fake header\n---\ntags: [fake]\n---')
   await fs.writeFile(path.join(a,'huge.md'),'---\ntext: '+ 'x'.repeat(17_000)+'\n---\nBODY')
   await fs.writeFile(path.join(b,'other.md'),'---\ntags: [external]\n---\nBODY')
-  await fs.symlink(path.join(b,'other.md'),path.join(a,'link.md'),'file')
   await fs.link(path.join(b,'other.md'),path.join(a,'hardlink.md'))
-  await fs.symlink(b,path.join(a,'linked-folder'),'dir')
+  await fs.symlink(b,path.join(a,'linked-folder'),process.platform==='win32'?'junction':'dir')
   const result=await handlers.noteTagHeads(id)
   assert.deepEqual(result,{entries:[{rel:'first.md',head:'\uFEFF---\r\ntags: [first]\r\n---\r\n'}],truncated:true})
   await fs.unlink(path.join(a,'hardlink.md'))
+  assert.deepEqual(await handlers.noteTagHeads(id),result)
+  await t.test('a direct file symlink cannot expose tags from a second project',async child=>{
+    try{await fs.symlink(path.join(b,'other.md'),path.join(a,'link.md'),'file')}
+    catch(error){
+      if(process.platform==='win32'&&error.code==='EPERM')return child.skip('Windows file symlink privilege unavailable')
+      throw error
+    }
+    assert.deepEqual(await handlers.noteTagHeads(id),result)
+  })
   assert.deepEqual(await handlers.noteTagHeads(other),{entries:[{rel:'other.md',head:'---\ntags: [external]\n---\n'}],truncated:false})
   await assert.rejects(handlers.noteTagHeads('bad'))
 })

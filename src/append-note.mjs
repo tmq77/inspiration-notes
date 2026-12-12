@@ -62,7 +62,7 @@ export function mountAppendNote({api,context,sync,isDirty,onSaved,notify}){
         if(!await api('image',ref.project,ref.file,src))throw new Error('选区引用的图片已找不到，未追加。')
       }
       assertReady(ref,file)
-      const result=await api('appendNote',{id:ref.project,source:ref.file,target:old.rel??file,base:old.version,suffix:data.suffix})
+      const result=await api('appendNote',{id:ref.project,source:ref.file,target:old.rel??file,base:old.version,identity:old.identity,suffix:data.suffix})
       await onSaved(ref.project,old.rel??file,result)
       dlg.close()
       notify('已追加到「'+file.split('/').at(-1)+'」，当前笔记未切换。')
@@ -76,7 +76,7 @@ export function mountAppendNote({api,context,sync,isDirty,onSaved,notify}){
   return {
     async open(){
       if(writing||dlg.open)return
-      sync()
+      if(sync()===false)return
       const ctx=context();if(!ctx.project||!ctx.file||!ctx.record)return
       try{
         const ref=active={...ctx,scope:captureSelection(ctx.record),paths:[],target:''}

@@ -4,6 +4,7 @@ const path=require('node:path')
 const {createHash,randomUUID}=require('node:crypto')
 const {TextDecoder,isDeepStrictEqual}=require('node:util')
 const {load,CORE_SCHEMA}=require('js-yaml')
+const {fileIdentity,stageNote}=require('./note-file.cjs')
 
 const MAX_NOTE=8*1024*1024, MAX_HEADER=16384
 const own=(obj,key)=>Object.hasOwn(obj,key)
@@ -180,26 +181,26 @@ async function readRaw(workspace,id,rel){
     let text
     try{text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)}
     catch{throw failure('ENCODING','只支持 UTF-8 Markdown；原文件未修改。')}
-    return {file,text,version:version(bytes),mode:Number(opened.mode)&0o777,stamp}
+    return {file,text,version:version(bytes),identity:fileIdentity(opened),mode:Number(opened.mode)&0o777,stamp}
   }finally{await handle.close()}
 }
 function registerNoteProperties(handle,{workspace}){
   handle('note-properties:read',async(id,rel)=>{
     const raw=await readRaw(workspace,id,rel)
-    return {version:raw.version,properties:readProperties(raw.text)}
+    return {version:raw.version,identity:raw.identity,properties:readProperties(raw.text)}
   })
-  handle('note-properties:write',(id,rel,base,requested)=>workspace.run(async()=>{
+  handle('note-properties:write',(id,rel,base,requested,expectedIdentity)=>workspace.run(async()=>{
     if(typeof base!=='string'||!/^[a-f0-9]{64}$/.test(base))throw conflict()
     const read=()=>readRaw(workspace,id,rel).catch(e=>{if(e.code==='ENOENT')throw conflict();throw e})
     const old=await read()
-    if(old.version!==base)throw conflict()
+    if(old.version!==base||(expectedIdentity!==undefined&&old.identity!==expectedIdentity))throw conflict()
     const next=writeProperties(old.text,requested)
     if(next===old.text)return {version:base,changed:false}
     const bytes=Buffer.from(next,'utf8')
     if(bytes.length>MAX_NOTE)throw limited()
     const tmp=path.join(path.dirname(old.file),'.inspiration-'+randomUUID()+'.tmp')
     try{
-      await fs.writeFile(tmp,bytes,{flag:'wx',mode:old.mode})
+      await stageNote(tmp,bytes,old.mode)
       const current=await read()
       if(current.file!==old.file||current.stamp!==old.stamp||current.version!==base)throw conflict()
       await fs.rename(tmp,old.file)

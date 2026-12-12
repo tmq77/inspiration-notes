@@ -105,6 +105,7 @@ export class ThemePreference{
   #style='classic'
   #palettes={...styleDefaults}
   #typography=defaultTypography
+  #showExtension=true
   constructor(storage){
     this.#storage=storage
     try{
@@ -117,6 +118,7 @@ export class ThemePreference{
         // v1 originally stored only root-level colour fields, which belong to classic.
         this.#palettes[this.#style]=resolveTheme(saved)??this.#palettes[this.#style]
         this.#typography=normalizeTypography(saved.typography)
+        this.#showExtension=saved.showExtension!==false
       }
     }catch{}
   }
@@ -124,7 +126,8 @@ export class ThemePreference{
   get current(){return this.paletteFor(this.style)}
   paletteFor(style){return {...(validStyle(style)?this.#palettes[style]:defaultTheme)}}
   get typography(){return {...this.#typography}}
-  commit(input,typography=this.#typography,style=this.#style,previews={}){
+  get showExtension(){return this.#showExtension}
+  commit(input,typography=this.#typography,style=this.#style,previews={},showExtension=this.#showExtension){
     const next=resolveTheme(input)
     if(!next||!validStyle(style))throw new TypeError('无效的主题')
     if(!this.#storage)throw new Error('外观设置存储不可用')
@@ -136,7 +139,9 @@ export class ThemePreference{
       saved.style=style;saved.palettes=palettes
     }
     if(!sameTypography(type,defaultTypography))saved.typography=type
+    if(showExtension===false)saved.showExtension=false
     this.#storage.setItem(themeStorageKey,JSON.stringify(saved))
     this.#style=style;this.#palettes=palettes;this.#typography=type
+    this.#showExtension=showExtension!==false
   }
 }

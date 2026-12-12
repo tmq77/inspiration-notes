@@ -323,4 +323,11 @@ function registerNoteShare(handle,{workspace,saveArchive,privateRoot}){
     return {filename,imageCount:plan.imageCount,omittedLinks:plan.omittedLinks,omittedImages:plan.omittedImages}
   }))
 }
-module.exports={registerNoteShare}
+// The vault has already verified the image names, bytes and references.
+// Never follow links in an orphaned draft or look up files in a new project.
+async function publishDraftArchive({text,images},picked,privateRoot){
+  const assets=new Map(images.map(image=>['assets/'+image.name,Buffer.from(image.data,'base64')]))
+  const filename=await publish({noteName:'恢复的笔记.md',note:Buffer.from(text),assets},picked,privateRoot)
+  return {filename,imageCount:assets.size}
+}
+module.exports={registerNoteShare,publishDraftArchive}

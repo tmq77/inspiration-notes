@@ -12,7 +12,9 @@ const fixture=`<!doctype html><html lang="zh"><meta charset="utf-8">
 import {mountSideReference} from './side-reference.mjs'
 const heading=(text)=>Object.assign(document.createElement('h2'),{textContent:text})
 window.pending=new Map()
+window.dirtyFile=''
 const reader=mountSideReference({
+  hasDraft:(id,file)=>id==='project'&&file===window.dirtyFile,
   stage:document.getElementById("editor-stage"), read:(_,file)=>file==='立即.md'?Promise.resolve({text:'# 立即显示'}):new Promise((resolve,reject)=>pending.set(file,{resolve,reject})),
   render:(article,text)=>{let p=heading(text.slice(2));let a=Object.assign(document.createElement('a'),{href:'/wrong-page',textContent:'不跳离应用'});let pad=Object.assign(document.createElement('div'),{className:'smoke-read-pad'});article.append(p,a,pad)}
 })
@@ -42,6 +44,12 @@ launcher.addEventListener('click',()=>window.openPane('立即.md'))
     await page.locator('#launcher').click()
     await pane.getByRole('heading',{name:'立即显示'}).waitFor()
     assert.equal(await pane.getByRole('textbox').count(),0,'the second document is read-only')
+    const version=pane.locator('.side-reference-kicker')
+    assert.equal(await version.innerText(),'上次保存版')
+    await page.evaluate(()=>{window.dirtyFile='立即.md';reader.updateState()})
+    assert.match(await version.innerText(),/上次保存版.*有新草稿/)
+    await page.evaluate(()=>{window.dirtyFile='别篇.md';reader.updateState()})
+    assert.equal(await version.innerText(),'上次保存版')
     await page.evaluate(()=>{
       document.body.classList.add('window')
       document.body.dataset.focusMode='true'
@@ -80,6 +88,19 @@ launcher.addEventListener('click',()=>window.openPane('立即.md'))
       pending.get('归档/2026/新.md').resolve({text:'# 修正后'})
     })
     await pane.getByRole('heading',{name:'修正后'}).waitFor()
+    await page.evaluate(()=>{
+      document.querySelector('.side-reference-scroll').scrollTop=350
+      const file='归档/2026/新.md'
+      void reader.reloadIf({id:'project'},new Set([file]))
+      window.older=pending.get(file)
+      void reader.reloadIf({id:'project'},[file])
+    })
+    assert.equal(await pane.locator('.side-reference-scroll').evaluate(el=>el.scrollTop),350)
+    await page.evaluate(()=>pending.get('归档/2026/新.md').resolve({text:'# 第二次提交'}))
+    await pane.getByRole('heading',{name:'第二次提交'}).waitFor()
+    await page.evaluate(()=>window.older.resolve({text:'# 较早提交'}))
+    assert.equal(await pane.getByText('较早提交').count(),0)
+    assert.equal(await pane.locator('.side-reference-scroll').evaluate(el=>el.scrollTop),350)
 
     await page.setViewportSize({width:800,height:650})
     const narrowEditor=await page.locator('.smoke-editor').boundingBox()
@@ -91,6 +112,7 @@ launcher.addEventListener('click',()=>window.openPane('立即.md'))
     assert.equal(await page.getByText('不再显示').count(),0)
     await page.evaluate(()=>{void openPane('错误.md');pending.get('错误.md').reject(new Error('无法读取'))})
     await pane.getByRole('alert').waitFor()
+    assert.doesNotMatch(await version.innerText(),/上次保存版/)
     assert.equal(await pane.getByRole('heading',{name:'新阅读'}).count(),0)
     console.log('并排参考：布局、滚动、只读与链接、焦点、快速切换和关闭均通过')
   }finally{await browser?.close();await new Promise(done=>server.close(done))}

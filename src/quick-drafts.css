@@ -1,0 +1,65 @@
+.sidebar .project-header:has(#jot-open:not([hidden])){grid-template-columns:minmax(0,1fr) auto auto}
+#jot-open,.empty-jot,.jot-head button,.jot-actions button{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px
+}
+#jot-open{
+  padding:6px 8px;min-height:31px;border-radius:8px;color:var(--accent);
+  background:var(--active);font-size:12px;font-weight:600;white-space:nowrap
+}
+#jot-open .icon,.empty-jot .icon,.jot-head button .icon,.jot-actions .icon{width:15px;height:15px}
+#jot-open:enabled:hover,.empty-jot:enabled:hover{background:var(--hover);color:var(--accent-strong)}
+.empty-jot{padding:5px 10px;color:var(--accent);font-size:13px}
+#jot{width:min(530px,calc(100vw - 32px));padding:20px;max-height:calc(100dvh - 28px);overflow:auto}
+.jot-head{display:flex;gap:9px;align-items:center;margin-bottom:15px}
+.jot-head>div{flex:1;min-width:0}
+.jot-head small{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--accent)}
+.jot-head h2{margin:3px 0 0}
+#jot-text{
+  display:block;box-sizing:border-box;width:100%;min-height:108px;height:clamp(130px,30vh,260px);
+  resize:vertical;padding:14px 16px;border:1px solid var(--line);border-radius:10px;
+  background:var(--paper);color:var(--ink);font:var(--note-size)/var(--note-leading) var(--note-font)
+}
+#jot-text:focus{outline:2px solid var(--focus);outline-offset:-1px}
+#jot:not([data-view=write]) #jot-text{color:var(--muted);resize:none;height:108px;background:var(--wash)}
+#jot-publish{margin-block-start:13px}
+#jot-publish p,#jot-delete-info{overflow-wrap:anywhere;margin:8px 0 0}
+#jot-delete-info,#jot-status[data-error=true],#jot-remove,#jot-discard{color:var(--danger,#a23542)}
+.jot-message{
+  min-height:37px;padding:8px 1px;font-size:12px;color:var(--muted);overflow-wrap:anywhere;
+  display:flex;gap:5px;align-items:center;flex-wrap:wrap
+}
+.jot-actions{border-top:1px solid var(--line);padding-top:14px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.jot-actions button{min-height:33px;font-size:13px;white-space:nowrap}
+.jot-actions #jot-to-file,.jot-actions #jot-back{margin-left:auto}
+#jot-new:hover,#jot-remove:hover,.jot-entry:hover,.recent-note:hover{background:var(--hover)}
+#jot[aria-busy=true] button{pointer-events:none}
+#jot-list{max-height:min(380px,51dvh);overflow:auto;overscroll-behavior:contain}
+#jot-list h3{margin:11px 8px 5px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.jot-entry,.recent-note{
+  display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;
+  width:100%;min-width:0;text-align:left
+}
+.jot-entry .icon,.recent-note .icon{color:var(--accent)}
+.jot-entry span,.recent-note strong,.recent-note small{
+  text-overflow:ellipsis;white-space:nowrap;overflow:hidden
+}
+.jot-entry span,.recent-note strong{flex:1}
+.jot-entry small,.recent-note small{color:var(--muted);font-size:12px}
+.jot-entry small{flex:none;font-variant-numeric:tabular-nums}
+.editor .resume-writing{width:min(455px,100%);max-width:none;grid-template-columns:minmax(0,1fr)}
+.recent-notes{
+  background:var(--paper);width:100%;border-radius:12px;border:1px solid var(--line);
+  padding:5px;margin:5px 0 10px
+}
+.recent-note strong{font-weight:550}
+.recent-note small{max-width:36%}
+.recent-note .icon:last-child{width:13px;color:var(--muted)}
+@media(max-width:1060px){#jot-open .icon{display:none}}
+@media(max-width:800px){
+  #jot-open{padding-inline:6px}
+  .sidebar .project-header:has(#jot-open:not([hidden])){padding-inline:6px;gap:2px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #jot-open,.recent-note,.jot-entry{transition:background-color var(--motion-fast) ease}
+}
+@media(forced-colors:active){#jot-open,#jot-text,.recent-notes{border:1px solid ButtonText}}

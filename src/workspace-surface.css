@@ -1,0 +1,115 @@
+/* Keep changes of state on the controls. The writing area never slides or scales. */
+:root{
+  --motion-fast:120ms;
+  --motion-settle:180ms;
+  --ease-out:cubic-bezier(.2,.75,.25,1);
+}
+/* This scrollport already has a definite grid track. Keep relayout of a
+   changed editor independent from every filename, including in big projects. */
+.sidebar #tree{contain:strict}
+.sidebar #tree-files{contain:layout style paint;overflow-clip-margin:5px}
+@media screen and (forced-colors:none){
+  .sidebar .tree-filter-input{
+    background:color-mix(in srgb,var(--raised) 80%,transparent);
+    border-radius:10px;
+    box-shadow:0 1px 2px color-mix(in srgb,var(--shadow) 26%,transparent)
+  }
+  .sidebar .tree-filter-input:focus-within{
+    outline:0;border-color:var(--focus);
+    box-shadow:0 0 0 3px color-mix(in srgb,var(--focus) 11%,transparent);
+    background:var(--raised)
+  }
+  .sidebar .project-header{padding-block:10px 9px}
+  .sidebar .tree-filter{margin-bottom:10px}
+  .sidebar .row{height:33px;border-radius:8px}
+  .sidebar .row[aria-current=true]{position:relative}
+  .sidebar:not([data-project-tint]) .row[aria-current=true]::before{
+    content:"";position:absolute;inset-inline-start:3px;top:calc(50% - 8px);
+    height:16px;width:3px;border-radius:3px;background:var(--accent);pointer-events:none
+  }
+  .sidebar .row:not([aria-current=true]) .disclosure{opacity:.76}
+  .sidebar .row:hover .disclosure{opacity:1}
+  .sidebar .sidefoot{padding-block:10px}
+  .window>.sidebar:not([data-project-tint]) .project .badge{border-radius:9px}
+
+  /* Maintain fixed label and close-button geometry as a tab becomes active. */
+  .paper-tabs{align-items:center;height:46px;padding-block:3px;gap:3px}
+  .paper-tab{position:relative;height:34px;border-radius:9px}
+  .paper-tab .tab-name,.paper-tab[data-active=true] .tab-name{font-weight:580}
+  .paper-tab:not([data-active=true]):not(:hover):not(:focus-within) .tab-close:not([data-dirty=true]){
+    color:color-mix(in srgb,var(--muted) 85%,transparent)
+  }
+  :root[data-theme-style=classic] .paper-tabs:not([data-project-tint]) .paper-tab[data-active=true]{
+    background:var(--raised);border-color:color-mix(in srgb,var(--line) 84%,transparent);
+    box-shadow:0 1px 2px color-mix(in srgb,var(--shadow) 40%,transparent)
+  }
+  .paper-tabs:not([data-project-tint]) .paper-tab[data-active=true]::after{
+    content:"";position:absolute;pointer-events:none;bottom:-5px;left:calc(50% - 15px);
+    height:3px;width:30px;border-radius:3px;background:var(--accent)
+  }
+  .note-strip .doc-actions>button[data-icon]{border-radius:9px}
+  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .note-strip{
+    border-bottom-color:color-mix(in srgb,var(--line) 64%,transparent)
+  }
+  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .editor:not(.split):not([data-project-paper])>.pane{
+    background-image:linear-gradient(180deg,color-mix(in srgb,var(--accent) 3%,transparent),transparent 300px)
+  }
+  .note-strip .doc-actions>button[data-icon]:not(:disabled):hover{border-color:transparent;color:var(--accent)}
+
+  :root[data-theme-style=classic] .window .editor:not(.split) .pane>.paper{
+    border-radius:10px;
+    box-shadow:0 2px 4px #23263906,0 14px 36px -20px #28304c2a;
+  }
+  :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1{
+    letter-spacing:-.02em;font-size:max(1.65em,clamp(27px,2.55vw,33px));line-height:1.35;
+    padding-block-end:15px;margin-bottom:.64em
+  }
+  :root[data-theme-style=classic] .window .editor.split .pane>#preview>h1{
+    font-size:max(1.55em,clamp(24px,2.5vw,30px))
+  }
+  .window .paper a{
+    text-underline-offset:.19em;text-decoration-thickness:1px
+  }
+  .toast{
+    background:var(--ink);color:var(--paper);border-radius:10px;box-shadow:0 5px 20px var(--shadow)
+  }
+  dialog{border-radius:16px;box-shadow:0 1px 4px #1615250d,0 20px 70px -12px var(--shadow)}
+  dialog::backdrop{background:color-mix(in srgb,var(--backdrop) 76%,transparent)}
+  .window{--scroll-thumb:color-mix(in srgb,var(--accent) 35%,var(--paper))}
+}
+
+/* No transitions on dimensions or on thousands of idle tree items. */
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :is(.doc-actions,.more-note-panel,.project-popover,.tree-menu,.sidefoot,.project-header,.actions) button,
+  .tree-filter-input,.paper-tab,.tab-close,.icon-btn,#project-search,#window-tools,.outline-row{
+    transition:background-color var(--motion-fast) ease,color var(--motion-fast) ease,
+      border-color var(--motion-fast) ease,box-shadow var(--motion-fast) ease
+  }
+  .row:is(:hover,:focus-visible,[aria-current=true]){
+    transition:background-color var(--motion-fast) ease,color var(--motion-fast) ease
+  }
+  :is(.doc-actions,.project-header,.actions) button:enabled:active>.icon,
+  .icon-btn:enabled:active>.icon{scale:.91}
+  :is(.doc-actions,.project-header,.actions) button>.icon,.icon-btn>.icon{
+    transition:scale var(--motion-fast) var(--ease-out)
+  }
+  .paper-tab[data-active=true]::after{animation:note-tab-mark var(--motion-settle) var(--ease-out)}
+  .sidebar .row[aria-current=true]::before{animation:note-row-mark var(--motion-settle) var(--ease-out)}
+  .project-popover,.tree-menu,.more-note-panel,.find-bar,.outline-panel,.toast,.doc-action-tip{
+    animation:note-control-in var(--motion-fast) var(--ease-out)
+  }
+  .editor:not(.split)>.pane>.paper,.editor.split>.pane.source>.note-editor,
+  #preview-pane:not([aria-busy=true])>#preview{
+    animation:note-page-in 140ms var(--ease-out)
+  }
+  .preview-pending{animation:note-preview-wait var(--motion-fast) 160ms both}
+  dialog[open]{animation:note-dialog-in var(--motion-settle) var(--ease-out)}
+  dialog[open]::backdrop{animation:note-backdrop-in var(--motion-settle) ease-out}
+}
+@keyframes note-tab-mark{from{transform:translateX(var(--mark-from,0)) scaleX(.66);opacity:.35}}
+@keyframes note-row-mark{from{transform:translateY(var(--mark-from,0)) scaleY(.7);opacity:.35}}
+@keyframes note-control-in{from{opacity:.35;translate:0 -3px}}
+@keyframes note-page-in{from{opacity:.74}}
+@keyframes note-preview-wait{from{opacity:0}to{opacity:1}}
+@keyframes note-dialog-in{from{opacity:.48;translate:0 -5px}}
+@keyframes note-backdrop-in{from{opacity:0}}

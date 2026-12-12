@@ -22,7 +22,11 @@ test('directory copy uses actual folder names, includes empty directories, exclu
  await fs.symlink(outside,path.join(root,'符号链接'),'junction')
  const w=new Workspace(path.join(base,'projects.json')); const p=await w.add(root)
  const data=await api.directoryMarkdown(w,p.id,'')
- assert.match(data.text,/交付\/\n├── 文档\/\n│   └── 需求.md\n└── 空目录\//)
+ // Match the file tree's locale-aware order, including the appropriate branch guides.
+ const folders=(await w.list(p.id,'')).map(row=>row.name)
+ assert.deepEqual(folders.slice().sort(),['文档','空目录'])
+ const lines=folders[0]==='文档'?['├── 文档/','│   └── 需求.md','└── 空目录/']:['├── 空目录/','└── 文档/','    └── 需求.md']
+ assert.equal(data.text,['```text','交付/',...lines,'```'].join('\n'))
  assert.doesNotMatch(data.text,/不应包含|符号链接|readme\.txt|\.git|\/tmp\//)
  await assert.rejects(api.directoryMarkdown(w,p.id,'../外部'))
 })

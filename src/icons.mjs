@@ -1,4 +1,5 @@
 const paths = {
+  plus:'M5 12h14M12 5v14',
   spark:'M12 2.5 14.6 9.4 21.5 12l-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6L12 2.5Z',
   file:'M7 3.5h6.2L18.5 9v10a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5ZM13 3.8V9h5.2m-9.1 4.2h5.8m-5.8 3.4h5.8',
   'file-plus':'M6 3h8l4 4v14H6z M14 3v5h4 M9 14h6 M12 11v6',
@@ -88,4 +89,17 @@ export function noteBadge(title){
   badge.setAttribute('aria-hidden','true')
   badge.textContent=glyph
   return badge
+}
+
+// Keep the actual name and extension in the DOM even during appearance previews.
+export function noteLabel(title,klass='',tag='span'){
+  const label=document.createElement(tag)
+  label.className=klass
+  if(title.length>3&&/\.md$/i.test(title)){
+    const suffix=document.createElement('span')
+    suffix.className='note-extension'
+    suffix.textContent=title.slice(-3)
+    label.append(title.slice(0,-3),suffix)
+  }else label.textContent=title
+  return label
 }

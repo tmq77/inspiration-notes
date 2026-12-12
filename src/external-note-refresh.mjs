@@ -16,16 +16,16 @@ export function createExternalNoteRefresh({
     states.set(tab,next)
     return next
   }
-  function sameCurrent(projectId,tab,draft,file,version,ticket){
-    if(generation!==ticket||!visible())return null
+  function sameCurrent(projectId,tab,draft,file,version,identity,ticket){
+    if(generation!==ticket||!visible()||draft.identity!==identity)return null
     const scope=getScope()
     if(scope?.projectId!==projectId||!scope.tabs.includes(tab)||tab.rel!==file||tab.draft!==draft||draft.version!==version)return null
     return scope
   }
   async function examine(projectId,tab,ticket){
-    const {draft,rel:file}=tab,base=draft.version
+    const {draft,rel:file}=tab,base=draft.version,identity=draft.identity
     const state=statusFor(tab,draft,file)
-    const scopeNow=()=>sameCurrent(projectId,tab,draft,file,base,ticket)
+    const scopeNow=()=>sameCurrent(projectId,tab,draft,file,base,identity,ticket)
     if(!scopeNow())return
     const started=now()
     let result,error,fingerprint=null
@@ -41,7 +41,7 @@ export function createExternalNoteRefresh({
     if(!scope)return
     // The current editor can hold a newer selection/document than the Draft
     // until its next paint or update callback. Flush before deciding to replace.
-    if(scope.active===tab)syncActive()
+    if(scope.active===tab&&syncActive()===false)return
     scope=scopeNow()
     if(!scope)return
     state.checkedAt=started
@@ -49,7 +49,7 @@ export function createExternalNoteRefresh({
     state.dirty=draft.dirty
     const active=scope.active===tab, details={projectId,tab,active}
     function warn(kind,data={}){
-      const key=kind+'\0'+(data.result?.version??data.error?.code??'')
+      const key=kind+'\0'+(data.result?.version??data.error?.code??'')+'\0'+(data.result?.identity??'')
       if(state.warning===key)return
       state.warning=key
       onConflict({...details,kind,...data})
@@ -66,16 +66,17 @@ export function createExternalNoteRefresh({
     }
     // A vanished path does not prove identity after reappearance, even with the same bytes.
     if(state.missing){warn('replaced',{result});return}
-    if(result.version===base){
+    const replaced=identity&&result.identity&&identity!==result.identity
+    if(result.version===base&&!replaced){
       if(state.warning)onAvailable({...details,result})
       state.warning=null;state.missing=false
       return
     }
-    if(draft.dirty){warn('changed',{result});return}
+    if(draft.dirty){warn(replaced&&result.version===base?'replaced':'changed',{result});return}
     // Clear a stale notice (e.g. temporarily unreadable or a draft undid to
     // clean) only after handing the exact fetched version to the renderer.
     await onClean({...details,result})
-    if(tab.draft===draft&&draft.version!==base){
+    if(tab.draft===draft&&draft.version===result.version&&(!result.identity||draft.identity===result.identity)){
       if(state.warning)onAvailable({...details,result})
       state.warning=null
     }else state.fingerprint=null // The renderer declined a refresh; retry safely next tick.

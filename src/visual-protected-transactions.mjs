@@ -15,7 +15,8 @@ export function mapProtectedBlocks(tr,positions,name){
   const mapped=[],expected=new Set()
   for(const item of positions){
     const pos=tr.mapping.map(item.pos,1),node=tr.doc.nodeAt(pos)
-    if(node?.type.name!==name||node.attrs.key!==item.key||expected.has(pos))return null
+    // The original Markdown spans can only be restored at document level.
+    if(node?.type.name!==name||tr.doc.resolve(pos).depth!==0||node.attrs.key!==item.key||expected.has(pos))return null
     mapped.push({pos,key:item.key});expected.add(pos)
   }
   let valid=true

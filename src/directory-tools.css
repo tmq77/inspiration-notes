@@ -5,6 +5,11 @@
 .tree-filter-input input{flex:1;min-width:0;width:100%;height:32px;margin:0;padding:0 2px;color:var(--text);border:0;border-radius:0;background:transparent;font-size:12px;outline:0}
 .tree-filter-input input:focus{outline:0;box-shadow:none}
 .tree-filter-input .icon-btn{width:23px;height:23px;margin:0;padding:0;min-width:0}
+#project-search{
+  flex:none;min-height:23px;padding:2px 5px;border:0;border-radius:5px;background:var(--wash);
+  color:var(--accent);font-size:11px;font-weight:620;white-space:nowrap;
+}
+#project-search:is(:hover,:focus-visible){background:var(--active)}
 .tree-filter-note{padding:2px 4px;color:var(--muted);font-size:11px;margin:0}
 .tree-filter-input>[data-icon]{color:var(--accent);display:grid;place-items:center}
 .tree-filter-input>[data-icon]>.icon{width:14px;height:14px}

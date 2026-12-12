@@ -1,4 +1,4 @@
-import {icon,noteBadge} from './icons.mjs'
+import {icon,noteBadge,noteLabel} from './icons.mjs'
 import {createPortableProjectIdentities,projectIdentityColors,projectIdentityIcons} from './project-identity-model.mjs'
 import {paintProjectBackdrop,paintProjectPaper,paperChoices,defaultSwatches,isProjectHex} from './project-appearance.mjs'
 import './project-identity.css'
@@ -41,7 +41,7 @@ export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOp
   pins.id='project-pins';pins.open=true;pins.hidden=true
   const summary=make('summary')
   const count=make('span','project-identity-pin-count')
-  summary.append(icon('right','favorite-chevron'),icon('bookmark'),make('strong','','置顶笔记'),count)
+  summary.append(icon('right','favorite-chevron'),icon('bookmark'),make('strong','','项目置顶'),count)
   const list=make('div','project-pin-list')
   pins.append(summary,list);pinnedBefore?.before(pins)
 
@@ -259,7 +259,7 @@ export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOp
       entry.setAttribute('aria-current',String(file===relative))
       entry.title='置顶：'+file
       const copy=make('span','favorite-copy')
-      copy.append(make('strong','',name),make('small','',pieces.join('/')||'项目根目录'))
+      copy.append(noteLabel(name,'','strong'),make('small','',pieces.join('/')||'项目根目录'))
       entry.append(noteBadge(name),copy)
       entry.onclick=()=>{if(active?.id===project.id&&!blocked())onOpen?.(file)}
       onMenu?.(entry,item)

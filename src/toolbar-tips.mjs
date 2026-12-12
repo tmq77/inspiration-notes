@@ -7,6 +7,7 @@ export function mountToolbarTips(toolbar,tip){
   }
   function update(button){
     if(!button||button===dismissed||!button.getClientRects().length||button.getAttribute('aria-expanded')==='true')return
+    if(button.closest('#more-note-panel')&&!button.dataset.tooltip)return
     const text=button.dataset.tooltip||button.getAttribute('aria-label')
     if(!text)return
     tip.textContent=text;tip.hidden=false;visible=button
@@ -56,7 +57,9 @@ export function mountToolbarTips(toolbar,tip){
   tip.addEventListener('pointerleave',leave)
   window.addEventListener('keydown',event=>{
     if(event.key!=='Escape'||tip.hidden)return
-    dismissed=visible;hide();event.preventDefault();event.stopPropagation()
+    dismissed=visible;hide()
+    if(event.target.closest?.('#more-note-panel,#editor-mode-panel'))return
+    event.preventDefault();event.stopPropagation()
   },true)
   window.addEventListener('pointerdown',()=>{dismissed=visible||hovered||focused;hide()},true)
   window.addEventListener('resize',hide)

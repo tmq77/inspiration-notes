@@ -25,15 +25,70 @@ export function outlineOf(tokens){
   }
   return headings
 }
+function literalPattern(query){
+  return new RegExp(query.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&'),'giu')
+}
 export function findRanges(text,query,limit=5000){
   if(!query)return {ranges:[],capped:false}
-  const re=new RegExp(query.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&'),'giu')
+  const re=literalPattern(query)
   const ranges=[]
   for(const m of text.matchAll(re)){
     if(ranges.length>=limit)return {ranges,capped:true}
     ranges.push({from:m.index,to:m.index+m[0].length})
   }
   return {ranges,capped:false}
+}
+export function retainFindTarget(ranges,capped,target){
+  // Keep one slot for a verified project-search hit beyond the in-note
+  // display limit. The list remains capped so replace-all stays disabled.
+  if(capped&&ranges.length&&target.from>ranges.at(-1).from){
+    ranges[ranges.length-1]=target
+    return ranges.length-1
+  }
+  return ranges.findIndex(x=>x.from===target.from&&x.to===target.to)
+}
+export function sourceLineMatch(doc,query,line){
+  if(!query||!Number.isSafeInteger(line)||line<1||line>doc.lines)return null
+  const row=doc.line(line),hit=literalPattern(query).exec(row.text)
+  if(!hit)return null
+  const from=row.from+hit.index
+  return {from,to:from+hit[0].length}
+}
+
+// Count matches in rendered inline text, not in URLs, Markdown delimiters or
+// fenced code. A different count in ProseMirror makes the mapping ambiguous.
+export function visualLineMatch(tokens,segments,query,line){
+  if(!query||!Number.isSafeInteger(line)||line<1)return null
+  const re=literalPattern(query)
+  let wanted=-1,total=0
+  for(const token of tokens){
+    if(token.type!=='inline')continue
+    let text=''
+    for(const child of token.children??[]){
+      if(child.type==='text'||child.type==='code_inline')text+=child.content
+      else if(child.type==='softbreak'||child.type==='hardbreak')text+='\n'
+      else if(!child.nesting)text+='\uFFFC'
+    }
+    for(const [offset,value] of text.split('\n').entries()){
+      for(const _ of value.matchAll(re)){
+        if(wanted<0&&token.map?.[0]===line-1-offset)wanted=total
+        total++
+      }
+    }
+  }
+  if(wanted<0)return null
+  let count=0,target=null
+  for(const {value,pos,code} of segments){
+    if(code)continue
+    for(const hit of value.matchAll(re)){
+      if(count===wanted){
+        const from=pos+hit.index
+        target={from,to:from+hit[0].length}
+      }
+      count++
+    }
+  }
+  return count===total?target:null
 }
 export class OpenSequence{
   current=null
@@ -43,8 +98,12 @@ export class OpenSequence{
 }
 export function restoreTarget(mark,version,headings){
   const view=views.has(mark?.view)?mark.view:'visual'
-  if(mark?.version===version&&Number.isSafeInteger(mark.index)&&mark.index>=startOf(view))
-    return {view,index:mark.index,...(mark.offset?{offset:mark.offset}:{})}
+  if(mark?.version===version&&Number.isSafeInteger(mark.index)&&mark.index>=startOf(view)){
+    const target={view,index:mark.index}
+    if(mark.offset)target.offset=mark.offset
+    else if(mark.gap)target.gap=mark.gap
+    return target
+  }
   const same=mark?.section?headings.filter(h=>h.section===mark.section):[]
   return same.length===1?{heading:same[0].index,view}:{view,index:startOf(view)}
 }
@@ -55,6 +114,7 @@ function clean(mark){
   const r={rel:mark.rel,version:mark.version,view:mark.view,index:mark.index}
   if(typeof mark.section==='string'&&/^[a-f0-9]{1,16}$/i.test(mark.section))r.section=mark.section
   if(Number.isFinite(mark.offset)&&mark.offset>0)r.offset=Math.min(1,mark.offset)
+  else if(Number.isFinite(mark.gap)&&mark.gap>0)r.gap=Math.min(128,mark.gap)
   return r
 }
 export class ReadingStore{

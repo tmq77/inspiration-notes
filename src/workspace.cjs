@@ -8,6 +8,9 @@ const { moveWithNoteSnapshots } = require('./note-snapshots.cjs')
 const { moveFolderWithCollections } = require('./note-collections.cjs')
 const { validateAttachments,writeAttachments } = require('./attachments.cjs')
 const { directoryIdentity } = require('./project-relink.cjs')
+const { fileIdentity,stageNote } = require('./note-file.cjs')
+const { NotePaths,compareNoteNames } = require('./note-paths.cjs')
+const { loadRegistry,saveRegistry } = require('./project-registry.cjs')
 const MAX_NOTE = 8 * 1024 * 1024
 const MAX_TEMPLATE = 256 * 1024
 const TEMPLATE_DIR = '.inspiration/templates'
@@ -25,9 +28,13 @@ function parts(rel) {
   if (typeof rel !== 'string' || rel.length > 4096) throw invalid()
   return rel === '' ? [] : rel.split('/').map(validName)
 }
-function markdownName(value) {
+function visibleName(value) {
   const name=validName(value)
-  if(name.startsWith('.'))throw invalid()
+  if(name.startsWith('.'))throw error('INVALID','名称不能以英文句点开头，否则会被目录和搜索隐藏。')
+  return name
+}
+function markdownName(value) {
+  const name=visibleName(value)
   return /\.md$/i.test(name)?name:validName(name+'.md')
 }
 function content(value,max){
@@ -51,12 +58,12 @@ function preserveTagHeader(src,text,eol){
 async function readSmall(file, max) {
   const handle=await fs.open(file,'r')
   try {
-    const stat=await handle.stat()
+    const stat=await handle.stat({bigint:true})
     if(!stat.isFile() || stat.size>max) throw error('LIMIT','文件类型不符或超出大小限制。')
-    const data=Buffer.alloc(stat.size+1)
+    const data=Buffer.alloc(Number(stat.size)+1)
     const {bytesRead}=await handle.read(data,0,data.length,0)
-    if(bytesRead!==stat.size) throw conflict()
-    return data.subarray(0,bytesRead)
+    if(bytesRead!==Number(stat.size)) throw conflict()
+    return {bytes:data.subarray(0,bytesRead),stat}
   } finally { await handle.close() }
 }
 function decode(buf) {
@@ -64,6 +71,7 @@ function decode(buf) {
   catch { throw error('ENCODING','首版仅支持 UTF-8 Markdown。原文件未修改。') }
 }
 class Workspace {
+  #paths=new NotePaths()
   constructor(settings,{move=noReplace}={}) { this.settings = settings; this.roots = []; this.queue = Promise.resolve(); this.moveNoReplace=move }
   run(fn) {
     const next = this.queue.then(fn)
@@ -71,20 +79,13 @@ class Workspace {
     return next
   }
   async load() {
-    try {
-      const raw=JSON.parse(await fs.readFile(this.settings,'utf8'))
-      this.roots=Array.isArray(raw)?raw.filter(p=>p&&typeof p.id==='string'&&typeof p.root==='string'&&path.isAbsolute(p.root)):[]
-    } catch(e) { if(e.code!=='ENOENT' && !(e instanceof SyntaxError)) throw e }
+    const {roots,warning}=await loadRegistry(this.settings)
+    this.roots=roots
+    return warning
   }
   projects() { return this.roots.map(({rootIdentity,...p})=>({...p,name:path.basename(p.root)||p.root})) }
   async persistRoots(after,recheck=async()=>{}) {
-    await fs.mkdir(path.dirname(this.settings),{recursive:true})
-    const tmp=this.settings+'.'+randomUUID()+'.tmp'
-    try {
-      await fs.writeFile(tmp,JSON.stringify(after),{flag:'wx'})
-      await recheck()
-      await fs.rename(tmp,this.settings)
-    }finally{await fs.rm(tmp,{force:true}).catch(()=>{})}
+    await saveRegistry(this.settings,after,recheck)
     this.roots=after
   }
   async add(root) { return (await this.addMany([root]))[0] }
@@ -126,52 +127,22 @@ class Workspace {
     const root=await this.resolve(id,rel,'dir')
     const files=await fs.readdir(root,{withFileTypes:true})
     return files.filter(e=>!e.name.startsWith('.') && (e.isDirectory() || e.isFile()&&/\.md$/i.test(e.name)))
-      .sort((a,b)=>Number(b.isDirectory())-Number(a.isDirectory()) || a.name.localeCompare(b.name,undefined,{numeric:true}))
+      .sort((a,b)=>Number(b.isDirectory())-Number(a.isDirectory()) || compareNoteNames(a.name,b.name))
       .map(e=>({name:e.name,type:e.isDirectory()?'dir':'file',rel:rel?rel+'/'+e.name:e.name}))
   }
-  async notePaths(id){
-    const root=await this.resolve(id,'','dir')
-    const todo=[''],paths=[]
-    const maxNotes=6000,maxEntries=40000
-    let scanned=0,truncated=false
-    scan: for(let i=0;i<todo.length;i++){
-      const rel=todo[i]
-      let dir
-      try{
-        const absolute=rel?await this.resolve(id,rel,'dir'):root
-        dir=await fs.opendir(absolute)
-      }catch(e){
-        if(!rel||!['ENOENT','ENOTDIR','EACCES','EPERM','INVALID'].includes(e.code))throw e
-        continue
-      }
-      for await(const entry of dir){
-        if(++scanned>maxEntries){truncated=true;break scan}
-        if(entry.isSymbolicLink()||entry.name.startsWith('.'))continue
-        try{validName(entry.name)}catch{continue}
-        const next=rel?rel+'/'+entry.name:entry.name
-        if(next.length>4096)continue
-        if(entry.isDirectory())todo.push(next)
-        else if(entry.isFile()&&/\.md$/i.test(entry.name)){
-          if(paths.length>=maxNotes){truncated=true;break scan}
-          paths.push(next)
-        }
-      }
-    }
-    paths.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))
-    return {paths,truncated}
+  notePaths(id,options){
+    return this.#paths.list(id,rel=>this.resolve(id,rel,'dir'),validName,options)
   }
   mkdir(id,parent,name) {
     return this.run(async()=>{
-      name=validName(name)
-      if(!parent&&reserved(name))throw invalid()
+      name=visibleName(name)
       await fs.mkdir(path.join(await this.resolve(id,parent,'dir'),name))
       return parent?parent+'/'+name:name
     })
   }
   create(id,parent,name) {
     return this.run(async()=>{
-      name=validName(name)
-      if(!/\.md$/i.test(name))name=validName(name+'.md')
+      name=markdownName(name)
       await fs.writeFile(path.join(await this.resolve(id,parent,'dir'),name),'',{flag:'wx'})
       return parent?parent+'/'+name:name
     })
@@ -200,7 +171,7 @@ class Workspace {
   async templateRead(id,name){
     isNote(name);markdownName(name)
     const file=await this.resolve(id,TEMPLATE_DIR+'/'+name,'file',{templates:true})
-    const data=await readSmall(file,MAX_TEMPLATE)
+    const {bytes:data}=await readSmall(file,MAX_TEMPLATE)
     return {name,text:decode(data).replace(/\r\n?/g,'\n'),version:version(data)}
   }
   async writeNew(parent,name,value){
@@ -260,8 +231,7 @@ class Workspace {
     return this.run(async()=>{
       if(!parts(rel).length || !['dir','file'].includes(kind))throw invalid()
       parts(newParent)
-      newName=validName(newName)
-      if(newName.startsWith('.'))throw invalid()
+      newName=visibleName(newName)
       if(kind==='file'){
         isNote(rel)
         if(!/\.md$/i.test(newName))newName=validName(newName+'.md')
@@ -289,19 +259,20 @@ class Workspace {
       canonical=path.relative(this.roots.find(p=>p.id===id).root,actual).split(path.sep).join('/')
       parts(canonical);isNote(canonical)
     }
-    const data=await readSmall(file,MAX_NOTE)
-    return {rel:canonical,text:decode(data).replace(/\r\n?/g,'\n'),version:version(data)}
+    const {bytes,stat}=await readSmall(file,MAX_NOTE)
+    return {rel:canonical,text:decode(bytes).replace(/\r\n?/g,'\n'),version:version(bytes),identity:fileIdentity(stat)}
   }
-  save(id,rel,base,text,staged=[]) {
+  save(id,rel,base,text,staged=[],identity) {
     return this.run(async()=>{
       isNote(rel)
       if(typeof text!=='string'||Buffer.byteLength(text)>MAX_NOTE) throw error('LIMIT','笔记超出大小限制。')
       const file=await this.resolve(id,rel,'file').catch(e=>{if(e.code==='ENOENT')throw conflict();throw e})
-      const old=await readSmall(file,MAX_NOTE)
-      if(version(old)!==base) throw conflict()
+      const {bytes:old,stat}=await readSmall(file,MAX_NOTE)
+      const original=fileIdentity(stat)
+      if((identity!==undefined&&identity!==original)||version(old)!==base) throw conflict()
       const attachments=validateAttachments(staged,text)
       const src=decode(old)
-      if(src.replace(/\r\n?/g,'\n')===text&&!attachments.length) return {version:base}
+      if(src.replace(/\r\n?/g,'\n')===text&&!attachments.length) return {version:base,identity:original}
       const eol=src.includes('\r\n')&&!/(^|[^\r])\n/.test(src)?'\r\n':'\n'
       const bom=old.subarray(0,3).equals(Buffer.from([0xef,0xbb,0xbf]))?'\ufeff':''
       const bytes=Buffer.from(bom+preserveTagHeader(src,text,eol),'utf8')
@@ -309,18 +280,20 @@ class Workspace {
       const tmp=path.join(path.dirname(file),'.inspiration-'+randomUUID()+'.tmp')
       const rollback=[]
       try {
-        await fs.writeFile(tmp,bytes,{flag:'wx',mode:(await fs.stat(file)).mode&0o777})
+        const nextIdentity=await stageNote(tmp,bytes,Number(stat.mode)&0o777)
         const dir=rel.includes('/')?rel.slice(0,rel.lastIndexOf('/'))+'/assets':'assets'
         await writeAttachments(attachments,file,()=>this.resolve(id,dir,'dir'),rollback)
-        if(await this.resolve(id,rel,'file')!==file || version(await readSmall(file,MAX_NOTE))!==base) throw conflict()
+        if(await this.resolve(id,rel,'file')!==file)throw conflict()
+        const current=await readSmall(file,MAX_NOTE)
+        if(fileIdentity(current.stat)!==original||version(current.bytes)!==base)throw conflict()
         await fs.rename(tmp,file)
+        return {version:version(bytes),identity:nextIdentity}
       } catch(e) {
         for(const undo of rollback.reverse())await undo()
         if(e.code==='ENOENT')throw conflict()
         throw e
       }
       finally { await fs.rm(tmp,{force:true}).catch(()=>{}) }
-      return {version:version(bytes)}
     })
   }
   async resolveImage(id,note,src) {
@@ -337,7 +310,7 @@ class Workspace {
   }
   async image(id,note,src) {
     const {mime,file}=await this.resolveImage(id,note,src)
-    const data=await readSmall(file,6*1024*1024)
+    const {bytes:data}=await readSmall(file,6*1024*1024)
     return 'data:image/'+mime+';base64,'+data.toString('base64')
   }
   async imagePreview(id,note,src,known=null) {

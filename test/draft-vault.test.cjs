@@ -4,7 +4,9 @@ const fs=require('node:fs/promises')
 const os=require('node:os')
 const path=require('node:path')
 const { Workspace }=require('../src/workspace.cjs')
-const { DraftVault }=require('../src/draft-vault.cjs')
+const { DraftVault,registerDraftActions }=require('../src/draft-vault.cjs')
+const {openPromise}=require('yauzl')
+const {buffer}=require('node:stream/consumers')
 const imageName='img-00000000-0000-4000-8000-000000000000.png'
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/mOQAAAAASUVORK5CYII=','base64')
 async function fixture(t,limits){
@@ -63,4 +65,78 @@ test('startup removes abandoned vault temp files without expiring recoverable dr
  assert.equal(rows.length,1)
  assert.deepEqual(await fs.readdir(vaultPath).then(x=>x.sort()),[item,'other.tmp'].sort())
  assert.deepEqual(await v().get(p.id,'今天.md'),snapshot)
+})
+
+test('file identity survives a vault round trip, malformed identity cannot replace it',async t=>{
+ const {p,v,snapshot}=await fixture(t),vault=v(),doc={...snapshot,identity:'a'.repeat(64)}
+ await vault.put(p.id,'今天.md',doc)
+ assert.deepEqual(await vault.get(p.id,'今天.md'),doc)
+ await assert.rejects(vault.put(p.id,'今天.md',{...doc,identity:'broken'}),{code:'INVALID'})
+ assert.deepEqual(await vault.get(p.id,'今天.md'),doc)
+})
+
+async function orphanFixture(t){
+ const {p,v,snapshot,vaultPath,file,folder}=await fixture(t)
+ const rel='日记/今天.md',id=p.id
+ await v().put(id,rel,snapshot)
+ const archive=path.join(path.dirname(folder),'草稿.zip')
+ const state={registered:false,picked:archive,calls:0}
+ const vault=new DraftVault(vaultPath,key=>key===id&&state.registered)
+ const actions={}
+ registerDraftActions((name,handler)=>actions[name]=handler,vault,{
+   privateRoot:vaultPath,saveArchive:async()=>{state.calls++;return state.picked}
+ })
+ return {id,rel,actions,state,archive,vault,vaultPath,snapshot,file,v}
+}
+test('lost registrations expose only a separate read-only recovery route',async t=>{
+ const {id,rel,actions,state,vault,snapshot}=await orphanFixture(t)
+ assert.deepEqual(await vault.list(),[])
+ const rows=await actions.draftList()
+ assert.equal(rows.length,1)
+ const [row]=rows
+ assert.deepEqual(row,{project:id,rel,updated:row.updated,images:1,orphan:true})
+ assert.deepEqual(await actions.draftOrphanRead(id,rel),{text:snapshot.text})
+ await assert.rejects(actions.draftGet(id,rel),{code:'INVALID'})
+ await assert.rejects(actions.draftPut(id,rel,snapshot),{code:'INVALID'})
+ await assert.rejects(actions.draftRemove(id,rel),{code:'INVALID'})
+ await assert.rejects(actions.draftOrphanRead(id,'../越界.md'),{code:'INVALID'})
+ state.registered=true
+ await assert.rejects(actions.draftOrphanRead(id,rel),{code:'INVALID'})
+ await assert.rejects(actions.draftOrphanExport(id,rel),{code:'INVALID'})
+ assert.equal(state.calls,0)
+ assert.deepEqual(await actions.draftGet(id,rel),snapshot)
+ assert.deepEqual(await actions.draftList(),await vault.list())
+})
+test('orphan export only publishes the draft and staged images after choosing a fresh destination',async t=>{
+ const {id,rel,actions,state,archive,vaultPath,snapshot,file,v}=await orphanFixture(t)
+ state.picked=null
+ assert.equal(await actions.draftOrphanExport(id,rel),null)
+ await assert.rejects(fs.access(archive),{code:'ENOENT'})
+ state.picked=path.join(vaultPath,'不写入.zip')
+ await assert.rejects(actions.draftOrphanExport(id,rel),{code:'INVALID'})
+ state.picked=archive
+ assert.deepEqual(await actions.draftOrphanExport(id,rel),{filename:'草稿.zip',imageCount:1})
+ const zip=await openPromise(archive,{lazyEntries:true}),entries=new Map()
+ try{
+   for await(const item of zip.eachEntry())entries.set(item.fileName,await buffer(await zip.openReadStreamPromise(item)))
+ }finally{zip.close()}
+ assert.deepEqual(entries,new Map([['恢复的笔记.md',Buffer.from(snapshot.text)],['assets/'+imageName,png]]))
+ await assert.rejects(actions.draftOrphanExport(id,rel),{code:'EXISTS'})
+ assert.equal(await fs.readFile(file,'utf8'),'原稿')
+ assert.deepEqual(await v().get(id,rel),snapshot)
+})
+test('orphan read and export reject mismatched headers and invalid image data before opening a picker',async t=>{
+ const {id,rel,actions,state,vaultPath,snapshot}=await orphanFixture(t)
+ const name=(await fs.readdir(vaultPath)).find(x=>x.endsWith('.draft'))
+ const file=path.join(vaultPath,name),[header,body]=(await fs.readFile(file,'utf8')).split('\n')
+ const alias=path.join(vaultPath,'unexpected-copy')
+ await fs.link(file,alias)
+ await assert.rejects(actions.draftOrphanRead(id,rel),{code:'INVALID'})
+ await fs.unlink(alias)
+ await fs.writeFile(file,JSON.stringify({...JSON.parse(header),project:'other'})+'\n'+body)
+ assert.deepEqual(await actions.draftList(),[])
+ await assert.rejects(actions.draftOrphanRead(id,rel),{code:'INVALID'})
+ await fs.writeFile(file,header+'\n'+JSON.stringify({...snapshot,images:[{name:'../outside.png',data:png.toString('base64')}]}))
+ await assert.rejects(actions.draftOrphanExport(id,rel),{code:'IMAGE'})
+ assert.equal(state.calls,0)
 })

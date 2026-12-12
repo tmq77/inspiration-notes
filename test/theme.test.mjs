@@ -101,3 +101,20 @@ test('soft light theme keeps a bright paper, sidebar and desk even with dark acc
     assert.ok(contrast(colors.paper,'#000000')>contrast(colors.desk,'#000000'),seed+' keeps desk and paper distinct')
   }
 })
+
+test('note suffixes are visible by default and persist only on a successful appearance commit',()=>{
+  let saved
+  const store={getItem:()=>saved,setItem:(_,value)=>{saved=value}}
+  const theme=new ThemePreference(store)
+  assert.equal(theme.showExtension,true)
+  theme.commit(theme.current,theme.typography,theme.style,{},false)
+  const reloaded=new ThemePreference(store)
+  assert.equal(reloaded.showExtension,false)
+  reloaded.commit(presets[1])
+  assert.equal(new ThemePreference(store).showExtension,false)
+  store.setItem=()=>{throw Error('full')}
+  assert.throws(()=>reloaded.commit(defaultTheme,reloaded.typography,reloaded.style,{},true),/full/)
+  assert.equal(reloaded.showExtension,false)
+  saved=JSON.stringify({version:1,showExtension:'false'})
+  assert.equal(new ThemePreference(store).showExtension,true)
+})

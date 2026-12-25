@@ -1,6 +1,6 @@
 /* Appearance choices preview two silhouettes; the app's semantic colours stay shared. */
 .theme-style{grid-column:1/-1}
-.theme-style-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.theme-style-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .theme-style-option{min-height:64px;padding:10px;display:grid;grid-template-columns:46px minmax(0,1fr);column-gap:10px;align-content:center;text-align:left;background:var(--raised);border:1px solid var(--control-edge);border-radius:10px}
 .theme-style-option:hover{background:var(--wash)}
 .theme-style-option[aria-pressed=true]{background:var(--active);border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus)}
@@ -12,6 +12,10 @@
 [data-style=soft] .theme-style-sample{background:#edf3fa;border-color:#a5b8cd}
 [data-style=soft] .theme-style-sample i{background:#e8eff7;box-shadow:inset 1px 1px 2px #a1b5cb77,inset -1px -1px 2px #fff}
 [data-style=soft] .theme-style-sample i+i{background:#f6f9fc;box-shadow:2px 2px 3px #a4b5c882,-1px -1px 2px #fff}
+@media(max-width:865px){
+  .theme-style-option{grid-template-columns:1fr;gap:2px;padding:8px}
+  .theme-style-sample{display:none}
+}
 @media(max-width:480px){
   .theme-style-option{grid-template-columns:minmax(0,1fr);gap:1px}
   .theme-style-sample{display:none}
@@ -21,17 +25,14 @@
   :root[data-theme-style] .window .editor:not(.split) .pane>.paper{
     width:calc(100% - clamp(14px,5vw,60px));min-height:calc(100% - 26px);margin:13px auto
   }
-  /* Keep the book-like typography on the actual note, not menus or exports. */
+  /* A continuous canvas in classic mode. Keep the inset sheet for custom backgrounds. */
   :root[data-theme-style=classic] .window .editor:not(.split) .pane>.paper{
-    margin-block:clamp(12px,2.4vh,23px);min-height:calc(100% - 2 * clamp(12px,2.4vh,23px));
-    padding-block-start:clamp(34px,6vh,57px);
-    border:1px solid color-mix(in srgb,var(--sheet-edge) 64%,var(--paper));border-radius:3px;
-    box-shadow:0 2px 3px #2630430a,0 13px 33px -17px #26304335;
+    padding-block-start:clamp(20px,3.5vh,36px)
   }
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1{
-    color:var(--ink);font-weight:750;letter-spacing:-.025em;
-    padding-block-end:14px;margin-block:0 .53em;
-    background:linear-gradient(90deg,var(--accent),var(--brand-mid)) left bottom / 34px 2px no-repeat;
+    color:var(--ink);font-weight:670;letter-spacing:-.018em;
+    font-size:max(1.55em,clamp(24px,2.2vw,30px));line-height:1.35;
+    padding-block-end:0;margin-block:0 .46em
   }
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)> :is(p,ul,ol,blockquote,pre,table,hr,h2,h3)+h1{margin-block-start:1em}
   :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h2{

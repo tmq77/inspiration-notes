@@ -6,8 +6,8 @@
 .tree-filter-input input:focus{outline:0;box-shadow:none}
 .tree-filter-input .icon-btn{width:23px;height:23px;margin:0;padding:0;min-width:0}
 #project-search{
-  flex:none;min-height:23px;padding:2px 5px;border:0;border-radius:5px;background:var(--wash);
-  color:var(--accent);font-size:11px;font-weight:620;white-space:nowrap;
+  flex:none;min-height:23px;padding:2px 5px;border:0;border-radius:5px;
+  color:var(--accent);font-size:11px;font-weight:500;white-space:nowrap;
 }
 #project-search:is(:hover,:focus-visible){background:var(--active)}
 .tree-filter-note{padding:2px 4px;color:var(--muted);font-size:11px;margin:0}

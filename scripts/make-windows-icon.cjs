@@ -25,5 +25,9 @@ async function main(){
   }finally{await browser.close()}
   await fs.mkdir(path.join(project,'build'),{recursive:true})
   await fs.writeFile(path.join(project,'build/icon.ico'),Buffer.concat([header,...entries]))
+  const png=entries[sizes.indexOf(128)]
+  const snapshot="// Generated from brand.svg by scripts/make-windows-icon.cjs\n"+
+    "module.exports='data:image/png;base64,"+png.toString('base64')+"'\n"
+  await fs.writeFile(path.join(project,'src/brand-window.cjs'),snapshot)
 }
 main().catch(e=>{console.error(e);process.exitCode=1})

@@ -85,7 +85,7 @@ test('DWM failures do not leave a half-themed caption or interrupt the renderer'
   assert.equal(missing.set('#222222'),false)
 })
 
-test('title-bar overlay follows app colors without DWM, and follows OS colors in high contrast',()=>{
+test('title-bar overlay lets modal shading through and restores transparency after high contrast',()=>{
   const updates=[]
   const window={isDestroyed:()=>false,setTitleBarOverlay:palette=>updates.push(palette)}
   const nativeTheme={shouldUseHighContrastColors:false,inForcedColorsMode:false}
@@ -95,10 +95,11 @@ test('title-bar overlay follows app colors without DWM, and follows OS colors in
   })
   assert.equal(theme.set('#222222'),true)
   assert.equal(theme.set('#222222'),true)
+  assert.equal(theme.set('#272728'),true)
   nativeTheme.inForcedColorsMode=true
   assert.equal(theme.refresh(),true)
   assert.equal(theme.set('#ddefee'),true)
   nativeTheme.inForcedColorsMode=false
   assert.equal(theme.refresh(),true)
-  assert.deepEqual(updates,[{color:'#222222',symbolColor:'#ffffff'},{color:'#FFFFFF',symbolColor:'#000080'},{color:'#ddefee',symbolColor:'#000000'}])
+  assert.deepEqual(updates,[{color:'#00000000',symbolColor:'#ffffff'},{color:'#FFFFFF',symbolColor:'#000080'},{color:'#00000000',symbolColor:'#000000'}])
 })

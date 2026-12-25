@@ -2,7 +2,7 @@ import { StateEffect,StateField } from '@codemirror/state'
 import { Decoration,EditorView } from '@codemirror/view'
 import {foldedRanges,unfoldEffect} from '@codemirror/language'
 import { editorViewCtx } from '@milkdown/kit/core'
-import {findRanges,outlineOf,restoreTarget,sourceLineMatch,visualLineMatch,retainFindTarget} from './navigation-model.mjs'
+import {findRanges,outlineOf,outlineLayout,restoreTarget,sourceLineMatch,visualLineMatch,retainFindTarget} from './navigation-model.mjs'
 import {unfoldChapterTarget} from './chapter-fold.mjs'
 import {mountFindReplace} from './find-replace.mjs'
 
@@ -67,7 +67,7 @@ function scrollCM(view,line,margin=10,reveal=false){
 
 export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=()=>true,onEdit=()=>{}}){
   let cacheText=null,items=[],listeners=null,lastPane=null,searchTimer=null,scrollTimer=null,markOn=null
-  let hits=[],current=-1,capped=false,queryEpoch=0
+  let hits=[],current=-1,capped=false,queryEpoch=0,headingIndex=0
   const replace=mountFindReplace({
     bar:$('find-bar'),anchor:$('find-close'),context,pmView,canEdit,onEdit,
     read:()=>({query:$('find-query').value,hits,index:current,capped}),
@@ -91,13 +91,28 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
     $('outline').hidden=!on;$('outline-toggle').setAttribute('aria-expanded',String(on))
     main().classList.toggle('has-outline',on)
     if(on)paintOutline()
+    else main().classList.remove('compact-outline')
+  }
+  function highlightHeading(index){
+    headingIndex=index
+    if($('outline').hidden)return
+    const list=$('outline-list')
+    const previous=list.querySelector('[aria-current]')
+    const row=list.children[index]
+    if(previous===row)return
+    previous?.removeAttribute('aria-current')
+    row?.setAttribute('aria-current','location')
   }
   function paintOutline(){
     const list=$('outline-list'),which=context().draft?activeOutline():[]
+    const {compact,levels}=outlineLayout(which)
+    main().classList.toggle('compact-outline',compact)
     const fragment=document.createDocumentFragment()
     for(const item of which){
       const b=document.createElement('button');b.type='button';b.className='outline-row';b.dataset.line=item.line
-      b.style.paddingInlineStart=(8+(item.depth-1)*10)+'px';b.textContent=item.label;b.title=item.label
+      b.style.setProperty('--level',levels[item.index])
+      b.dataset.level=levels[item.index]
+      b.textContent=item.label;b.title=item.label
       b.onclick=()=>jumpOutline(item)
       fragment.append(b)
     }
@@ -105,6 +120,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
       const empty=document.createElement('div');empty.className='empty';empty.textContent='这篇笔记还没有标题。';fragment.append(empty)
     }
     list.replaceChildren(fragment)
+    if(which.length)highlightHeading(Math.min(headingIndex,which.length-1))
   }
   function jumpOutline(h,kind=null){
     const live=context().mounted
@@ -113,7 +129,10 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
       if(!kind||kind==='source')scrollCM(live.editor,h.line,16,!kind)
       if(!kind||kind==='preview')jumpElement(scroller('preview'),headingNode(paneRoot('preview'),h),0,46)
     }else jumpElement(scroller('visual'),headingNode(paneRoot('visual'),h),0,16)
-    if(!kind&&matchMedia('(max-width: 1080px)').matches)setOutline(false)
+    if(!kind){
+      highlightHeading(h.index)
+      if(main().classList.contains('compact-outline')||matchMedia('(max-width: 1080px)').matches)setOutline(false)
+    }
   }
   function forgetMark(){
     globalThis.CSS?.highlights?.delete('inspiration-find')
@@ -239,6 +258,9 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
   $('find-close').onclick=()=>{closeFind();focus()}
   $('find-bar').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();closeFind();focus()}}
   $('outline-toggle').onclick=()=>setOutline($('outline').hidden)
+  $('editor').addEventListener('pointerdown',()=>{
+    if(main().classList.contains('compact-outline'))setOutline(false)
+  })
   $('outline-close').onclick=()=>{setOutline(false);$('outline-toggle').focus()}
   $('outline').onkeydown=e=>{if(e.key==='Escape'){setOutline(false);$('outline-toggle').focus()}}
   function focus(){
@@ -267,13 +289,17 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
     if(!mounted&&!paneRoot('visual'))return
     const p=scroller(kind)
     if(!p)return
-    let index=kind==='source'?1:0,section,offset,gap
+    let index=kind==='source'?1:0,section,offset,gap,visibleHeading=0
     if(kind==='source'){
       const view=mounted.editor
       const top=p.getBoundingClientRect().top
       const block=view.lineBlockAtHeight(Math.max(0,top-view.documentTop+2))
       index=view.state.doc.lineAt(block.from).number
-      if(index>1)section=activeOutline().findLast(x=>x.line<=index)?.section
+      if(index>1){
+        const heading=activeOutline().findLast(x=>x.line<=index)
+        section=heading?.section
+        visibleHeading=heading?.index??0
+      }
     }else if(p.scrollTop>0){
       const top=p.getBoundingClientRect().top+(kind==='preview'?34:0)+3
       const blocks=bounds(kind)
@@ -284,8 +310,9 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
       for(const h of activeOutline()){
         const el=headingNode(root,h,htmlHeadings)
         if(!el)continue
-        const y=el.getBoundingClientRect().top
-        if(y<=top+30)section=h.section
+        const {top:y,height}=el.getBoundingClientRect()
+        if(!height)continue
+        if(y<=top+30){section=h.section;visibleHeading=h.index}
         if(y>=top-4&&y<=top+30)edgeHeading=el
       }
       // An outline jump leaves a small top inset. A sliver of the preceding
@@ -296,6 +323,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
       if(b?.height&&b.top<top)offset=Math.min(.98,(top-b.top)/b.height)
       else if(b&&b.top>top)gap=b.top-top
     }
+    highlightHeading(visibleHeading)
     const mark={rel,version:draft.version,view:kind,index,section,offset,gap}
     onMark(mark)
     if(!draft.dirty)reading.set(project.id,mark)
@@ -337,6 +365,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
   }
   function mount(mark=null,{preserve=false}={}){
     clearTimeout(scrollTimer)
+    headingIndex=0
     listeners?.abort();listeners=new AbortController()
     const {mounted,draft,project,rel}=context()
     lastPane=mounted?.kind==='split'&&!mounted.manual&&mark?.view==='preview'?'preview':mounted?.kind==='split'?'source':'visual'

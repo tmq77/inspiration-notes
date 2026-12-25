@@ -5,6 +5,7 @@ export function createWritingView({$,root,preserve}){
   try{storage=window.localStorage}catch{}
   const prefs=new ViewPreference(storage)
   const app=root.querySelector('.window'),toggle=$('focus-toggle'),width=$('width-trigger'),menu=$('width-menu')
+  const sidebarToggle=$('sidebar-toggle')
   let focused=false
   function paintWidth(id){
     app.dataset.paperWidth=id
@@ -49,13 +50,19 @@ export function createWritingView({$,root,preserve}){
     focused=on
     preserve(()=>{
       app.dataset.focusMode=String(on)
+      sidebarToggle.setAttribute('aria-expanded',String(!on))
+      sidebarToggle.setAttribute('aria-label',on?'展开侧栏':'收起侧栏')
+      sidebarToggle.title=on?'展开侧栏，退出专注（Esc）':'收起侧栏，进入专注'
       toggle.setAttribute('aria-pressed',String(on))
       const label=on?'退出专注':'专注'
       toggle.setAttribute('aria-label',label)
     })
-    if(moveFocus)(toggle.getClientRects().length?toggle:$('more-note-tools')).focus({preventScroll:true})
+    if(moveFocus)(toggle.getClientRects().length?toggle:sidebarToggle).focus({preventScroll:true})
   }
   toggle.onclick=()=>setFocus(!focused)
+  // Keep the insertion point in the editor when toggling with the mouse.
+  sidebarToggle.onmousedown=event=>event.preventDefault()
+  sidebarToggle.onclick=()=>setFocus(!focused)
   function connectSplit(container,handle){
     let ratio=prefs.current.ratio,drag=null
     function paint(n){

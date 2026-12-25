@@ -34,9 +34,10 @@ function element(tag,klass,text){
 function paperMark(){
   const mark=element('span','welcome-paper')
   mark.setAttribute('aria-hidden','true')
-  const cover=element('span','welcome-cover')
-  cover.append(icon('spark'))
-  mark.append(cover,icon('spark','welcome-glint'))
+  const logo=element('img')
+  logo.src=new URL('./brand.svg',import.meta.url).href
+  logo.alt=''
+  mark.append(logo)
   return mark
 }
 
@@ -85,7 +86,7 @@ function showRecent(section,entries,openNote){
   section.querySelector('p').replaceWith(recent)
 }
 
-export function createEmptyEditor({project,projects,newNote,firstNote,openFolder,intake,jot,recent,openNote}){
+export function createEmptyEditor({project,projects,newNote,firstNote,openFolder,intake,jot,recent,openNote,tour}){
   const section=element('section','empty-state')
   if(project){
     section.append(paperMark(),element('h2','','打开或新建笔记'),
@@ -113,11 +114,17 @@ export function createEmptyEditor({project,projects,newNote,firstNote,openFolder
   section.append(paperMark(),element('h2','','从一页空白开始'),
     element('p','','先选一个本地文件夹，笔记会以 Markdown 文件保存在那里。'),
     createButton('写下第一篇灵感',firstNote),actions)
+  const links=element('div','welcome-links')
   if(jot){
     const capture=element('button','empty-jot')
     capture.type='button';capture.append(icon('pen'),'先记一句 · 随手记')
     capture.onclick=jot
-    section.append(capture)
+    links.append(capture)
   }
+  const guide=element('button','empty-guide')
+  guide.type='button';guide.append(icon('book'),'快速上手')
+  guide.onclick=tour
+  links.append(guide)
+  section.append(links)
   return section
 }

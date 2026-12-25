@@ -1,22 +1,13 @@
-/* Sidebar identifiers and editor paper use independent project color settings. */
-.sidebar[data-project-tint] :is(.row[aria-current=true],.favorite-row[aria-current=true]){
-  background:color-mix(in srgb,var(--project-tint) 13%,var(--sidebar,var(--raised)));
-  color:var(--ink);
-  box-shadow:inset 2px 0 0 color-mix(in srgb,var(--project-tint) 65%,black);
-}
-#tabs[data-project-tint] .paper-tab[data-active=true]{
-  color:var(--ink);
-  box-shadow:inset 0 2px color-mix(in srgb,var(--project-tint) 68%,black);
-}
-:is(.project,.project-choice)>.badge[data-project-tint],.project-heading>.badge[data-project-tint],[data-project-tint].project-identity-preview .badge{
+/* Project colours identify the project. Navigation and the page share the app accent. */
+:is(.project-choice,.project-heading)>.badge[data-project-tint],[data-project-tint].project-identity-preview .badge{
   background:color-mix(in srgb,var(--project-tint) 16%,white);
   color:color-mix(in srgb,var(--project-tint) 44%,#181818);
 }
 .project-heading.has-project-identity{
-  display:grid;grid-template-columns:34px minmax(0,1fr);grid-template-rows:auto auto;
-  column-gap:9px;align-items:center
+  display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:8px;align-items:center
 }
-.project-identity-head-badge{grid-row:span 2;width:33px;height:33px;border-radius:9px}
+.project-identity-head-badge{grid-row:span 2;width:24px;height:24px;border-radius:7px}
+.project-heading:has(#project-root[hidden]) .project-identity-head-badge{grid-row:auto}
 .project-identity-head-badge .icon,.project-choice .badge .icon{width:16px;height:16px}
 .project-identity-pins{margin-block-end:7px}
 .project-identity-pin-row .icon{align-self:start;margin-top:2px}
@@ -53,10 +44,6 @@
 .project-identity-custom{display:flex;align-items:center;gap:7px}
 .project-identity-custom input{max-width:105px;margin:0;font-variant-numeric:tabular-nums}
 #project-identity-error:empty{display:none}
-@media(forced-colors:active){
-  #tabs[data-project-tint] .paper-tab[data-active=true]{border-top:2px solid Highlight}
-  .sidebar[data-project-tint] :is(.row[aria-current=true],.favorite-row[aria-current=true]){border-inline-start:2px solid Highlight}
-}
 
 .project-identity-dialog{width:min(560px,calc(100vw - 28px));scrollbar-width:thin}
 .project-identity-form h2{letter-spacing:-.025em}
@@ -81,21 +68,21 @@
 @media screen and (forced-colors:none){
   [data-project-paper=light], [data-project-paper=dark]{
     color:var(--ink);accent-color:var(--accent);
-    --paper:light-dark(#fffdfa,#22242a);
-    --desk:light-dark(#ece9ed,#353740);
-    --source:light-dark(#f5f3f7,#22242a);
-    --raised:light-dark(#fffdfa,#292c33);
-    --ink:light-dark(#25232b,#fff4ec);
-    --muted:light-dark(#504a59,#d1c7d4);
-    --accent:light-dark(#4b3985,#e5c9ff);
+    --paper:light-dark(#fff,#22242a);
+    --desk:light-dark(#eef0f3,#303338);
+    --source:light-dark(#f8f9fa,#22242a);
+    --raised:light-dark(#fff,#292c33);
+    --ink:light-dark(#232630,#f3f5f8);
+    --muted:light-dark(#5f6470,#c6ccd4);
+    --accent:light-dark(var(--paper-accent),var(--paper-accent-dark));
     --accent-strong:var(--accent);
-    --wash:light-dark(#eeebf3,#31323c);
-    --active:light-dark(#eeebf6,#454050);
+    --wash:color-mix(in srgb,var(--accent) 6%,var(--paper));
+    --active:color-mix(in srgb,var(--accent) 13%,var(--paper));
     --hover:var(--active);--strip:var(--wash);
-    --line:light-dark(#ddd6e6,#6c6078);
-    --control-edge:light-dark(#706783,#ae9dba);
+    --line:light-dark(#dfe3e8,#52565f);
+    --control-edge:light-dark(#777f89,#abb3bd);
     --brand-mid:var(--accent);--focus:var(--accent);
-    --on-accent:light-dark(#fff,#301e44);
+    --on-accent:light-dark(#fff,#202329);
     --sheet-edge:var(--line);--depth-light:var(--raised);--depth-dark:var(--desk)
   }
   .editor:is([data-project-paper=light],[data-project-paper=dark]){background-color:var(--desk)}

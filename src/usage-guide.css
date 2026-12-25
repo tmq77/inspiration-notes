@@ -1,0 +1,63 @@
+dialog.usage-guide{
+  width:min(784px,calc(100vw - 32px));height:min(560px,calc(100dvh - 44px));
+  padding:0;overflow:hidden;background:var(--paper);font-size:14px
+}
+.usage-guide[open]:not(.tour-running){
+  display:grid;grid-template-columns:174px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)
+}
+.guide-header{
+  grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:14px 18px 14px 22px;border-bottom:1px solid var(--line)
+}
+.guide-header h2{margin:0;font-size:16px;white-space:nowrap}
+.guide-search{position:relative;width:min(270px,55%);margin-left:auto}
+.guide-search input{margin:0;background:var(--wash);border-color:transparent;font:inherit;font-size:13px;padding:7px 10px 7px 32px}
+.guide-search .icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:15px;pointer-events:none}
+.guide-nav,.guide-content{overflow:auto;overscroll-behavior:contain}
+.guide-nav{padding:12px 9px;background:var(--sidebar);border-right:1px solid var(--line)}
+.guide-nav button,.tour-index,.guide-topic button,.welcome-links{display:flex;align-items:center;gap:9px}
+.guide-nav button{font-size:13px;width:100%;padding:9px 12px;margin:1px 0;border-radius:7px}
+.guide-nav .icon,.tour-index .icon,.guide-topic .icon{width:16px;height:16px}
+.guide-nav button:hover,.tour-actions button:not(.solid):enabled:hover{background:var(--hover)}
+.guide-nav button[aria-current]{background:var(--active);color:var(--accent);font-weight:600}
+.guide-content{padding:20px 28px 14px;scrollbar-gutter:stable}
+.guide-topic{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.guide-topic h3,.tour-card h3{font-size:19px;margin:0;letter-spacing:.01em}
+.guide-topic .solid{font-size:13px;padding:7px 11px;flex-direction:row-reverse;gap:4px}
+.guide-content article{padding:14px 0}
+.guide-content article+article{border-top:1px solid var(--line)}
+.guide-content h4{font-size:14px;font-weight:600;margin:0 0 6px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.guide-content small,.tour-card small{color:var(--accent);font-size:12px;font-weight:550;display:block;margin-bottom:6px}
+.guide-content kbd{font:normal 12px var(--note-mono,monospace);color:var(--muted);border:1px solid var(--line);padding:2px 6px;border-radius:5px;white-space:nowrap;background:var(--wash)}
+.guide-content p,.tour-card p{margin:0;line-height:1.75;font-size:13px;text-wrap:pretty;overflow-wrap:anywhere}
+.guide-content .guide-empty{margin-top:16px}
+.welcome-links{justify-content:center;flex-wrap:wrap;gap:4px}
+.welcome-links .empty-jot+.empty-guide{border-inline-start:1px solid var(--line);border-radius:0 6px 6px 0}
+dialog.usage-guide.tour-running{
+  position:fixed;inset:0;width:100vw;height:100dvh;max-height:none;max-width:none;
+  margin:0;border:0;border-radius:0;box-shadow:none;background:none
+}
+dialog.usage-guide.tour-running::backdrop{background:transparent}
+.tour-target{
+  position:absolute;pointer-events:none;border-radius:9px;border:2px solid var(--accent);
+  box-shadow:0 0 0 100vmax #10192457
+}
+.tour-card{
+  position:absolute;width:min(332px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;
+  border-radius:14px;border:1px solid var(--line);background:var(--paper);padding:19px 20px 17px;
+  box-shadow:0 8px 36px #10192421,0 2px 6px #1019240c
+}
+.tour-card>.icon-btn{position:absolute;right:10px;top:10px}
+.tour-card h3{font-size:17px;margin:10px 0 6px}
+.tour-actions{display:flex;align-items:center;gap:4px;margin-top:18px}
+.tour-actions button{padding:7px 11px;font-size:13px;border-radius:7px}
+.tour-actions .tour-index{margin-right:auto;gap:5px;margin-left:-7px;color:var(--accent);padding-inline:7px}
+.tour-actions button:disabled{visibility:hidden}
+@media(max-width:650px){
+  .usage-guide[open]:not(.tour-running){grid-template-columns:125px minmax(0,1fr)}
+  .guide-content{padding:14px}.guide-nav button{padding-inline:7px}.guide-header{padding:10px}
+  .guide-topic,.guide-content h4{flex-wrap:wrap;gap:6px}
+}
+@media(forced-colors:active){
+  .guide-nav button[aria-current],.tour-target{outline:2px solid Highlight}
+  .tour-card{border:2px solid CanvasText}
+}

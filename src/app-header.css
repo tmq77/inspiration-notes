@@ -3,15 +3,14 @@
 .window[data-focus-mode=true]>main{grid-column:1}
 .window>.sidebar .project-heading{padding:5px 6px;border-radius:8px}
 .project-header{
-  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
-  min-width:0;gap:4px;padding:9px 10px 7px;
+  display:flex;align-items:center;
+  min-width:0;gap:2px;padding:12px 12px 8px;
 }
-.project-header #project-new-note{
-  width:31px;height:31px;padding:0;border-radius:8px;
-  color:var(--accent);background:color-mix(in srgb,var(--raised) 68%,transparent);
-  border:1px solid var(--line)
+.project-header .project-heading{flex:1;min-height:34px}
+.project-header .icon-btn{
+  flex:none;width:29px;height:29px;padding:0;border-radius:6px;
 }
-.project-header #project-new-note:not(:disabled):hover{background:var(--raised);border-color:var(--control-edge)}
+.project-header .icon-btn:enabled:hover{color:var(--accent);background:var(--active)}
 .project-header #project-new-note .icon{width:18px;height:18px;stroke-width:2}
 .window>.sidebar .sidefoot{border-top-color:transparent;background:transparent}
 .window>.sidebar #tree-files>.empty{padding-block-start:9px}
@@ -74,16 +73,16 @@
 }
 .window>main>footer #external-note-check:focus-visible{outline:2px solid currentColor;outline-offset:1px}
 @media (min-width:1081px){
-  .window>main:has(>#editor-stage.has-outline:not(.has-side-reference))>footer{margin-inline-end:234px;max-width:calc(100% - 242px)}
+  .window>main:has(>#editor-stage.has-outline:not(.has-side-reference,.compact-outline))>footer{margin-inline-end:234px;max-width:calc(100% - 242px)}
 }
 @media (max-width:1080px){
-  .window>main>#editor-stage.has-outline>.outline-panel{
+  .window>main>#editor-stage.has-outline:not(.compact-outline)>.outline-panel{
     inset-block-end:calc(var(--reference-dock-block,0%) + var(--document-status-height) + 4px);
   }
 }
 @media screen and (forced-colors:none){
   .window:not([data-project-backdrop])>main:has(>#editor-stage>.editor[data-project-paper=dark])>footer{
-    --status-ink:#d1c7d4;--status-emphasis:#f2daff;
+    --status-ink:#c6ccd4;--status-emphasis:var(--paper-accent-dark);
   }
   .window:not([data-project-backdrop])>main:has(>#editor-stage>.editor[data-project-paper=dark])>footer #status[data-dirty=true]{color:#efce9d}
 }

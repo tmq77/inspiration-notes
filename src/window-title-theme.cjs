@@ -71,7 +71,9 @@ function createWindowTitleTheme({getWindow,nativeTheme,platform=process.platform
   function set(color){
     const palette=titleColors(color)
     if(!supported||!palette)return false
-    desired={...palette,overlay:{color:color.toLowerCase(),symbolColor:palette.text?'#ffffff':'#000000'}}
+    // The renderer paints one continuous caption, including modal backdrops.
+    // Only the Windows glyphs sit on top of it. Forced colors use systemPalette.
+    desired={...palette,overlay:{color:'#00000000',symbolColor:palette.text?'#ffffff':'#000000'}}
     return refresh()
   }
   return {set,refresh}

@@ -9,7 +9,8 @@ export const presets=Object.freeze([
 export const defaultTheme=Object.freeze({id:presets[0].id,seed:presets[0].seed})
 export const themeStyles=Object.freeze([
   Object.freeze({id:'classic',name:'经典纸页',hint:'中性色纸页 · 清晰层次',defaultPalette:defaultTheme}),
-  Object.freeze({id:'soft',name:'柔光拟态',hint:'柔和浮雕 · 彩色光影',defaultPalette:Object.freeze({id:'mist',seed:'#42668D'})})
+  Object.freeze({id:'soft',name:'柔光拟态',hint:'柔和浮雕 · 彩色光影',defaultPalette:Object.freeze({id:'mist',seed:'#42668D'})}),
+  Object.freeze({id:'sketch',name:'手绘纸本',hint:'暖白点阵 · 手绘墨线',defaultPalette:Object.freeze({id:'moss',seed:'#22654D'})})
 ])
 const styleDefaults=Object.fromEntries(themeStyles.map(style=>[style.id,style.defaultPalette]))
 const validStyle=style=>typeof style==='string'&&Object.hasOwn(styleDefaults,style)
@@ -45,10 +46,14 @@ function usable(seed,surfaces,ratio){
   return '#000000'
 }
 export function palette(input,style='classic'){
-  const soft=style==='soft'
-  const seed=parseSeed(input)??(soft?styleDefaults.soft.seed:defaultTheme.seed)
+  const soft=style==='soft',sketch=style==='sketch'
+  const seed=parseSeed(input)??(validStyle(style)?styleDefaults[style].seed:defaultTheme.seed)
   const light=(colour,weight)=>mix(colour,seed,weight)
-  const surfaces=soft?{
+  const surfaces=sketch?{
+    paper:'#FFFEF8',sidebar:'#F7F4E9',strip:'#F7F4E9',active:'#FFEDAA',
+    hover:'#EDE9DC',source:'#FAF8EE',raised:'#FFFDF4',wash:'#F4F0E3',
+    badge:light('#FBF8E9',.14),desk:'#F2EEDF'
+  }:soft?{
     paper:light('#FEFFFF',.025),
     sidebar:light('#F9FBFE',.059),
     strip:light('#FAFCFF',.042),
@@ -76,13 +81,15 @@ export function palette(input,style='classic'){
   const accent=usable(seed,[...bases,'#FFFFFF'],4.60)
   return {
     ...surfaces,
-    ink:soft?mix('#23222B',accent,.10):'#232630',
+    'paper-accent':accent,
+    'paper-accent-dark':mix(accent,'#FFFFFF',.66),
+    ink:sketch?'#2A3834':soft?mix('#23222B',accent,.10):'#232630',
     muted:usable(soft?mix('#63606C',accent,.14):'#5F6470',bases,4.60),
     accent,
     'accent-strong':mix(accent,'#15121C',.18),
     'on-accent':'#FFFFFF',
     focus:usable(mix(accent,'#585063',.18),bases,4.60),
-    line:soft?light('#F2F5FA',.11):'#DFE3E8',
+    line:sketch?'#D8D5C6':soft?light('#F2F5FA',.11):'#DFE3E8',
     'control-edge':usable(soft?light('#AAA3B0',.29):'#89909B',bases,3.05),
     'brand-mid':mix(accent,'#FFFFFF',.22),
     'depth-light':soft?light('#FFFFFF',.017):'#FFFFFF',
@@ -135,7 +142,8 @@ export class ThemePreference{
     const palettes=Object.fromEntries(themeStyles.map(({id})=>[id,resolveTheme(previews[id])??this.#palettes[id]]))
     palettes[style]=next
     const saved={version:1,...next}
-    if(style!=='classic'||palettes.soft.seed!==styleDefaults.soft.seed||palettes.soft.id!==styleDefaults.soft.id){
+    if(style!=='classic'||themeStyles.some(({id,defaultPalette})=>id!=='classic'&&
+      (palettes[id].seed!==defaultPalette.seed||palettes[id].id!==defaultPalette.id))){
       saved.style=style;saved.palettes=palettes
     }
     if(!sameTypography(type,defaultTypography))saved.typography=type

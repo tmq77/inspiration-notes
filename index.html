@@ -1,13 +1,13 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>灵感</title></head><body>
 <header id="window-caption" class="window-caption" aria-label="窗口标题栏" hidden>
-  <span class="caption-brand"><img src="./src/brand.svg" alt="">灵感</span>
+  <span class="caption-brand"><span class="caption-mark"><img src="./src/brand.svg" alt=""></span>灵感</span>
   <button type="button" id="window-tools" aria-haspopup="menu" aria-expanded="false">工具</button>
 </header>
 <div class="window" aria-label="灵感桌面应用">
-  <aside class="sidebar" aria-label="项目目录">
+  <aside class="sidebar" id="focus-project-sidebar" aria-label="项目目录">
     <div class="project-header">
       <button type="button" class="project-heading" id="project-head" aria-label="选择项目根目录" title="选择项目根目录"><strong id="project-name"></strong><small id="project-root"></small></button>
-      <button type="button" id="jot-open" data-icon="pen" aria-label="随手记" aria-keyshortcuts="Control+Shift+N Meta+Shift+N" title="随手记（Ctrl+Shift+N / ⌘⇧N）" hidden>随手记</button>
+      <button type="button" class="icon-btn" id="jot-open" data-icon="pen" aria-label="随手记" aria-keyshortcuts="Control+Shift+N Meta+Shift+N" title="随手记（Ctrl+Shift+N / ⌘⇧N）" hidden></button>
       <button type="button" class="icon-btn" id="project-new-note" data-icon="plus" aria-label="在当前目录新建笔记" aria-keyshortcuts="Control+N Meta+N" title="新建笔记（Ctrl+N / ⌘N）" hidden></button>
     </div>
     <div class="tree-filter" id="tree-filter" hidden>
@@ -28,12 +28,13 @@
         <button type="button" class="open-folder" id="project-reveal" data-icon="external">打开项目根目录</button>
         <button type="button" class="open-folder" id="open" data-icon="folder-open">打开文件夹…</button>
       </div>
-      <button type="button" class="project" id="project" aria-label="切换项目" aria-expanded="false" aria-controls="project-menu"></button>
+      <button type="button" class="project" id="project" aria-label="切换项目" aria-expanded="false" aria-controls="project-menu"><span data-icon="stack"></span>切换项目<span data-icon="up"></span></button>
       <button type="button" class="icon-btn settings-gear" id="settings-open" aria-label="设置" title="设置（Ctrl+, / ⌘+,）" aria-haspopup="dialog" data-icon="gear"></button>
     </div>
   </aside>
   <main>
     <header id="note-strip" class="note-strip" hidden>
+      <button type="button" id="sidebar-toggle" class="icon-btn" data-icon="sidebar" aria-label="收起侧栏" title="收起侧栏，进入专注" aria-expanded="true" aria-controls="focus-project-sidebar"></button>
       <nav id="tabs" class="paper-tabs" aria-label="打开的笔记" hidden></nav>
       <button type="button" id="link-return" hidden><span data-icon="undo"></span><span class="link-caption">返回</span><span class="link-source"></span></button>
       <div id="doc-actions" class="doc-actions" role="group" aria-label="正文操作" hidden>
@@ -249,7 +250,7 @@
           <section class="theme-preview" aria-labelledby="theme-preview-title">
             <div class="theme-preview-heading"><h3 id="theme-preview-title">实时预览</h3><span id="theme-caption"></span></div>
             <div class="mini-app" aria-hidden="true">
-              <div class="mini-sidebar"><span class="mini-brand">✦</span><span class="mini-item active">随手记</span><span class="mini-item">阅读笔记</span><span class="mini-item">旅行清单</span></div>
+              <div class="mini-sidebar"><span class="mini-brand caption-mark"><img src="./src/brand.svg" alt=""></span><span class="mini-item active">随手记</span><span class="mini-item">阅读笔记</span><span class="mini-item">旅行清单</span></div>
               <div class="mini-page"><div class="mini-tabs"><span>今日一页<i class="note-extension">.md</i></span></div><div class="mini-doc"><strong>写下一点灵感</strong><span class="mini-line"></span><span class="mini-line short"></span><span class="mini-save">保存</span></div></div>
             </div>
             <label class="note-extension-setting">

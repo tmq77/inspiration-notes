@@ -31,7 +31,11 @@ function makeButton(closed,click){
   }
   update(closed)
   b.addEventListener('mousedown',event=>event.preventDefault())
-  b.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();click()})
+  b.addEventListener('click',event=>{
+    event.preventDefault()
+    event.stopPropagation()
+    click(event.detail===0)
+  })
   return {button:b,update}
 }
 function geometry(doc){
@@ -57,13 +61,12 @@ function layout(doc,closed,geo){
     const r=rows[id],isClosed=indexed.has(id)
     marks.push(Decoration.node(r.pos,r.pos+r.node.nodeSize,{class:'chapter-fold-heading','aria-label':r.node.textContent||'未命名标题'}))
     marks.push(Decoration.widget(r.pos+1,(view,getPos)=>{
-      const {button}=makeButton(isClosed,()=>{
+      const {button}=makeButton(isClosed,restoreFocus=>{
         const point=getPos()
         if(!Number.isInteger(point))return
         view.dispatch(view.state.tr.setMeta(foldKey,{toggle:point-1}).setMeta('addToHistory',false))
-        // The widget may be replaced after accessibility state changes.
-        const heading=view.nodeDOM(point-1)
-        heading?.querySelector('.chapter-fold-toggle')?.focus({preventScroll:true})
+        // Only restore keyboard focus when ProseMirror replaces the button.
+        if(restoreFocus)view.nodeDOM(point-1)?.querySelector('.chapter-fold-toggle')?.focus({preventScroll:true})
       })
       return button
     },{key:'chapter-fold-'+(isClosed?'closed':'open'),side:-1,ignoreSelection:true,stopEvent:()=>true}))

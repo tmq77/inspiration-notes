@@ -99,6 +99,16 @@ if(!process.versions.electron){
       }
     }
     popup=await openMenu()
+    const guide=popup.getMenuItemById('tool-usage-guide')
+    assert.ok(guide.enabled)
+    guide.click(guide,win)
+    if(hasCaption)popup.closePopup(win)
+    await waitFor(()=>run(()=>document.querySelector('.usage-guide')?.open),'offline guide opened from native menu')
+    await waitFor(()=>!guide.enabled,'guide blocks nested tools')
+    await run(()=>document.querySelector('.usage-guide .guide-header button').click())
+    await waitFor(()=>guide.enabled,'guide closed')
+    if(hasCaption)await waitFor(()=>run(()=>document.querySelector('#window-tools').getAttribute('aria-expanded')==='false'),'guide popup dismissed')
+    popup=await openMenu()
     const newNote=popup.getMenuItemById('tool-new-note'),batch=popup.getMenuItemById('tool-batch-intake')
     assert.ok(newNote.enabled&&batch.enabled)
     batch.click(batch,win)

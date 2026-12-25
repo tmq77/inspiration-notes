@@ -3,12 +3,11 @@
   border-bottom:1px solid var(--line);background:var(--strip)
 }
 .note-strip .doc-actions{display:flex;align-items:center;gap:4px;flex:none;padding-inline:6px 10px}
+#sidebar-toggle{flex:none;width:30px;height:30px;padding:0;margin-inline:8px 1px}
+#sidebar-toggle:hover,#sidebar-toggle:focus-visible{color:var(--accent);background:var(--active)}
 .note-strip .doc-actions > button[data-icon]{
   display:grid;place-items:center;width:32px;height:32px;padding:0;
   color:var(--muted);background:none;border:1px solid transparent;box-shadow:none
-}
-.note-strip .doc-actions > button[data-icon=more]{
-  color:var(--accent);border-color:var(--line);background:color-mix(in srgb,var(--raised) 68%,transparent)
 }
 .note-strip .doc-actions > [data-icon=more] .icon{stroke-width:3.2}
 .note-strip .doc-actions > button:is([aria-expanded=true],[aria-pressed=true]){
@@ -21,11 +20,11 @@
 .note-strip .doc-actions button:focus-visible{outline-offset:1px}
 .editor-mode-control{
   display:flex;align-items:center;position:relative;height:32px;
-  border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--raised) 68%,transparent)
+  border-radius:7px
 }
 .editor-mode-control>button{
   height:30px;display:flex;align-items:center;justify-content:center;gap:5px;
-  padding:0 8px;font-size:13px;font-weight:570;color:var(--muted)
+  padding:0 8px;font-size:12px;font-weight:500;color:var(--muted)
 }
 .editor-mode-control>button:enabled:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--hover);color:var(--accent)}
 .editor-mode-control #split{width:32px;border-radius:8px 0 0 8px}

@@ -9,7 +9,7 @@ main:has(>#editor-stage.has-side-reference) { --reference-dock-inline: clamp(260
 #editor-stage.has-side-reference > .outline-panel { position: absolute; inset-block: 6px calc(var(--reference-foot) + var(--document-status-height, 0px) + 6px); inset-inline-start: auto; inset-inline-end: calc(var(--reference-width) + 6px); width: min(220px, 40%); z-index: 3; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 6px 24px var(--shadow); }
 #editor-stage.has-side-reference > .find-bar { inset-inline-end: calc(var(--reference-width) + 9px); }
 #editor-stage.has-side-reference > .note-bookmark-edge { inset-inline-end: calc(var(--reference-width) + 8px); inset-block-start: calc(50% - var(--reference-foot) / 2); }
-#editor-stage.has-side-reference:has(.outline-panel:not([hidden])) > .note-bookmark-edge { inset-inline-end: calc(var(--reference-width) + 230px); }
+#editor-stage.has-side-reference.has-outline:not(.compact-outline) > .note-bookmark-edge { inset-inline-end: calc(var(--reference-width) + 230px); }
 #editor-stage > .side-reference:not([hidden]) {
   display: grid;
   container: side-reference / inline-size;

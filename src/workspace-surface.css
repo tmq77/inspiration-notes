@@ -10,62 +10,69 @@
 .sidebar #tree-files{contain:layout style paint;overflow-clip-margin:5px}
 @media screen and (forced-colors:none){
   .sidebar .tree-filter-input{
-    background:color-mix(in srgb,var(--raised) 80%,transparent);
-    border-radius:10px;
-    box-shadow:0 1px 2px color-mix(in srgb,var(--shadow) 26%,transparent)
+    background:color-mix(in srgb,var(--ink) 4%,transparent);
+    border-color:transparent;border-radius:7px;
   }
+  .sidebar .tree-filter-input>span,.sidebar #project-search{color:var(--muted)}
+  .sidebar .tree-filter-input input{height:30px}
   .sidebar .tree-filter-input:focus-within{
     outline:0;border-color:var(--focus);
     box-shadow:0 0 0 3px color-mix(in srgb,var(--focus) 11%,transparent);
     background:var(--raised)
   }
-  .sidebar .project-header{padding-block:10px 9px}
-  .sidebar .tree-filter{margin-bottom:10px}
-  .sidebar .row{height:33px;border-radius:8px}
-  .sidebar .row[aria-current=true]{position:relative}
-  .sidebar:not([data-project-tint]) .row[aria-current=true]::before{
-    content:"";position:absolute;inset-inline-start:3px;top:calc(50% - 8px);
-    height:16px;width:3px;border-radius:3px;background:var(--accent);pointer-events:none
+  .sidebar .tree-filter{margin:1px 12px 13px}
+  .sidebar #tree{padding-inline:12px}
+  .sidebar .row{height:32px;border-radius:6px;font-size:13px}
+  #tree-files:not(:has(.disclosure)) .row{grid-template-columns:0 17px minmax(0,1fr);gap:5px}
+  .sidebar .row[aria-current=true]{position:relative;font-weight:550}
+  .sidebar .row[aria-current=true]::before{
+    content:"";position:absolute;pointer-events:none;left:0;top:9px;width:2px;height:14px;border-radius:2px;background:var(--accent)
   }
+  .sidebar .row .file-icon{width:16px;height:16px}
+  .sidebar .tree-label .note-extension,.paper-tab .note-extension{opacity:.64}
   .sidebar .row:not([aria-current=true]) .disclosure{opacity:.76}
   .sidebar .row:hover .disclosure{opacity:1}
-  .sidebar .sidefoot{padding-block:10px}
-  .window>.sidebar:not([data-project-tint]) .project .badge{border-radius:9px}
+  .window .sidebar .sidefoot{padding:9px 12px;border-top:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
 
   /* Maintain fixed label and close-button geometry as a tab becomes active. */
   .paper-tabs{align-items:center;height:46px;padding-block:3px;gap:3px}
-  .paper-tab{position:relative;height:34px;border-radius:9px}
-  .paper-tab .tab-name,.paper-tab[data-active=true] .tab-name{font-weight:580}
-  .paper-tab:not([data-active=true]):not(:hover):not(:focus-within) .tab-close:not([data-dirty=true]){
-    color:color-mix(in srgb,var(--muted) 85%,transparent)
+  .paper-tab{position:relative;height:32px;border-radius:7px}
+  .paper-tab .tab-name,.paper-tab[data-active=true] .tab-name{font-weight:500}
+  .paper-tab[data-active=true]:not(:only-child)::after{
+    content:"";position:absolute;pointer-events:none;inset: auto calc(50% - 11px) -5px;height:2px;border-radius:2px;background:var(--accent)
   }
-  :root[data-theme-style=classic] .paper-tabs:not([data-project-tint]) .paper-tab[data-active=true]{
-    background:var(--raised);border-color:color-mix(in srgb,var(--line) 84%,transparent);
-    box-shadow:0 1px 2px color-mix(in srgb,var(--shadow) 40%,transparent)
+  .paper-tab:not(:hover):not(:focus-within) .tab-close:not([data-dirty=true]){
+    opacity:0
   }
-  .paper-tabs:not([data-project-tint]) .paper-tab[data-active=true]::after{
-    content:"";position:absolute;pointer-events:none;bottom:-5px;left:calc(50% - 15px);
-    height:3px;width:30px;border-radius:3px;background:var(--accent)
+  :root[data-theme-style=classic] .paper-tab[data-active=true]{
+    background:var(--raised);border-color:var(--line);box-shadow:none;color:var(--ink)
   }
+  .paper-tabs .paper-tab[data-active=true]:only-child{
+    color:var(--ink);background:transparent;border-color:transparent;box-shadow:none;padding-inline-start:4px
+  }
+  .paper-tab:only-child .tab-open>.icon{display:none}
+  .paper-tab:only-child .tab-name{font-weight:500}
   .note-strip .doc-actions>button[data-icon]{border-radius:9px}
   :root[data-theme-style=classic] .window:not([data-project-backdrop]) .note-strip{
     border-bottom-color:color-mix(in srgb,var(--line) 64%,transparent)
   }
-  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .editor:not(.split):not([data-project-paper])>.pane{
-    background-image:linear-gradient(180deg,color-mix(in srgb,var(--accent) 3%,transparent),transparent 300px)
+  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .editor:not(.split):has(.pane>.paper),
+  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .editor:not(.split) .pane:has(>.paper),
+  :root[data-theme-style=classic] .window:not([data-project-backdrop]) #editor-stage:has(.pane>.paper):not(:has(.editor.split)){
+    background:var(--paper)
+  }
+  :root[data-theme-style=classic] .window:not([data-project-backdrop]) #editor-stage:has(.editor[data-project-paper=dark]:not(.split)){background:#22242a}
+  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .editor:not(.split) .pane>.paper{
+    width:100%;min-height:100%;margin-block:0;border:0;border-radius:0;box-shadow:none
   }
   .note-strip .doc-actions>button[data-icon]:not(:disabled):hover{border-color:transparent;color:var(--accent)}
 
-  :root[data-theme-style=classic] .window .editor:not(.split) .pane>.paper{
+  :root[data-theme-style=classic] .window[data-project-backdrop] .editor:not(.split) .pane>.paper{
     border-radius:10px;
     box-shadow:0 2px 4px #23263906,0 14px 36px -20px #28304c2a;
   }
-  :root[data-theme-style=classic] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1{
-    letter-spacing:-.02em;font-size:max(1.65em,clamp(27px,2.55vw,33px));line-height:1.35;
-    padding-block-end:15px;margin-bottom:.64em
-  }
   :root[data-theme-style=classic] .window .editor.split .pane>#preview>h1{
-    font-size:max(1.55em,clamp(24px,2.5vw,30px))
+    font-size:max(1.45em,clamp(22px,2vw,27px))
   }
   .window .paper a{
     text-underline-offset:.19em;text-decoration-thickness:1px
@@ -90,11 +97,11 @@
   }
   :is(.doc-actions,.project-header,.actions) button:enabled:active>.icon,
   .icon-btn:enabled:active>.icon{scale:.91}
+  .paper-tab[data-active=true]::after{animation:note-tab-mark var(--motion-settle) var(--ease-out)}
+  .sidebar .row[aria-current=true]::before{animation:note-row-mark var(--motion-settle) var(--ease-out)}
   :is(.doc-actions,.project-header,.actions) button>.icon,.icon-btn>.icon{
     transition:scale var(--motion-fast) var(--ease-out)
   }
-  .paper-tab[data-active=true]::after{animation:note-tab-mark var(--motion-settle) var(--ease-out)}
-  .sidebar .row[aria-current=true]::before{animation:note-row-mark var(--motion-settle) var(--ease-out)}
   .project-popover,.tree-menu,.more-note-panel,.find-bar,.outline-panel,.toast,.doc-action-tip{
     animation:note-control-in var(--motion-fast) var(--ease-out)
   }

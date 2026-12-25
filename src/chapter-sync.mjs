@@ -9,6 +9,9 @@ const stableHeight=(y,prior)=>Math.max(prior??0,Math.round(y))
 export function mountChapterSync({editor,paper,toggleHost}){
   const doc=paper.ownerDocument,win=doc.defaultView
   const left=editor.scrollDOM,right=paper.parentElement
+  // Both panes preserve their own reading anchors during a split drag.
+  // Reflow scroll events (including CodeMirror compensation) are not navigation.
+  const resizing=()=>right.parentElement?.dataset.resizing==='true'
   let enabled=true,revision=null,headings=[],points=null,pending=null,frame=0,recheck=0,generation=0,destroyed=false
   const expected=new Map()
   let pendingRight=null
@@ -61,6 +64,7 @@ export function mountChapterSync({editor,paper,toggleHost}){
   }
   function apply(){
     frame=0
+    if(resizing()){resetPending();return}
     if(destroyed||!enabled||!pending||revision!==editor.state.doc||!paper.isConnected)return
     const origin=pending
     pending=null
@@ -98,6 +102,7 @@ export function mountChapterSync({editor,paper,toggleHost}){
     if(!frame)frame=win.requestAnimationFrame(apply)
   }
   function scroll(side){
+    if(resizing()){resetPending();return}
     const pane=side==='left'?left:right,ignored=expected.get(pane)
     expected.delete(pane)
     if(ignored!=null&&Math.abs(pane.scrollTop-ignored)<2)return

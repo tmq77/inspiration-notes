@@ -1,5 +1,5 @@
 /* View preferences change geometry without replacing the current editor. */
-.window{--paper-max:920px}
+.window{--paper-max:1000px}
 .window[data-paper-width="narrow"]{--paper-max:530px}
 .window[data-paper-width="wide"]{--paper-max:1120px}
 .window .paper{width:100%;max-width:var(--paper-max)}

@@ -23,6 +23,10 @@ test('Windows executable embeds the project icon without requiring signing',()=>
     assert.equal(data.subarray(start,start+8).toString('hex'),'89504e470d0a1a0a')
     assert.equal(data.readUInt32BE(start+16),size)
     assert.equal(data.readUInt32BE(start+20),size)
+    if(size===128){
+      const png=require('../src/brand-window.cjs')
+      assert.equal(png,'data:image/png;base64,'+data.subarray(start,start+bytes).toString('base64'))
+    }
     sizes.push(size)
   }
   assert.deepEqual(sizes,[16,20,24,32,40,48,64,128,256])

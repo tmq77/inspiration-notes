@@ -20,7 +20,7 @@ function logo(container,glyph,name){
   if(glyph)container.replaceChildren(icon(glyph))
   else container.textContent=initial(name)
 }
-export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOpen,onMenu,onChange,notify=()=>{},closeProjectMenu,blocked=()=>false}){
+export function mountProjectIdentity({storage,api,sidebar,pinnedBefore,onOpen,onMenu,onChange,notify=()=>{},closeProjectMenu,blocked=()=>false}){
   sidebar=sidebar?.closest('.sidebar')??sidebar
   const model=createPortableProjectIdentities(storage,api)
   const surface=document.getElementById('editor')
@@ -32,7 +32,6 @@ export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOp
     if(target===surface)paintProjectBackdrop(shell,config.colors)
   }
   const head=sidebar?.querySelector('#project-head')
-  const switcher=sidebar?.querySelector('#project')
   const headBadge=make('span','badge project-identity-head-badge')
   headBadge.setAttribute('aria-hidden','true')
   headBadge.hidden=true
@@ -237,11 +236,9 @@ export function mountProjectIdentity({storage,api,sidebar,tabs,pinnedBefore,onOp
     const prefs=model.get(project?.id)
     if(dialog.open&&snapshot?.id===project?.id)drawDialogPreview()
     else paintPaper(surface,prefs)
-    tint(sidebar,prefs.color)
-    tint(tabs,prefs.color)
     headBadge.hidden=!project||!(prefs.color||prefs.glyph)
     head?.classList.toggle('has-project-identity',!headBadge.hidden)
-    if(project){badge(headBadge,project);badge(switcher?.querySelector('.badge'),project)}
+    if(project)badge(headBadge,project)
   }
   function paintPins(project,relative){
     const paths=model.get(project?.id).pins

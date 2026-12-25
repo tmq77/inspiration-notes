@@ -22,13 +22,25 @@ test('classic keeps surrounding surfaces neutral while the picker changes emphas
   }
   assert.deepEqual(palette('bad'),reference)
 })
+test('project paper follows the current palette in both light and dark mode',()=>{
+  for(const style of ['classic','soft','sketch']){
+    const moss=palette('#22654D',style)
+    assert.equal(moss['paper-accent'],moss.accent)
+    assert.notEqual(moss['paper-accent-dark'],palette(defaultTheme.seed,style)['paper-accent-dark'])
+    for(const seed of [...presets.map(p=>p.seed),'#000000','#FFFFFF','#FFFF00']){
+      const colors=palette(seed,style)
+      assert.ok(contrast(colors['paper-accent-dark'],'#303338')>=4.5)
+      assert.ok(contrast(colors['paper-accent'],'#FFFFFF')>=4.5)
+    }
+  }
+})
 test('palette maintains contrast for text and control indicators across presets, extremes and sampled RGB',()=>{
   const sample=[...presets.map(p=>p.seed),'#FFFFFF','#FFFF00','#030303','#000000','#00FF00','#0000FF','#FF0000','#23D5FF','#FF00FF']
   for(const r of [0,48,128,192,255])for(const g of [0,64,160,255])for(const b of [0,110,255])
     sample.push('#'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join(''))
   assert.ok(Math.abs(contrast('#FFFFFF','#000000')-21)<.001)
-  for(const seed of sample){
-    const c=palette(seed)
+  for(const style of ['classic','sketch'])for(const seed of sample){
+    const c=palette(seed,style)
     for(const bg of ['paper','sidebar','strip','active','hover','source','raised','wash','badge','desk'])
       for(const fg of ['ink','muted','accent','focus'])
         assert.ok(contrast(c[fg],c[bg])>=4.5,`${seed}: ${fg} against ${bg}`)
@@ -73,10 +85,25 @@ test('legacy colour migrates into classic; each style and its last applied palet
   assert.equal(prefs.style,'soft')
   assert.equal(prefs.current.seed,'#CB756C')
   assert.equal(prefs.paletteFor('classic').seed,'#548411')
+  assert.deepEqual(prefs.paletteFor('sketch'),{id:'moss',seed:'#22654D'})
+  prefs.commit({id:'custom',seed:'#2D6946'},undefined,'sketch')
+  prefs=new ThemePreference(store)
+  assert.equal(prefs.style,'sketch')
+  assert.equal(prefs.current.seed,'#2D6946')
   prefs.commit(prefs.paletteFor('classic'),undefined,'classic')
+  assert.equal(new ThemePreference(store).paletteFor('sketch').seed,'#2D6946')
   assert.equal(new ThemePreference(store).paletteFor('soft').seed,'#CB756C')
   assert.equal(new ThemePreference(store).style,'classic')
   assert.throws(()=>prefs.commit(defaultTheme,undefined,'invalid'),TypeError)
+})
+
+test('a sketch palette alone survives switching back to the default style',()=>{
+  let saved
+  const store={getItem:()=>saved,setItem:(_,value)=>{saved=value}}
+  const prefs=new ThemePreference(store)
+  prefs.commit({id:'custom',seed:'#307056'},undefined,'sketch')
+  prefs.commit(defaultTheme,undefined,'classic')
+  assert.equal(new ThemePreference(store).paletteFor('sketch').seed,'#307056')
 })
 
 test('soft theme derives surfaces and shadows from the colour while preserving readable labels',()=>{

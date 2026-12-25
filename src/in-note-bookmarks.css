@@ -39,10 +39,10 @@
 .note-bookmark-edge-button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .note-bookmark-edge-button svg{inline-size:16px;block-size:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .note-bookmark-edge-button[aria-current] svg{fill:currentColor}
-.editor-stage:has(.outline-panel:not([hidden])) .note-bookmark-edge{inset-inline-end:228px}
+.editor-stage.has-outline:not(.compact-outline) .note-bookmark-edge{inset-inline-end:228px}
 
 @media(max-width:1080px){
-  .editor-stage:has(.outline-panel:not([hidden])) .note-bookmark-edge{inset-inline-end:249px}
+  .editor-stage.has-outline:not(.compact-outline) .note-bookmark-edge{inset-inline-end:249px}
 }
 @media(max-width:620px){
   .editor-stage:has(.outline-panel:not([hidden])) .note-bookmark-edge{display:none}

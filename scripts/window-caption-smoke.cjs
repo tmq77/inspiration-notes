@@ -62,7 +62,7 @@ const dist=path.resolve(__dirname,'../dist')
         drag:getComputedStyle(header).getPropertyValue('-webkit-app-region'),noDrag:getComputedStyle(header.querySelector('button')).getPropertyValue('-webkit-app-region')}
     })
     assert.equal(geometry.top,0)
-    assert.equal(geometry.height,34)
+    assert.equal(geometry.height,40)
     assert.equal(geometry.workTop,geometry.height,'no intermediate menu/header row')
     assert.equal(geometry.workBottom,780,'no lost bottom viewport')
     assert.equal(geometry.brandMid,geometry.buttonMid,'brand and Tools share one row')
@@ -70,6 +70,25 @@ const dist=path.resolve(__dirname,'../dist')
     assert.ok(geometry.icon>0)
     assert.equal(geometry.drag,'drag')
     assert.equal(geometry.noDrag,'no-drag')
+    for(const width of [760,1200]){
+      await page.setViewportSize({width,height:780})
+      const layout=await page.evaluate(()=>{
+        const rect=id=>document.getElementById(id).getBoundingClientRect()
+        const mid=id=>rect(id).left+rect(id).width/2
+        const toggle=document.getElementById('sidebar-toggle')
+        return {
+          offset:mid('sidebar-toggle')-mid('project-new-note'),
+          top:rect('note-strip').top,editor:rect('editor-stage').top,
+          hit:toggle.contains(document.elementFromPoint(mid('sidebar-toggle'),20)),
+          region:getComputedStyle(toggle).getPropertyValue('-webkit-app-region')
+        }
+      })
+      assert.ok(Math.abs(layout.offset)<1,'sidebar buttons share the same axis at '+width)
+      assert.equal(layout.top,0)
+      assert.equal(layout.editor,geometry.height)
+      assert.ok(layout.hit)
+      assert.equal(layout.region,'no-drag')
+    }
     if(process.env.CAPTION_SCREENSHOT){
       await page.waitForFunction(()=>/^全文 \d+ 字$/.test(document.querySelector('#word-stats')?.textContent))
       await page.screenshot({path:process.env.CAPTION_SCREENSHOT,animations:'disabled'})

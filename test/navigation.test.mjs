@@ -1,9 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import MarkdownIt from 'markdown-it'
-import { outlineOf,findRanges,OpenSequence,ReadingStore,restoreTarget } from '../src/navigation-model.mjs'
+import { outlineOf,outlineLayout,findRanges,OpenSequence,ReadingStore,restoreTarget } from '../src/navigation-model.mjs'
 const md=new MarkdownIt()
 const outline=source=>outlineOf(md.parse(source,{}))
+test('short outlines float and skipped heading levels only indent for actual parents',()=>{
+ const headings=outline('## 标题\n\n#### 子节\n\n### 次节\n\n# 其他')
+ assert.deepEqual(outlineLayout([]),{compact:true,levels:[]})
+ assert.deepEqual(outlineLayout(headings.slice(0,3)),{compact:true,levels:[0,1,1]})
+ assert.deepEqual(outlineLayout(headings),{compact:false,levels:[0,1,1,0]})
+})
 test('ignores fenced headings, tracks source lines and differentiates repeated headings by position',()=>{
  const items=outline('# 发布\n\n## **总结**\n\n~~~md\n## 忽略\n~~~\n\n## 总结\n\n# 回滚\n\n## 总结')
  assert.deepEqual(items.map(x=>[x.line,x.label]),[[1,'发布'],[3,'总结'],[9,'总结'],[11,'回滚'],[13,'总结']])

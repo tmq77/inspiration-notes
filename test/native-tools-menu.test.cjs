@@ -30,7 +30,8 @@ test('Windows has no application menu row; the Tools button opens an anchored, f
   assert.deepEqual(calls,[['notes:native-tool','open-single'],['notes:native-tool','batch-intake']])
   callback()
   assert.equal(await pending,true)
-  assert.equal(toolIds.length,9)
+  assert.equal(toolIds.length,10)
+  assert.ok(toolIds.includes('usage-guide'))
   target.webContents.getZoomFactor=()=>2
   const zoomed=tools.popup({x:75,y:34})
   assert.equal(popups.at(-1).y,68,'browser zoom must not make the caption unreachable')
@@ -64,7 +65,8 @@ test('macOS retains Tools and the standard app, edit, and window menus',async()=
 test('the caption occupies one row with native window controls on Windows; Linux retains its Tools menu',async()=>{
   const config=toolsCaptionOptions('win32')
   assert.equal(config.titleBarStyle,'hidden')
-  assert.equal(config.titleBarOverlay.height,34)
+  assert.equal(config.titleBarOverlay.height,40)
+  assert.equal(config.titleBarOverlay.color,'#00000000')
   assert.notEqual(config.frame,false)
   assert.deepEqual(toolsCaptionOptions('darwin'),{})
   assert.deepEqual(toolsCaptionOptions('linux'),{})

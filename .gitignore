@@ -1,6 +1,8 @@
 node_modules/
 dist/
 release/
+/output/*.exe
+/output/Inspiration.runtime/
 *.log
 .DS_Store
 

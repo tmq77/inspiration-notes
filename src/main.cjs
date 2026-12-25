@@ -30,6 +30,7 @@ const {normalizeWebLink}=require('./project-transfer.cjs')
 const {registerCitationActions}=require('./citations-ipc.cjs')
 const {launchNoteArgs,createLaunchNotes}=require('./launch-note.cjs')
 const {createWindowTitleTheme}=require('./window-title-theme.cjs')
+const {revealWorkspace}=require('./startup-window.cjs')
 const windowIcon=nativeImage.createFromDataURL(require('./brand-window.cjs'))
 const dist = path.join(__dirname,'../dist')
 const trusted = 'inspiration://notes/index.html'
@@ -94,10 +95,11 @@ function queryClosePrompt(w,prompt){
 }
 function makeWindow() {
   let confirming=false,allowed=false
-  const w=win=new BrowserWindow({title:'灵感',width:1260,height:820,minWidth:760,minHeight:540,backgroundColor:'#fffefa',icon:windowIcon,
+  const w=win=new BrowserWindow({show:false,title:'灵感',width:1260,height:820,minWidth:760,minHeight:540,backgroundColor:'#fffefa',icon:windowIcon,
     ...captionOptions,autoHideMenuBar:false,
     webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}})
   titleTheme.refresh()
+  revealWorkspace(w,ipcMain,authorized)
   nativeTools?.reset()
   w.webContents.on('did-start-loading',()=>{if(win===w)nativeTools?.reset()})
   installNoteWindowGuard(w.webContents)
@@ -145,7 +147,7 @@ else {
     if(!win&&workspaceReady&&!quitting)makeWindow()
     if(!win||win.isDestroyed())return
     if(win.isMinimized())win.restore()
-    win.focus()
+    if(win.isVisible())win.focus()
     if(added)win.webContents.send('notes:launch-note-pending')
   })
   app.whenReady().then(async()=>{
@@ -253,7 +255,7 @@ else {
     app.on('before-quit',()=>{quitting=true})
     workspaceReady=true
     makeWindow()
-    if(registryWarning)void dialog.showMessageBox(win,{type:'warning',message:registryWarning})
+    if(registryWarning)win.once('show',()=>void dialog.showMessageBox(win,{type:'warning',message:registryWarning}))
     app.on('activate',()=>{if(!win)makeWindow()})
   }).catch(()=>{dialog.showErrorBox('灵感无法启动','无法读取本地配置。请检查应用数据目录权限。');app.quit()})
   app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()})

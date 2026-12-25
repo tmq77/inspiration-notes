@@ -49,6 +49,7 @@ if(!process.versions.electron){
     const current=()=>run(()=>document.querySelector('#doc-name')?.textContent)
     assert.deepEqual(singletonData,{notesLaunchFiles:[cold]})
     await until(async()=>await current()===path.basename(cold),'project note opened from cold launch')
+    await until(()=>win.isVisible(),'window shown after editor ready')
     const send=file=>app.emit('second-instance',{},['irrelevant-and-reordered'],externalRoot,{notesLaunchFiles:[file]})
     send(warm)
     await until(async()=>await current()===path.basename(warm),'second project note opened in existing editor')
@@ -61,6 +62,7 @@ if(!process.versions.electron){
     assert.equal(fs.readFileSync(cold,'utf8'),initial)
   }
   app.once('browser-window-created',(_e,win)=>{
+    assert.equal(win.isVisible(),false,'cold window starts hidden')
     const problems=[]
     win.webContents.on('console-message',details=>{if(details?.level==='error'&&problems.length<10)problems.push(String(details.message).slice(0,400))})
     win.webContents.on('preload-error',(_e,file,e)=>problems.push(file+': '+e.message))

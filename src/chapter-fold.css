@@ -1,21 +1,45 @@
 .chapter-fold-hidden{display:none!important}
-.chapter-fold-heading{position:relative;--chapter-fold-slot:25px}
-.split .chapter-fold-heading{--chapter-fold-slot:19px}
+.paper .milkdown .milkdown-block-handle{transition:opacity .12s ease-out;gap:0;isolation:isolate}
+.paper .milkdown .milkdown-block-handle .operation-item{width:22px;height:24px;padding:3px 2px}
+.paper .milkdown .milkdown-block-handle .operation-item svg{width:18px;height:18px;fill:var(--muted)}
+.paper .milkdown .milkdown-block-handle .operation-item:hover svg{fill:var(--accent)}
+/* Only the margin reveals the block actions. Moving over text keeps them quiet. */
+@media(hover:hover) and (forced-colors:none){
+  .paper .milkdown .milkdown-block-handle[data-show=true]:not(:hover,:focus-within){opacity:0}
+  .paper .milkdown .milkdown-block-handle[data-show=true]::before{
+    content:"";position:absolute;inset:-3px -6px -3px -5px;z-index:-1
+  }
+  .paper .milkdown .milkdown-block-handle[data-beside-fold]::before{inset-inline-end:0}
+  .window[data-focus-mode=true] .chapter-fold-heading:not(:hover,:focus-within)>.chapter-fold-toggle[aria-expanded=true]{opacity:0}
+}
+.chapter-fold-heading{position:relative;--chapter-fold-slot:24px;--chapter-fold-gap:6px}
+@media(max-width:1260px){
+  .paper .milkdown .milkdown-block-handle[data-beside-fold]{flex-direction:column}
+}
+@media(max-width:990px){
+  .chapter-fold-heading{--chapter-fold-slot:18px;--chapter-fold-gap:4px}
+  .paper .milkdown .milkdown-block-handle{flex-direction:column}
+  .paper .milkdown .milkdown-block-handle .operation-item{width:18px;padding-inline:0}
+}
+.split .chapter-fold-heading{--chapter-fold-slot:18px;--chapter-fold-gap:2px}
 .chapter-fold-heading>.chapter-fold-toggle{
-  position:absolute;inset-inline-start:calc(-1 * var(--chapter-fold-slot));top:calc(.64em - 12px);
+  position:absolute;inset-inline-end:calc(100% + var(--chapter-fold-gap));top:calc(.5lh - 12px);
   display:grid;place-items:center;width:var(--chapter-fold-slot);height:24px;min-width:0;
-  padding:0;margin:0;font-size:inherit;color:var(--muted);border:0;border-radius:50%;background:transparent
+  padding:0;margin:0;font:inherit;color:var(--muted);border:0;border-radius:5px;background:transparent
 }
 .chapter-fold-heading>.chapter-fold-toggle:hover{
-  color:var(--accent);background:var(--wash)
+  color:var(--accent);background:var(--active)
 }
 .chapter-fold-heading>.chapter-fold-toggle:focus-visible{
-  color:var(--accent);outline:2px solid var(--accent);outline-offset:0
+  color:var(--accent);outline:2px solid var(--focus);outline-offset:-2px
 }
-.chapter-fold-toggle[aria-expanded=false]{color:var(--accent)}
+.chapter-fold-heading>.chapter-fold-toggle[aria-expanded=false]{color:var(--accent)}
+@media(hover:hover) and (forced-colors:none){
+  .chapter-fold-heading:not(:hover,:focus-within)>.chapter-fold-toggle[aria-expanded=true]{opacity:0}
+}
 .chapter-fold-glyph{width:14px;height:14px;pointer-events:none;transition:transform .14s ease-out}
 .chapter-fold-toggle[aria-expanded=true]>.chapter-fold-glyph{transform:rotate(90deg)}
-@media(prefers-reduced-motion:reduce){.chapter-fold-glyph{transition:none}}
+@media(prefers-reduced-motion:reduce){.chapter-fold-glyph,.paper .milkdown .milkdown-block-handle{transition:none}}
 @media(forced-colors:active){
   .chapter-fold-heading>.chapter-fold-toggle{color:ButtonText}
   .chapter-fold-heading>.chapter-fold-toggle:focus-visible{outline-color:Highlight}

@@ -10,6 +10,9 @@
   animation:focus-sidebar-reveal 145ms cubic-bezier(.18,.7,.25,1) both;
 }
 .window[data-focus-mode="true"][data-focus-sidebar="open"] > .focus-sidebar-launcher:not(:focus-visible){opacity:0;pointer-events:none}
+@media(hover:hover) and (forced-colors:none){
+  .window[data-focus-mode="true"] > .focus-sidebar-launcher:not(:hover,:focus-visible){opacity:0}
+}
 :is(.focus-sidebar-launcher,.window[data-focus-sidebar="open"] > .sidebar button):focus-visible{
   outline:2px solid var(--accent);outline-offset:-2px;
 }

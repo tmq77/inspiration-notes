@@ -1,0 +1,79 @@
+/* Hand-drawn accents live on the chrome and in the page margins.
+   Never rotate editable text or change the hit boxes of editor controls. */
+@media screen and (forced-colors:none){
+  .theme-style-option[data-style=sketch] .theme-style-sample{
+    border:1.2px solid #635f52;border-radius:12% 5% 9% 5% / 8% 12% 6% 10%;
+    background:#f7f4e9;box-shadow:1px 1px #c3bdac
+  }
+  .theme-style-option[data-style=sketch] i:first-child{background:linear-gradient(#ebe7d9 18%,#ffe797 19% 45%,#ebe7d9 46%)}
+  .theme-style-option[data-style=sketch] i+i{
+    background:radial-gradient(#abac9d .6px,transparent .8px) 0 0 / 5px 5px #fffef8;
+    border:1px solid #d2cabc;transform:rotate(-3deg)
+  }
+  :root[data-theme-style=sketch]{
+    --pencil:color-mix(in srgb,var(--ink) 60%,transparent);
+    --marker-shape:polygon(1% 11%,21% 7%,43% 10%,78% 3%,99% 7%,98% 25%,100% 47%,99% 88%,76% 93%,44% 90%,12% 96%,0 89%,1% 62%,0 35%);
+    --sketch-dots:radial-gradient(circle,#8270501b .72px,transparent .94px);
+    --sketch-edge:8px 15px 9px 11px / 12px 8px 14px 7px;
+    --sketch-pen:"KaiTi","STKaiti","Kaiti SC",var(--note-font);
+  }
+  :root[data-theme-style=sketch] .window .editor:not(.split) .pane>.paper{
+    padding-block-start:clamp(22px,3.5vh,36px);margin-block:14px;min-height:calc(100% - 28px);
+    border:1px solid color-mix(in srgb,var(--ink) 31%,transparent);
+    border-radius:9px 3px 7px 6px / 4px 8px 5px 7px;
+    box-shadow:2px 3px 0 -1px var(--raised),2px 3px 0 #3c341633,0 6px 16px #56430f08
+  }
+  :root[data-theme-style=sketch] .window .editor:not([data-project-gradient=true],[data-project-grain=true],[data-project-paper=dark]) .pane>.paper,
+  :root[data-theme-style=sketch] .mini-doc{
+    background-image:var(--sketch-dots);background-size:18px 18px
+  }
+  :root[data-theme-style=sketch] .window:not([data-project-backdrop]) .editor[data-project-paper=light]{
+    --paper:#fffef8;--desk:#f2eedf;--project-desk:var(--desk)
+  }
+  :root[data-theme-style=sketch] :is(.sidebar .row[aria-current=true],.paper-tabs .paper-tab[data-active=true],.outline-row[aria-current],.mini-item.active,.settings-section[aria-current=page]){
+    position:relative;isolation:isolate;border-color:transparent;background:transparent;color:var(--ink);box-shadow:none
+  }
+  :root[data-theme-style=sketch] :is(.sidebar .row[aria-current=true],.paper-tabs .paper-tab[data-active=true],.outline-row[aria-current],.mini-item.active,.settings-section[aria-current=page])::before{
+    content:"";position:absolute;z-index:-1;inset:1px 0;width:auto;height:auto;
+    background:var(--active);clip-path:var(--marker-shape);pointer-events:none;
+    animation:none
+  }
+  :root[data-theme-style=sketch] .paper-tabs .paper-tab[data-active=true]::after{display:none}
+  :root[data-theme-style=sketch] :is(.caption-brand,.project-heading strong,.empty-state h2,.settings-head h2){
+    font-family:var(--sketch-pen);font-weight:700
+  }
+  :root[data-theme-style=sketch] :is(.caption-brand,.project-heading strong){font-size:16px}
+  :root[data-theme-style=sketch] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>:is(h1,h2,h3){
+    font-family:var(--sketch-pen);font-weight:700;letter-spacing:.012em;line-height:1.4
+  }
+  :root[data-theme-style=sketch] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1{
+    font-size:max(1.7em,clamp(26px,2.5vw,34px));padding-bottom:4px;margin-bottom:.5em
+  }
+  :root[data-theme-style=sketch] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1::after{
+    content:"";display:block;width:3.7em;height:7px;margin-top:-3px;pointer-events:none;
+    background:color-mix(in srgb,#ffcb46 85%,transparent);
+    clip-path:polygon(0 37%,19% 18%,65% 0,97% 11%,100% 36%,56% 45%,97% 61%,94% 90%,37% 73%,2% 100%)
+  }
+  :root[data-theme-style=sketch] .sidebar .tree-filter-input,
+  :root[data-theme-style=sketch] :is(.start-note,.release-welcome-card,.theme-style-option,.theme-card,.more-note-panel,.compact-outline>.outline-panel){
+    border:1px solid var(--pencil);border-radius:var(--sketch-edge);box-shadow:1px 1.5px 0 #443c2828
+  }
+  :root[data-theme-style=sketch] .sidebar .tree-filter-input{background:var(--paper)}
+  :root[data-theme-style=sketch] :is(.theme-card,.theme-style-option)[aria-pressed=true]{border-color:var(--accent);box-shadow:1.5px 2px var(--accent)}
+  :root[data-theme-style=sketch] .window .editor .paper :is(td,th){
+    border-inline:1px dashed color-mix(in srgb,var(--ink) 18%,transparent);
+    border-block-color:color-mix(in srgb,var(--ink) 25%,transparent)
+  }
+  :root[data-theme-style=sketch] .window .editor .paper th{
+    background:color-mix(in srgb,var(--paper) 62%,#f6d362);font-family:var(--sketch-pen);font-size:1.07em
+  }
+  :root[data-theme-style=sketch] .window .editor .paper blockquote{
+    border-radius:4px 12px 10px 4px / 9px 5px 13px 6px
+  }
+  :root[data-theme-style=sketch] .window .editor .paper a{text-decoration-style:wavy;text-decoration-thickness:1px}
+  :root[data-theme-style=sketch] .sidebar .row .file-icon{transform:rotate(-5deg);stroke-width:1.85}
+  :root[data-theme-style=sketch] .sidebar .row:nth-child(even) .file-icon{transform:rotate(4deg)}
+}
+@media(forced-colors:active){
+  [data-theme-style=sketch] :is(.row[aria-current=true],.paper-tab[data-active=true]){outline:1px solid Highlight;outline-offset:-1px}
+}

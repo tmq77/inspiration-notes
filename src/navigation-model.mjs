@@ -13,6 +13,15 @@ function titleLabel(inline){
     return ''
   }).join('').trim().replace(/\s+/g,' ')||'未命名标题'
 }
+export function outlineLayout(headings){
+  const parents=[]
+  const levels=headings.map(({depth})=>{
+    while(parents.length&&parents.at(-1)>=depth)parents.pop()
+    parents.push(depth)
+    return parents.length-1
+  })
+  return {compact:headings.length<=3,levels}
+}
 export function outlineOf(tokens){
   const headings=[],stack=[]
   for(let i=0;i<tokens.length;i++){

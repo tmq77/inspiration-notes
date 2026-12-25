@@ -8,14 +8,16 @@ const tools=Object.freeze([
   ['project-tags','项目标签…'],
   null,
   ['table-converter','表格转换器'],
-  ['screenshot-annotator','截图标注']
+  ['screenshot-annotator','截图标注'],
+  null,
+  ['usage-guide','使用指南　F1']
 ])
 const toolIds=Object.freeze(tools.filter(Boolean).map(([id])=>id))
 const ids=new Set(toolIds)
-const captionHeight=34
+const captionHeight=40
 function toolsCaptionOptions(platform=process.platform){
   return platform==='win32'?
-    {titleBarStyle:'hidden',titleBarOverlay:{height:captionHeight,color:'#ebe9f0',symbolColor:'#000000'}}:{}
+    {titleBarStyle:'hidden',titleBarOverlay:{height:captionHeight,color:'#00000000',symbolColor:'#000000'}}:{}
 }
 
 function createNativeToolsMenu({Menu,getWindow,canDispatch,platform=process.platform}){

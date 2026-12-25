@@ -1,14 +1,9 @@
-.sidebar .project-header:has(#jot-open:not([hidden])){grid-template-columns:minmax(0,1fr) auto auto}
-#jot-open,.empty-jot,.jot-head button,.jot-actions button{
+.welcome-links button,.jot-head button,.jot-actions button{
   display:inline-flex;align-items:center;justify-content:center;gap:5px
 }
-#jot-open{
-  padding:6px 8px;min-height:31px;border-radius:8px;color:var(--accent);
-  background:var(--active);font-size:12px;font-weight:600;white-space:nowrap
-}
-#jot-open .icon,.empty-jot .icon,.jot-head button .icon,.jot-actions .icon{width:15px;height:15px}
-#jot-open:enabled:hover,.empty-jot:enabled:hover{background:var(--hover);color:var(--accent-strong)}
-.empty-jot{padding:5px 10px;color:var(--accent);font-size:13px}
+.welcome-links .icon,.jot-head button .icon,.jot-actions .icon{width:15px;height:15px}
+.welcome-links button:enabled:hover{background:var(--hover);color:var(--accent-strong)}
+.welcome-links button{padding:5px 10px;color:var(--accent);font-size:13px}
 #jot{width:min(530px,calc(100vw - 32px));padding:20px;max-height:calc(100dvh - 28px);overflow:auto}
 .jot-head{display:flex;gap:9px;align-items:center;margin-bottom:15px}
 .jot-head>div{flex:1;min-width:0}
@@ -54,11 +49,6 @@
 .recent-note strong{font-weight:550}
 .recent-note small{max-width:36%}
 .recent-note .icon:last-child{width:13px;color:var(--muted)}
-@media(max-width:1060px){#jot-open .icon{display:none}}
-@media(max-width:800px){
-  #jot-open{padding-inline:6px}
-  .sidebar .project-header:has(#jot-open:not([hidden])){padding-inline:6px;gap:2px}
-}
 @media(prefers-reduced-motion:no-preference){
   #jot-open,.recent-note,.jot-entry{transition:background-color var(--motion-fast) ease}
 }

@@ -68,6 +68,11 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
     await check('点击六点拖动柄后代码仍可读',async()=>{
       await code.locator('.cm-line').first().hover()
       const handle=page.locator('.milkdown-block-handle .operation-item:not(.add)')
+      const blockTools=page.locator('.milkdown-block-handle[data-show=true]')
+      await blockTools.waitFor()
+      assert.equal(await blockTools.evaluate(el=>getComputedStyle(el).opacity),'0')
+      await handle.hover()
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.milkdown-block-handle')).opacity==='1')
       await handle.click()
       await existing.locator('.cm-content').getByText('service',{exact:true}).waitFor()
       assert.equal(await existing.evaluate(el=>el.classList.contains('selected')),true,'拖动柄应选中代码块')
@@ -196,7 +201,7 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
       await page.keyboard.type('```')
       assert.equal(await visual.locator('.milkdown-code-block').count(),1)
       await page.evaluate(()=>document.addEventListener('animationstart',e=>{
-        if(e.target.closest('.milkdown-code-block'))document.body.dataset.sawCodeAnimation='yes'
+        if(e.animationName==='notes-code-appear'&&e.target.matches('.milkdown-code-block'))document.body.dataset.sawCodeAnimation='yes'
       }))
       await page.keyboard.press('Enter')
       await page.keyboard.type('live')

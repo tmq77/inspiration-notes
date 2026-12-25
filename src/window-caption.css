@@ -1,21 +1,50 @@
 .window-caption:not([hidden]){
   display:flex;align-items:center;gap:10px;
-  height:var(--caption-height);padding-inline:11px 0;
+  height:var(--caption-height);padding-inline:16px 0;
+  border-bottom:1px solid color-mix(in srgb,var(--line) 72%,transparent);
   background:var(--sidebar);color:var(--ink);
   user-select:none;app-region:drag;-webkit-app-region:drag;
 }
 :root:has(.window-caption:not([hidden])){
-  --caption-height:max(34px,env(titlebar-area-height,34px));
+  --caption-height:max(40px,env(titlebar-area-height,40px));
 }
 .window-caption:not([hidden])+.window{height:calc(100dvh - var(--caption-height))}
+/* Share the native drag strip; keep the Electron controls and real tab hits separate. */
+.window-caption:not([hidden])+.window .note-strip{
+  position:fixed;z-index:18;inset-block-start:0;inset-inline-start:var(--sidebar-width);
+  inset-inline-end:max(144px,calc(100vw - env(titlebar-area-width,100vw) + 6px));
+  height:calc(var(--caption-height) - 1px);background:transparent;border:0;
+  -webkit-app-region:drag;
+}
+.window-caption:not([hidden])+.window:not([data-focus-mode=true]) #sidebar-toggle{
+  position:absolute;inset-inline-end:calc(100% + 13px);width:29px;margin:0;
+}
+.window-caption:not([hidden])+.window:not([data-focus-mode=true]) .note-strip::before{
+  content:"";position:absolute;inset-inline-start:-1px;inset-block:0 -1px;width:1px;background:var(--line);
+}
+.window-caption:not([hidden])+.window:not([data-focus-mode=true]) .paper-tabs{padding-inline-start:12px}
+.window-caption:not([hidden])+.window[data-focus-mode=true] .note-strip{inset-inline-start:148px}
+.window-caption:not([hidden])+.window .note-strip :is(button,.paper-tab,.doc-actions,#link-return,.more-note-panel,#editor-mode-panel){
+  -webkit-app-region:no-drag;
+}
+.window-caption:not([hidden])+.window .paper-tabs{height:100%;background:none;padding-block:3px;scrollbar-width:none}
+.window-caption:not([hidden])+.window .paper-tab{height:30px;border-radius:6px;flex-shrink:1;min-width:min(104px,100%)}
+.window-caption:not([hidden])+.window .doc-actions{padding-inline:6px 12px;gap:2px}
+.window-caption:not([hidden])+.window .note-strip::after{
+  content:"";width:1px;height:16px;background:var(--line);flex:none;
+}
+@media(max-width:920px){
+  .window-caption:not([hidden])+.window .note-strip #link-return{max-width:54px;padding-inline:5px}
+  .window-caption:not([hidden])+.window .note-strip #link-return .link-source{display:none}
+}
 .window-caption:not([hidden])+.window[data-focus-mode=true][data-focus-sidebar=open]>.sidebar{
   inset-block-start:var(--caption-height);
 }
 .caption-brand{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px;font-weight:640}
-.caption-brand img{display:block;width:19px;height:19px}
+.caption-brand img{display:block;width:23px;height:23px}
 #window-tools{
   app-region:no-drag;-webkit-app-region:no-drag;
-  min-width:48px;min-height:26px;padding:2px 8px;font-size:13px;
+  min-width:48px;min-height:26px;padding:2px 8px;font-size:12px;color:var(--muted);
 }
 #window-tools:not(:disabled):is(:hover,[aria-expanded=true]){background:var(--hover)}
 @media(forced-colors:active){

@@ -2,6 +2,7 @@ import './app-header.css'
 import './window-caption.css'
 import {mountNoteSnapshots} from './note-snapshots-ui.mjs'
 import {createEmptyEditor,projectLocation,recentNotes} from './empty-editor.mjs'
+import {createUsageGuide} from './usage-guide.mjs'
 import { compareMarkdownLines } from './release-100-model.mjs'
 import { mountSideReference } from './side-reference.mjs'
 import './side-reference.css'
@@ -84,7 +85,7 @@ import { markdown } from '@codemirror/lang-markdown'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
 import { Draft } from './draft.mjs'
-import {icon,noteBadge,noteLabel} from './icons.mjs'
+import {icon,noteLabel} from './icons.mjs'
 import { TabBook,tabCaption } from './tabs.mjs'
 import './theme.css'
 import './code-paper.css'
@@ -140,6 +141,7 @@ import { mountToolbarTips } from './toolbar-tips.mjs'
 import './toolbar.css'
 import './tree-icons.css'
 import './workspace-surface.css'
+import './theme-sketch.css'
 import {createNoteList,positionMarker} from './note-list.mjs'
 import {mountNoteTools} from './note-tools.mjs'
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
@@ -359,7 +361,7 @@ const outlineMap=mountOutlineMap({
 const writingView=createWritingView({$,root:document,preserve:navigation.preserveViewport})
 const focusSidebar=mountFocusSidebar({root:document,scope:()=>project?.id,blocked:()=>transitionsBlocked(),
   read:(id,file)=>api('read',id,file),list:(id,dir)=>api('list',id,dir)})
-const identity=mountProjectIdentity({api:typeof window.notes.projectAppearanceRead==='function'?api:undefined,storage,sidebar:$('tree'),tabs:$('tabs'),pinnedBefore:$('favorites'),closeProjectMenu:hideProjectMenu,blocked:transitionsBlocked,
+const identity=mountProjectIdentity({api:typeof window.notes.projectAppearanceRead==='function'?api:undefined,storage,sidebar:$('tree'),pinnedBefore:$('favorites'),closeProjectMenu:hideProjectMenu,blocked:transitionsBlocked,
   onOpen:file=>openTreeNote(file),onMenu:(button,item)=>bindRowMenu(button,item,{tab:true}),
   onChange:()=>{paintProject();identity.paintPins(project,rel)},notify:notice})
 let linkOrigin=null
@@ -631,6 +633,12 @@ function paintTabs(){
     positionMarker(previous,item)
   }
 }
+$('tabs').addEventListener('wheel',event=>{
+  const strip=event.currentTarget
+  if(event.ctrlKey||event.shiftKey||event.deltaX||strip.scrollWidth<=strip.clientWidth)return
+  event.preventDefault()
+  strip.scrollLeft+=event.deltaY*(event.deltaMode===1?24:1)
+},{passive:false})
 function revealTab(container,item){
   if(!item)return
   // offsetWidth and offsetLeft round separately at fractional display scales.
@@ -648,20 +656,18 @@ $('draft-cancel').onclick=()=>$('draft-guard').close()
 $('draft-confirm').onclick=()=>{const fn=guardAction;guardAction=null;$('draft-guard').close();fn?.()}
 $('draft-guard').addEventListener('close',()=>{if(!$('draft-guard').open)guardAction=null})
 function paintProject(){
-  const b=$('project');b.replaceChildren()
-  const n=(project&&identity.displayName?.(project))||project?.name||'未打开项目',desc=node('span')
+  const b=$('project')
+  const n=(project&&identity.displayName?.(project))||project?.name||'未打开项目'
   $('project-head').disabled=!project||busy
   const others=projects.filter(p=>p.id!==project?.id&&(identity.displayName?.(p)||p.name)===n)
   const destination=project?displayPath(project,selected):''
   $('project-name').textContent=n
   $('project-root').textContent=project?projectLocation(project.root,selected,others.map(p=>p.root)):'选一个本地文件夹开始'
+  $('project-root').hidden=Boolean(project&&!selected&&!others.length)
   $('project-root').title=project?.root||''
   $('project-head').title=project?'选择项目根目录 · '+project.root:'选择项目根目录'
   $('project-head').setAttribute('aria-description',destination?'当前目录 '+destination:'')
   $('project-new-note').title='新建笔记（Ctrl+N / ⌘N）'+(destination?' · '+destination:'')
-  desc.append(node('strong','','切换项目'),node('small','',n))
-  b.append(node('span','badge',project?n.slice(0,1).toUpperCase():''),desc,icon('up'))
-  if(!project)b.querySelector('.badge').append(icon('root'))
   b.setAttribute('aria-label',project?'切换项目：'+n:'切换项目')
   b.title=project?.root||'切换项目'
   identity.paint(project)
@@ -759,7 +765,7 @@ function treeButton(label,symbol,depth,current,click,open,target=false){
   b.dataset.target=String(target)
   if(open!==undefined)b.setAttribute('aria-expanded',String(open))
   b.append(open===undefined?node('span'):icon(open?'down':'right','disclosure'),
-    symbol==='file'?noteBadge(label):icon(symbol==='folder-open'?'tree-folder-open':'tree-folder','file-icon'),
+    icon(symbol==='file'?'file':symbol==='folder-open'?'tree-folder-open':'tree-folder','file-icon'),
     symbol==='file'?noteLabel(label,'tree-label'):node('span','tree-label',label))
   b.title=label;b.onclick=click;return b
 }
@@ -946,7 +952,7 @@ function closeTab(tab){
 function focusActiveTab(){ $('tabs').querySelector('[aria-current="page"]')?.focus({preventScroll:true}) }
 $('note-retry').onclick=()=>{const retry=failedOpen;if(retry)void loadNote(retry.file,retry.options)}
 $('note-return').onclick=()=>{cancelOpen();if(mounted)focusEditor(mounted)}
-async function openProject(p,{skipLast=false}={}){
+async function openProject(p,{skipLast=false,waitForLast=false}={}){
   if(!p||p.id===project?.id)return
   if(!sync())return
   navigation.remember();cancelOpen();setLinkOrigin(null);sideReference.close();quick.reset()
@@ -968,7 +974,10 @@ async function openProject(p,{skipLast=false}={}){
   await paintEditor();void drawTree()
   const prior=tabs.active(p.id)
   const bookmark=prior?.mark??(!tabs.hasSession(p.id)?reading.get(p.id):null)
-  if(!skipLast&&(prior||bookmark))void loadNote(prior?.rel??bookmark.rel,{bookmark,quietMissing:true})
+  if(!skipLast&&(prior||bookmark)){
+    const restoring=loadNote(prior?.rel??bookmark.rel,{bookmark,quietMissing:true})
+    if(waitForLast)await restoring
+  }
 }
 async function loadNote(file,options={}){
   if(!project||!sync())return
@@ -1253,6 +1262,7 @@ function emptyEditor(){
     }):null,
     openNote:file=>{if(project?.id===id)openTreeNote(file,'editor')},
     jot:jots.enabled?jots.open:null,
+    tour:()=>openGuide(true),
     project,projects,newNote:()=>createFromMenu('note'),firstNote:()=>void beginFirstNote(),
     openFolder:()=>$('open').click(),intake:window.notes.intakePick?()=>void beginOnboardingIntake():null
   })
@@ -1393,7 +1403,19 @@ async function paintEditor(bookmark=null,{forceVisual=false}={}){
     const codeBundle=codeExtensions(codePrefs.get())
     const config={root:paper,defaultValue:plan?.text??visualBody,preserveSource:true,
       features:{[F.AI]:false,[F.Latex]:true,[F.Toolbar]:false},
-      featureConfigs:{[F.BlockEdit]:insertionLanguage.blockEdit,[F.CodeMirror]:{theme:codePaperTheme,copyText:'复制',searchPlaceholder:'搜索语言',noResultText:'未找到语言',extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
+      featureConfigs:{
+        [F.BlockEdit]:{
+          ...insertionLanguage.blockEdit,
+          blockHandle:{
+            getOffset:({active,blockDom})=>{
+              const toggle=active.el.querySelector(':scope > .chapter-fold-toggle')
+              blockDom.toggleAttribute('data-beside-fold',Boolean(toggle))
+              if(!toggle)return 8
+              return active.el.getBoundingClientRect().left-toggle.getBoundingClientRect().left+2
+            }
+          }
+        },
+        [F.CodeMirror]:{theme:codePaperTheme,copyText:'复制',searchPlaceholder:'搜索语言',noResultText:'未找到语言',extensions:[codeBundle],renderPreview:(language,content)=>language==='plot'?plotPlaceholder(content):language==='mermaid'?flowchartPlaceholder(content):null},
         [F.Latex]:{katexOptions:mathOptions},[F.Placeholder]:{text:'写下一点灵感…'},[F.ImageInline]:{proxyDomURL:url=>assetFor(p,file,url,d)},[F.ImageBlock]:{
         proxyDomURL:url=>assetFor(p,file,url,d),
         onUpload:async file=>{
@@ -2631,6 +2653,15 @@ window.addEventListener('keydown',e=>{
   if($('close-prompt').open)return
   if(closingRequested){e.preventDefault();return}
   if(composing||e.isComposing||noteReader.isOpen()||noteIntake.isOpen()||noteStamps.isOpen?.())return
+  if(usageGuide?.isOpen()){
+    if(e.key==='F1'||(e.ctrlKey||e.metaKey)&&['n','w','s','p','f','Tab',','].includes(e.key))e.preventDefault()
+    return
+  }
+  if(e.key==='F1'&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
+    e.preventDefault()
+    if(!e.repeat)openGuide(false)
+    return
+  }
   if(e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!/Mac/i.test(navigator.platform)&&['ArrowLeft','ArrowRight'].includes(e.key)&&
      !transitionsBlocked()&&!loading){
     const delta=e.key==='ArrowLeft'?-1:1
@@ -3094,6 +3125,14 @@ if(typeof window.notes.externalNoteProbe==='function'){
   monitor.start()
 }
 
+let usageGuide
+function openGuide(tour){
+  if(transitionsBlocked()||loading)return
+  hideProjectMenu();hideFormat();dismissManagementMenu()
+  usageGuide??=createUsageGuide(()=>{if(mounted)focusEditor(mounted)})
+  if(tour)usageGuide.tour()
+  else usageGuide.browse()
+}
 const nativeToolActions=Object.freeze({
   'open-single':()=>void noteReader.recent($('project')),
   'quick-open':()=>void quick.begin(),
@@ -3103,7 +3142,8 @@ const nativeToolActions=Object.freeze({
   'batch-intake':()=>void noteIntake.open(),
   'project-tags':()=>{if(sync())noteTags.open()},
   'table-converter':()=>tableConverter.open(),
-  'screenshot-annotator':()=>annotation.open()
+  'screenshot-annotator':()=>annotation.open(),
+  'usage-guide':()=>openGuide(false)
 })
 function availableNativeTools(){
   const commands=commandState()
@@ -3118,7 +3158,7 @@ function availableNativeTools(){
     if(!failedOpen&&typeof window.notes.intakePick==='function')ids.push('batch-intake')
     if(typeof window.notes.noteTagHeads==='function')ids.push('project-tags')
   }
-  return ids.concat('table-converter','screenshot-annotator')
+  return ids.concat('table-converter','screenshot-annotator','usage-guide')
 }
 let lastNativeControls=null,nativeControlsQueued=false
 const windowTools=$('window-tools')
@@ -3191,10 +3231,14 @@ void run(async()=>{
   try{last=localStorage.getItem('activeProject')}catch{}
   if(initialLaunch?.kind==='project')await acceptLaunch(initialLaunch)
   else{
-    if(projects.length)await openProject(projects.find(p=>p.id===last)||projects[0],{skipLast:Boolean(initialLaunch)})
+    if(projects.length)await openProject(projects.find(p=>p.id===last)||projects[0],{skipLast:Boolean(initialLaunch),waitForLast:true})
     else{await paintEditor();await drawTree()}
     if(initialLaunch)await acceptLaunch(initialLaunch)
     else if(!recovery.isOpen())recovery.open()
   }
-}).then(()=>{launchReady=true;dispatchLaunch()})
+}).then(()=>{
+  launchReady=true;dispatchLaunch()
+  // Let Chromium submit the first populated frame before showing the native window.
+  if(window.notes.workspacePainted)requestAnimationFrame(()=>requestAnimationFrame(()=>window.notes.workspacePainted()))
+})
 

@@ -12,6 +12,7 @@ const paths = {
   up:'m6 15 6-6 6 6',
   close:'m7 7 10 10M17 7 7 17',
   check:'m5 12 4 4 10-9',
+  calendar:'M6 5h12q2 0 2 2v11q0 2-2 2H6q-2 0-2-2V7q0-2 2-2ZM8 3v4m8-4v4M4 10h16M8 14h1m3 0h1m-5 3h1',
   bookmark:'M7 4.5h10a1 1 0 0 1 1 1v14l-6-4-6 4v-14a1 1 0 0 1 1-1Z',
   tag:'M4 5h7l8 8-6 6-8-8-1-6Zm4 4h.01',
   more:'M5 12h.1m6.9 0h.1m6.9 0h.1',

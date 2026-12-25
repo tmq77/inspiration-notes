@@ -2695,7 +2695,7 @@ window.addEventListener('keydown',e=>{
     return
   }
   if(document.querySelector('dialog[open]'))return
-  if(e.key==='Escape'&&e.defaultPrevented)return
+  if(e.key==='Escape'&&(e.defaultPrevented||$('outline').contains(e.target)))return
   if(e.key==='Escape'&&!sideReference.element.contains(e.target)&&$('editor-mode-panel').hidden&&$('more-note-panel').hidden&&writingView.focused&&!focusSidebar.isOpen()&&!editorContext.isOpen()&&$('find-bar').hidden&&$('format-menu').hidden&&$('paragraph-menu').hidden&&$('width-menu').hidden&&$('tree-menu').hidden){
     e.preventDefault();writingView.setFocus(false,{moveFocus:true});return
   }

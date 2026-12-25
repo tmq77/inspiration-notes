@@ -1,4 +1,6 @@
 import './note-properties.css'
+import {mountNoteCalendar} from './note-calendar.mjs'
+import {validDate} from './calendar-model.mjs'
 
 const busyMessage='请先保存当前笔记，再编辑属性。'
 const matches=(draft,base)=>draft.version===base.version&&(!draft.identity||draft.identity===base.identity)
@@ -17,7 +19,19 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
         <button class="icon-btn note-properties-close" type="button" aria-label="关闭笔记属性">×</button>
       </header>
       <div class="note-properties-fields">
-        <label>日期<input name="date" type="date" min="0001-01-01" max="9999-12-31"></label>
+        <div class="note-date">
+          <label for="note-property-date">日期</label>
+          <div class="note-date-field">
+            <input id="note-property-date" name="date" type="text" placeholder="选择日期" autocomplete="off" aria-description="输入 YYYY-MM-DD，或按向下键打开日历">
+            <button type="button" popovertarget="note-calendar" aria-haspopup="dialog" aria-label="打开日历"></button>
+          </div>
+          <div class="note-calendar" id="note-calendar" role="dialog" aria-label="选择日期" popover="auto">
+            <header><button type="button"></button><button type="button" aria-live="polite"></button><button type="button"></button></header>
+            <div class="calendar-week" aria-hidden="true"></div>
+            <div class="calendar-grid" role="group" aria-label="日历"></div>
+            <div class="calendar-actions"><button type="button">清除</button><button type="button">今天</button></div>
+          </div>
+        </div>
         <label>状态<input name="status" type="text" maxlength="160" autocomplete="off" placeholder="例如：待处理"></label>
         <label class="note-properties-tag-box">标签
           <textarea name="tags" rows="4" maxlength="4000" placeholder="每行一个标签" aria-describedby="note-properties-help"></textarea>
@@ -40,10 +54,12 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
   const close=form.querySelector('.note-properties-close'), cancel=form.querySelector('.note-properties-cancel')
   const apply=form.querySelector('[type=submit]')
   const date=form.elements.date,status=form.elements.status,tags=form.elements.tags
+  const calendar=mountNoteCalendar(dialog,date)
   let context=null,base=null,reading=false,saving=false,generation=0
   const editable=()=>Boolean(base!==null&&!reading&&!saving)
   function paint(){
     for(const el of [date,status,tags,apply])el.disabled=!editable()
+    calendar.disable(!editable())
     close.disabled=cancel.disabled=saving
     form.setAttribute('aria-busy',String(reading||saving))
   }
@@ -54,6 +70,9 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
     message.textContent=text
     message.classList.toggle('error',error)
   }
+  date.addEventListener('input',()=>{
+    if(date.hasAttribute('aria-invalid')){date.removeAttribute('aria-invalid');tell('')}
+  })
   function dismiss(){
     if(!saving&&dialog.open)dialog.close()
   }
@@ -62,6 +81,7 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
   dialog.addEventListener('close',()=>{
     // A queued close event may trail an immediate re-open.
     if(dialog.open)return
+    calendar.close()
     generation++;context=null;base=null;reading=false
     trigger.setAttribute('aria-expanded','false')
     if(!doc.activeElement||doc.activeElement===doc.body||doc.activeElement===trigger){
@@ -77,7 +97,7 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
     if(current.draft.dirty||current.draft.pendingPaint){notify(busyMessage);return}
     const turn=++generation
     context=current;base=null;reading=true
-    form.reset();location.textContent=current.file;tell('正在读取属性…')
+    form.reset();date.removeAttribute('aria-invalid');location.textContent=current.file;tell('正在读取属性…')
     paint()
     dialog.showModal();trigger.setAttribute('aria-expanded','true')
     try{
@@ -106,7 +126,12 @@ export function mountNoteProperties({trigger,getContext,sync=()=>{},canOpen=()=>
     if(sync()===false){tell(busyMessage,true);return}
     const wanted=getContext()
     if(!same(wanted)||wanted.draft.dirty||!matches(wanted.draft,base)){tell(busyMessage,true);return}
-    const values={date:date.value,status:status.value,tags:tags.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
+    const value=date.value.trim()
+    if(value&&!validDate(value)){
+      tell('请输入有效日期，例如 2026-12-25。',true)
+      date.setAttribute('aria-invalid','true');date.focus();return
+    }
+    const values={date:value,status:status.value,tags:tags.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}
     saving=true;tell('正在保存属性…');paint()
     try{
       const result=await request('notePropertiesWrite',wanted.project,wanted.file,base.version,values,base.identity)

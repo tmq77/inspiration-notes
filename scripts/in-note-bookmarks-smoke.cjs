@@ -12,6 +12,9 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    '\n\n| 清单事项 | 备注说明 | 状态记录 |\n| --- | --- | --- |\n'+
    Array.from({length:10},(_,i)=>'| 事项 '+i+' | 这是一段用来拉高本行的占位说明。 | 完成 |').join('\n')+'\n'
  await fs.writeFile(path.join(root,'清单.md'),table)
+ const lines=Array.from({length:130},(_,i)=>'  sample_'+i+': '+(i+1))
+ const code='# 随记\n\n```yaml\nother: 1\n```\n\n## 配置\n\n```yaml\n'+lines.join('\n')+'\n```\n'
+ await fs.writeFile(path.join(root,'配置.md'),code)
  const ws=new Workspace(path.join(tmp,'projects.json'));await ws.add(root)
  const dist=process.env.APP_DIST||path.join(__dirname,'../dist')
  let exported
@@ -137,7 +140,41 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await rowMark.click()
   assert.equal(await page.evaluate(()=>getSelection().anchorNode?.textContent),'清单事项')
   assert.equal(await fs.readFile(path.join(root,'清单.md'),'utf8'),table)
+  const codeFile=page.locator('#tree-files').getByRole('button',{name:'配置.md',exact:true})
+  await codeFile.click()
+  const block=editor.locator('.milkdown-code-block').nth(1)
+  const line=block.locator('.cm-line').filter({hasText:'sample_32:'})
+  await block.waitFor()
+  await block.evaluate(el=>el.closest('.pane').scrollTop=el.offsetTop+32*parseFloat(getComputedStyle(el.querySelector('.cm-content')).lineHeight)-220)
+  await line.hover({timeout:5000})
+  await quick.click({timeout:3000})
+  const codeMark=edge.getByRole('button',{name:'跳转到 '+lines[32].trim(),exact:true})
+  await codeMark.waitFor({timeout:3000})
+  await line.hover()
+  await quick.click()
+  await page.getByText('这里已有书签。',{exact:true}).waitFor({timeout:3000})
+  await file.click();await codeFile.click()
+  await block.waitFor()
+  await editor.evaluate(el=>el.closest('.pane').scrollTop=0)
+  await editor.locator('h1').click()
+  await codeMark.click()
+  await page.waitForFunction(()=>getSelection()?.anchorNode?.parentElement?.closest('.cm-line')?.textContent.includes('sample_32:'),null,{timeout:3000})
+  await page.waitForFunction(()=>{
+    const line=getSelection()?.anchorNode?.parentElement?.closest('.cm-line')
+    if(!line)return false
+    const r=line.getBoundingClientRect(),pane=line.closest('.pane').getBoundingClientRect()
+    return r.top>=pane.top&&r.bottom<=pane.bottom
+  },null,{timeout:3000})
+  await page.locator('#split').click()
+  const rawLine=source.locator('.cm-line').filter({hasText:'other: 1'})
+  await source.waitFor()
+  await source.evaluate(el=>el.closest('.cm-scroller').scrollTop=0)
+  await rawLine.hover({timeout:4000})
+  await quick.click({timeout:3000})
+  await edge.getByRole('button',{name:'跳转到 other: 1',exact:true}).waitFor({timeout:3000})
+  assert.equal((await edge.locator('.note-bookmark-edge-list button').count()),2)
+  assert.equal(await fs.readFile(path.join(root,'配置.md'),'utf8'),code)
   assert.deepEqual(errors,[])
-  console.log('PASS: page-edge next/previous, visual/split caret, fold reveal, cross-mode jump, stale warning, disk sidecar, note isolation, deletion, unchanged Markdown and HTML export; table row marker stays reachable across cells and the gutter.')
+  console.log('PASS: page-edge next/previous, visual/split caret, fold reveal, cross-mode jump, stale warning, disk sidecar, note isolation, deletion, unchanged Markdown and HTML export; table rows and embedded/source code lines.')
  }finally{await browser?.close();if(server.listening)await new Promise(r=>server.close(r));await fs.rm(tmp,{recursive:true,force:true})}
 })().catch(error=>{console.error(error);process.exitCode=1})

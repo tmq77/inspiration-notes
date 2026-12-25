@@ -5,7 +5,7 @@ import {editorViewCtx} from '@milkdown/kit/core'
 import {NodeSelection,TextSelection} from '@milkdown/kit/prose/state'
 import {closeHistory} from '@milkdown/kit/prose/history'
 import {toggleMark} from '@milkdown/kit/prose/commands'
-import {codeBlockContext,focusEditor,linkSelection,tableMenuState} from './editor-actions.mjs'
+import {codeBlockContext,codeOwner,focusEditor,linkSelection,tableMenuState} from './editor-actions.mjs'
 import {editorContextRows,canHighlight,sourceHighlight,menuPosition} from './editor-context-model.mjs'
 import {icon} from './icons.mjs'
 import './editor-context.css'
@@ -17,17 +17,6 @@ const el=(tag,className,label)=>{
   return node
 }
 const pmView=record=>record.editor.editor.action(ctx=>ctx.get(editorViewCtx))
-function codeOwner(pm,dom){
-  let found=null
-  pm.state.doc.descendants((node,pos)=>{
-    if(found)return false
-    if(node.type.name!=='code_block')return true
-    const editor=pm.nodeDOM(pos)
-    if(editor instanceof Element&&editor.contains(dom)&&!/^(?:plot|latex)$/i.test(node.attrs.language))found={node,pos}
-    return false
-  })
-  return found
-}
 function surface(root,record,target){
   if(!record||!(target instanceof Element)||target.closest('input,textarea,select,button,[role="button"],#preview,.plot-card'))return null
   const editable=target.closest('.cm-content,.ProseMirror')

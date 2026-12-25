@@ -307,6 +307,17 @@ export function insertDocumentStructure(record,id,range){
   const {editor}=record,{from,to}=range??cmSelection(editor),text=editor.state.doc.toString()
   return applyCM(editor,id==='toc'?sourceBlock(text,to,'[TOC]'):sourceStructure(id,text,from,to))
 }
+export function codeOwner(pm,dom){
+  let found=null
+  pm.state.doc.descendants((node,pos)=>{
+    if(found)return false
+    if(node.type.name!=='code_block')return true
+    const editor=pm.nodeDOM(pos)
+    if(editor instanceof Element&&editor.contains(dom)&&!/^(?:plot|latex)$/i.test(node.attrs.language))found={node,pos}
+    return false
+  })
+  return found
+}
 export function codeBlockContext(record){
   if(record?.kind==='split'){
     const {editor}=record,doc=editor.state.doc

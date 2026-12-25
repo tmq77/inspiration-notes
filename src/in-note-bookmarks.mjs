@@ -1,6 +1,8 @@
 import {EditorView} from '@codemirror/view'
+import {foldedRanges,unfoldEffect} from '@codemirror/language'
 import {editorViewCtx} from '@milkdown/kit/core'
 import {TextSelection} from '@milkdown/kit/prose/state'
+import {codeOwner} from './editor-actions.mjs'
 import {bookmarkAnchor,createPortableBookmarkAccess,rawOffsetForBlock,resolveBookmark,visualPositionForRaw,visualTextMap} from './in-note-bookmarks-model.mjs'
 import './in-note-bookmarks.css'
 
@@ -19,23 +21,31 @@ function sourceText(record){return record.editor.state.doc.toString()}
 function visual(record,fn){return record.editor.editor.action(ctx=>fn(ctx.get(editorViewCtx)))}
 
 function capture({record,text},point){
-  const coords=point?.coords
+  const coords=point?.coords,line=point?.line
   if(point&&point.record!==record)return null
+  // A CodeMirror line can be recycled or detached by viewport virtualization.
+  const cm=line?.isConnected&&EditorView.findFromDOM(line)
+  if(line&&!cm)return null
+  const lineStart=cm?cm.state.doc.lineAt(cm.posAtDOM(line,0)).from:null
   if(record.kind==='split'){
     const raw=sourceText(record)
     const editor=record.editor,doc=editor.state.doc
-    const pos=coords?editor.posAtCoords(coords):editor.state.selection.main.head
-    return pos==null?null:{doc,anchor:bookmarkAnchor(raw,coords?doc.lineAt(pos).from:pos)}
+    if(point&&cm!==editor)return null
+    return {doc,anchor:bookmarkAnchor(raw,lineStart??editor.state.selection.main.head)}
   }
   if(record.kind==='visual'){
     return visual(record,view=>{
       const {doc,selection}=view.state,map=visualTextMap(doc)
       const element=point?.rowAnchor
       if(element&&(!element.isConnected||!view.dom.contains(element)))return null
-      const pos=element?view.posAtDOM(element,0):coords?view.posAtCoords(coords)?.pos:selection.head
+      // ProseMirror only sees the outer node. Use the embedded editor's line
+      // offset, including indentation, relative to this exact code block.
+      const owner=cm&&codeOwner(view,line)
+      if(cm&&(!owner||owner.node.textContent!==cm.state.doc.toString()))return null
+      const pos=owner?owner.pos+1+lineStart:element?view.posAtDOM(element,0):coords?view.posAtCoords(coords)?.pos:selection.head
       const block=map.blocks.find(b=>b.from<=pos&&pos<=b.to)
       if(!block)return null
-      const target=coords?block.from:pos
+      const target=coords&&!owner?block.from:pos
       const at=rawOffsetForBlock(text,block,target)
       return {doc,anchor:bookmarkAnchor(map.text,block.offset+target-block.from),raw:at===null?null:bookmarkAnchor(text,at)}
     })
@@ -43,13 +53,17 @@ function capture({record,text},point){
   return null
 }
 
+function revealCode(editor,at){
+  const effects=[]
+  foldedRanges(editor.state).between(at,at,(from,to)=>effects.push(unfoldEffect.of({from,to})))
+  effects.push(EditorView.scrollIntoView(at,{y:'center'}))
+  editor.dispatch({selection:{anchor:at},effects})
+  editor.focus()
+}
 function target({record,text},mark){
   if(record.kind==='split'){
     const at=resolveBookmark(mark.kind==='split'?mark.anchor:mark.raw,sourceText(record))
-    if(at!==null)return ()=>{
-      record.editor.dispatch({selection:{anchor:at},effects:EditorView.scrollIntoView(at,{y:'center'})})
-      record.editor.focus()
-    }
+    if(at!==null)return ()=>revealCode(record.editor,at)
   }else if(record.kind==='visual'){
     return visual(record,view=>{
       const {doc}=view.state,map=visualTextMap(doc)
@@ -64,11 +78,19 @@ function target({record,text},mark){
         const at=resolveBookmark(mark.anchor,text)
         if(at!==null)pos=visualPositionForRaw(text,at,map)
       }
-      if(pos===null||!doc.resolve(pos).parent.inlineContent)return null
+      const resolved=pos===null?null:doc.resolve(pos)
+      if(!resolved?.parent.inlineContent)return null
       return ()=>{
         // The chapter-fold plugin unfolds every ancestor hiding a selected position.
         view.dispatch(view.state.tr.setSelection(TextSelection.create(doc,pos)).setMeta('addToHistory',false).scrollIntoView())
         view.focus()
+        // The outer scroll targets the whole fence. Reveal the exact line in
+        // CodeMirror once Milkdown has mounted it and opened any folded chapter.
+        if(resolved.parent.type.name==='code_block'){
+          const content=view.nodeDOM(resolved.before())?.querySelector('.cm-content')
+          const cm=content&&EditorView.findFromDOM(content)
+          if(cm&&cm.state.doc.length===resolved.parent.content.size)revealCode(cm,resolved.parentOffset)
+        }
       }
     })
   }
@@ -153,7 +175,7 @@ export function mountInNoteBookmarks({storage,api,editorRoot,blocked=()=>false,c
     const width=28
     const left=Math.max(clip.left+4,Math.min(clip.left+pane.clientWidth-width-4,box.right+4))
     const top=Math.max(clip.top+4,Math.min(clip.bottom-width-4,row?(box.top+box.bottom-width)/2:box.top-4))
-    hoverTarget={record:current.record,rowAnchor,
+    hoverTarget={record:current.record,rowAnchor,line:region.matches('.cm-line')?region:null,
       coords:{left:Math.max(box.left+2,Math.min(x,box.right-2)),top:y},
       bounds:{left:box.left,right:left+width,top:Math.min(box.top,top),bottom:Math.max(box.bottom,top+width)}}
     quick.style.left=left-stage.left-stageElement.clientLeft+'px'
@@ -177,15 +199,16 @@ export function mountInNoteBookmarks({storage,api,editorRoot,blocked=()=>false,c
     if(writePending||blocked()||dialog.open)return
     const current=context()
     if(!current?.record||!current.file)return
-    const captured=capture(current,point)
-    if(!captured?.anchor)return
-    const name=(captured.anchor.after.split(/\r?\n/,1)[0].trim()||captured.anchor.before.trim()||'书签').slice(0,60)
     writePending=true
     try{
+      const captured=capture(current,point)
+      if(!captured?.anchor){notify('无法定位书签，请重新指向正文或代码行。');return}
+      const name=(captured.anchor.after.split(/\r?\n/,1)[0].trim()||captured.anchor.before.trim().split(/\r?\n/).at(-1)||'书签').slice(0,60)
       const data=await store.load(current.project,current.file)
       const latest=context()
       const doc=latest.record?.kind==='visual'?visual(latest.record,view=>view.state.doc):latest.record?.editor.state.doc
-      if(!same(current,latest)||latest.record!==current.record||doc!==captured.doc||blocked())return
+      if(!same(current,latest))return
+      if(latest.record!==current.record||doc!==captured.doc||blocked()){notify('编辑位置已变化，请重新添加书签。');return}
       if(data.marks.length>=100)throw new Error('这篇笔记最多保留 100 个书签。')
       const mark={id:crypto.randomUUID(),name,kind:current.record.kind,anchor:captured.anchor,raw:captured.raw}
       if(data.marks.some(other=>other.kind===mark.kind&&other.anchor.at===mark.anchor.at&&other.anchor.stamp===mark.anchor.stamp)){

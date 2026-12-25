@@ -22,6 +22,13 @@ test('classic keeps surrounding surfaces neutral while the picker changes emphas
   }
   assert.deepEqual(palette('bad'),reference)
 })
+test('sketch uses the selected pencil for every preset and custom colour without tinting the paper',()=>{
+  const colors=[...presets.map(p=>p.seed),'#AB336D'].map(seed=>palette(seed,'sketch'))
+  for(const key of ['active','hover','badge','accent','focus'])
+    assert.equal(new Set(colors.map(c=>c[key])).size,colors.length,key)
+  for(const key of ['paper','sidebar','desk','ink'])
+    assert.equal(new Set(colors.map(c=>c[key])).size,1,key)
+})
 test('project paper follows the current palette in both light and dark mode',()=>{
   for(const style of ['classic','soft','sketch']){
     const moss=palette('#22654D',style)

@@ -257,12 +257,20 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
   $('find-prev').onclick=()=>step(-1);$('find-next').onclick=()=>step(1)
   $('find-close').onclick=()=>{closeFind();focus()}
   $('find-bar').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();closeFind();focus()}}
-  $('outline-toggle').onclick=()=>setOutline($('outline').hidden)
+  // Opening a docked outline changes the line wrapping in the active pane.
+  $('outline-toggle').onmousedown=event=>event.preventDefault()
+  $('outline-toggle').onclick=()=>preserveViewport(()=>setOutline($('outline').hidden))
   $('editor').addEventListener('pointerdown',()=>{
     if(main().classList.contains('compact-outline'))setOutline(false)
   })
-  $('outline-close').onclick=()=>{setOutline(false);$('outline-toggle').focus()}
-  $('outline').onkeydown=e=>{if(e.key==='Escape'){setOutline(false);$('outline-toggle').focus()}}
+  function closeOutline(){
+    preserveViewport(()=>setOutline(false))
+    $('outline-toggle').focus()
+  }
+  $('outline-close').onclick=closeOutline
+  $('outline').onkeydown=e=>{
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeOutline()}
+  }
   function focus(){
     const m=context().mounted
     if(m?.kind==='split')m.editor.focus()

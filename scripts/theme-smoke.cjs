@@ -24,7 +24,7 @@ const assert=require('node:assert/strict')
     for(const dir of roots)await fs.mkdir(dir)
     for(const folder of ['日记','会议'])await fs.mkdir(path.join(roots[0],folder))
     const first=path.join(roots[0],'日记','今天.md'), second=path.join(roots[0],'会议','今天.md')
-    await fs.writeFile(first,'# 河边的傍晚\n\n散步时，想起要记录今天的云。\n\n## 今天留下一件小事\n走过河边时停了一会儿。\n')
+    await fs.writeFile(first,'# 河边的傍晚\n\n散步时，想起要记录今天的云。\n\n## 今天留下一件小事\n走过河边时停了一会儿。\n\n| 时间 | 天气 |\n| --- | --- |\n| 下午 | 多云 |\n\n> 还有微风。\n')
     await fs.writeFile(second,'# 产品评审\n\n确认草稿独立保存。\n')
     await fs.writeFile(path.join(roots[1],'工作索引.md'),'# 工作索引')
     const ws=new Workspace(path.join(tmp,'settings.json'))
@@ -230,11 +230,23 @@ const assert=require('node:assert/strict')
     await settings.click()
     await dialog.getByRole('button',{name:'手绘纸本',exact:true}).click()
     assert.equal(await hex.inputValue(),'#22654D')
+    const pencil=()=>page.evaluate(()=>{
+      const style=(s,pseudo)=>getComputedStyle(document.querySelector(s),pseudo)
+      return [style('.ProseMirror h1','::after').backgroundColor,style('.ProseMirror th').backgroundColor,
+        style('.ProseMirror blockquote').backgroundColor,style('.sidebar .row[aria-current=true]','::before').backgroundColor,
+        style('.theme-style-option[aria-pressed=true]').backgroundColor]
+    })
+    const swatches=[]
+    for(const name of ['纸页紫','雾蓝','暖砂','墨绿']){
+      await dialog.getByRole('button',{name,exact:true}).click()
+      swatches.push(await pencil())
+    }
+    for(const [i] of swatches[0].entries())assert.equal(new Set(swatches.map(s=>s[i])).size,4,'hand-drawn accents follow every preset')
     await dialog.getByRole('button',{name:'应用主题'}).click()
     await page.reload()
     await editor.locator('h1').waitFor()
     assert.equal(await style(),'sketch')
-    assert.match((await noteLighting()).paper,/radial-gradient/)
+    assert.match((await noteLighting()).paper,/feTurbulence/i,'fine paper grain replaces the dot grid')
     assert.equal(await editor.innerText(),initialDoc)
     await settings.click()
     await classic.click()

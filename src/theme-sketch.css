@@ -17,11 +17,33 @@
     --sketch-grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 136 136'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.76' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath d='M0 0H136V136H0Z' filter='url(%23p)' opacity='.055'/%3E%3C/svg%3E");
     --sketch-edge:8px 5px 7px 5px / 5px 8px 5px 7px;
   }
-  :root[data-theme-style=sketch] .window .editor:not(.split) .pane>.paper{
+  :root[data-theme-style=sketch] .window[data-project-backdrop] .editor:not(.split) .pane>.paper{
     padding-block-start:clamp(22px,3.5vh,36px);margin-block:14px;min-height:calc(100% - 28px);
     border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:4px 2px 5px 3px;
     box-shadow:1px 2px 0 -1px var(--paper),1px 2px 0 #38372f20,0 4px 16px #28251b08
   }
+  /* Continue the paper grain through the gutters and under the status text. */
+  :root[data-theme-style=sketch] .window:not([data-project-backdrop]) .editor:not(.split,[data-project-paper=dark]){
+    --canvas-surface:var(--paper) var(--project-grain,var(--sketch-grain)) 0 0 / 136px 136px
+  }
+  /* Keep the fold and stacked block tools to the left, and the bookmark to the right. */
+  :root[data-theme-style=sketch] .window:not([data-project-backdrop]) .editor:not(.split) .pane>.paper{
+    padding:12px 34px 36px 44px
+  }
+  :root[data-theme-style=sketch] .window[data-paper-width=normal]:not([data-project-backdrop]) .editor:not(.split) .pane>.paper{
+    max-width:calc(var(--paper-max) + 44px + 34px)
+  }
+  :root[data-theme-style=sketch] .window[data-paper-width=wide]:not([data-project-backdrop]) .editor:not(.split) .pane>.paper{
+    max-width:none
+  }
+  :root[data-theme-style=sketch] .editor:not(.split) .paper .chapter-fold-heading{
+    --chapter-fold-slot:18px;--chapter-fold-gap:4px
+  }
+  :root[data-theme-style=sketch] .editor:not(.split) .paper .milkdown-block-handle{flex-direction:column}
+  :root[data-theme-style=sketch] .editor:not(.split) .paper .milkdown-block-handle .operation-item{width:18px;padding-inline:0}
+  :root[data-theme-style=sketch] .editor:not(.split) .paper .milkdown-table-block table{margin-block:3px}
+  :root[data-theme-style=sketch] .editor:not(.split) .paper table :is(th,td){padding-block:7px}
+  :root[data-theme-style=sketch] .editor:not(.split) .paper hr{margin-block:12px}
   :root[data-theme-style=sketch] .window .editor:not([data-project-gradient=true],[data-project-grain=true],[data-project-paper=dark]) .pane>.paper,
   :root[data-theme-style=sketch] .mini-doc{
     background-image:var(--sketch-grain);background-size:136px 136px
@@ -69,28 +91,28 @@
   :root[data-theme-style=sketch] .mini-tabs span{background:none;box-shadow:none;padding-inline:4px}
   :root[data-theme-style=sketch] .mini-tabs span::after,
   :root[data-theme-style=sketch] #type-sample h4::after,
-  :root[data-theme-style=sketch] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>h1::after,
+  :root[data-theme-style=sketch] :is(.paper,.paper .ProseMirror)>h1::after,
   :root[data-theme-style=sketch] .mini-doc strong::after{
     content:"";display:block;width:3.85em;max-width:100%;height:.31em;margin-top:-.06em;
     background:var(--accent);opacity:.84;mask:var(--sketch-line) center / 100% 100% no-repeat;pointer-events:none
   }
-  :root[data-theme-style=sketch] .window .editor .paper hr{
+  :root[data-theme-style=sketch] .paper hr{
     height:5px;background:var(--ink);opacity:.45;mask:var(--sketch-line) center / 100% 100% no-repeat
   }
-  :root[data-theme-style=sketch] .window .editor .paper :is(td,th){
-    border-inline:1px solid color-mix(in srgb,var(--ink) 15%,transparent);
-    border-block-color:color-mix(in srgb,var(--ink) 20%,transparent)
+  :root[data-theme-style=sketch] .paper table{
+    --table-divider:color-mix(in srgb,var(--ink) 15%,transparent);
+    --table-rule:color-mix(in srgb,var(--ink) 20%,transparent)
   }
-  :root[data-theme-style=sketch] .window .editor .paper th{
+  :root[data-theme-style=sketch] .paper table th{
     background:color-mix(in srgb,var(--accent) 7%,var(--paper));
     font-size:.96em;font-weight:650;color:var(--accent)
   }
-  :root[data-theme-style=sketch] .window .editor .paper blockquote:not([data-note-callout]){
+  :root[data-theme-style=sketch] .paper blockquote:not([data-note-callout]){
     --quote-fill:color-mix(in srgb,var(--accent) 5%,var(--paper));
     --quote-line:color-mix(in srgb,var(--accent) 76%,var(--paper));
     border-radius:2px 6px 4px 2px;border-inline-start-width:2px
   }
-  :root[data-theme-style=sketch] .window .editor .paper :is(.milkdown-table-block,table)+blockquote{margin-block:8px}
+  :root[data-theme-style=sketch] .paper :is(.milkdown-table-block,.note-table-scroll)+blockquote{margin-block:8px}
   :root[data-theme-style=sketch] .window .editor .paper a{text-decoration-thickness:1px}
 
   :root[data-theme-style=sketch] :is(.theme-style-option,.theme-card,.sidebar .tree-filter-input){
@@ -107,7 +129,7 @@
   :root[data-theme-style=sketch] :is(.theme-card[aria-pressed=true],.theme-style-option[aria-pressed=true],.sidebar .tree-filter-input:focus-within)::after{
     background:var(--accent)
   }
-  :root[data-theme-style=sketch] :is(.more-note-panel,.compact-outline>.outline-panel,.note-calendar,.note-properties){
+  :root[data-theme-style=sketch] :is(.more-note-panel,.compact-outline:not(.has-side-reference)>.outline-panel,.note-calendar,.note-properties){
     border-radius:var(--sketch-edge);border-color:var(--pencil);box-shadow:1px 2px 0 -1px var(--paper),1px 2px 0 var(--line),0 8px 28px var(--shadow)
   }
   :root[data-theme-style=sketch] .calendar-grid:not(.months) button[aria-pressed=true]{

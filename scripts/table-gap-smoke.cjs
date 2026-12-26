@@ -16,6 +16,10 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
    const table=(label)=>'| 项目 | 状态 |\n| --- | --- |\n| '+label+' | 完成 |'
    const note='# 旅途札记\n\n'+Array.from({length:40},(_,i)=>'散步记录 '+(i+1)).join('\n\n')+'\n\n'+table('第一张表')+'\n\n'+table('第二张表')+'\n\n---\n\n分割线之后\n\n'+Array.from({length:20},(_,i)=>'夜间散步 '+(i+1)).join('\n\n')+'\n'
    await fs.writeFile(file,note)
+   const list=path.join(root,'清单.md')
+   const content=table('第一张表')+'\n\n'+table('第二张表')+'\n\n---\n\n# 记录\n\n正文\n'
+   await fs.writeFile(list,content)
+   await fs.writeFile(path.join(root,'宽表.md'),'# 活动安排\n\n| 区域 | 计划 | 实际 | 费用 | 时间 | 地点 | 路线 | 人数 |\n|---|---|---|---|---|---|---|---|\n| 南区 | 22 | 18 | 78.50 | 09:30 | 江畔书房 | 西桥到渡口 | 6 |\n| 北区 | 18 | 12 | 48.00 | 16:30 | 水上公园 | 码头沿线 | 12 |\n| 东区 | 15 | 11 | 15.00 | 18:00 | 市图书馆 | 旧街市 | 8 |\n\n长表格建议沿行阅读。\n\n## 归档\n\n最后更新于周日。')
    const ws=new Workspace(path.join(tmp,'projects.json'));await ws.add(root)
    await new Promise(r=>server.listen(0,'127.0.0.1',r))
    browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-gpu']}:{})
@@ -33,7 +37,25 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
    await page.getByRole('button',{name:'旅途札记.md',exact:true}).click()
 
    const visual=page.locator('#editor .ProseMirror'),tables=visual.locator('table:visible')
+   async function checkFrame(table){
+     const frame=await table.evaluate(el=>{
+       const css=getComputedStyle(el)
+       const [head,body]=el.rows
+       const line=(cell,edge)=>parseFloat(getComputedStyle(cell)[edge])
+       return {
+         rounded:parseFloat(css.borderTopLeftRadius)>0&&css.borderCollapse==='separate'&&css.overflow==='hidden',
+         outside:line(el,'borderTopWidth')+line(head.cells[0],'borderTopWidth'),
+         across:line(head.cells[0],'borderBottomWidth')+line(body.cells[0],'borderTopWidth'),
+         down:line(body.cells[0],'borderRightWidth')+line(body.cells[1],'borderLeftWidth')
+       }
+     })
+     // Fractional display scaling can make a single border thinner than one CSS pixel.
+     assert.ok(frame.rounded&&frame.outside>0&&frame.outside<=1)
+     assert.equal(frame.across,frame.outside)
+     assert.equal(frame.down,frame.outside)
+   }
    await tables.nth(1).waitFor()
+   await checkFrame(tables.first())
    for(const [i,following] of [[0,'table'],[1,'hr']]){
      await visual.locator('h1').click()
      await tables.nth(i).evaluate(table=>table.scrollIntoView({block:'start'}))
@@ -55,8 +77,67 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
      assert.ok(Math.abs(actual.top-top)<2,'clicking table gap must preserve viewport')
      assert.ok(actual.caret?.includes(i?'第二张表':'第一张表'),'clicking the gap puts the caret at the end of the local table')
    }
+   await page.locator('#settings-open').click()
+   await page.locator('[data-style=sketch]').click()
+   await page.locator('#theme-apply').click()
+   await page.getByRole('button',{name:'清单.md',exact:true}).click()
+   await visual.getByRole('heading',{name:'记录'}).waitFor()
+   await checkFrame(tables.first())
+   for(const width of [1260,760]){
+     await page.setViewportSize({width,height:720})
+     const layout=await visual.evaluate(el=>{
+       const pane=el.closest('.pane'),paper=el.closest('.paper')
+       const [a,b]=[...el.querySelectorAll('table')].filter(t=>t.offsetWidth).map(t=>t.getBoundingClientRect())
+       const bounds=pane.getBoundingClientRect(),canvas=getComputedStyle(pane),sheet=getComputedStyle(paper)
+       return {top:a.top-bounds.top,gap:b.top-a.bottom,divider:el.querySelector('hr').getBoundingClientRect().top-b.bottom,
+         left:a.left-bounds.left,right:bounds.left+pane.clientWidth-a.right,overflow:pane.scrollWidth-pane.clientWidth,
+         continuous:canvas.backgroundColor===sheet.backgroundColor&&canvas.backgroundImage===sheet.backgroundImage}
+     })
+     assert.ok(layout.continuous&&layout.top<=22,'sketch paper meets the toolbar '+JSON.stringify(layout))
+     assert.ok(layout.left>=42&&layout.left<=46&&layout.right>=32&&layout.right<=36,'room for controls without a second frame')
+     assert.ok(layout.gap>=8&&layout.gap<=16&&layout.divider<=22,'compact table and rule spacing')
+     assert.equal(layout.overflow,0)
+   }
+   await page.locator('#split').click()
+   const preview=page.locator('#preview table').first()
+   await preview.waitFor()
+   await checkFrame(preview)
+   await page.locator('#editor-mode').click()
+   await page.locator('#visual').click()
+   await page.setViewportSize({width:760,height:540})
+   await page.getByRole('button',{name:'宽表.md',exact:true}).click()
+   await visual.getByRole('heading',{name:'活动安排'}).waitFor()
+   const inspectWide=async table=>{
+     const info=await table.evaluate(t=>{
+       const wrap=t.closest('.table-wrapper,.note-table-scroll'),pane=t.closest('.pane')
+       const heading=pane.querySelector('h1'),x=heading.getBoundingClientRect().left
+       wrap.scrollLeft=wrap.scrollWidth
+       const lines=Array.from(t.rows[1].cells).slice(3,5).map(cell=>{
+         const range=document.createRange()
+         range.selectNodeContents(cell.querySelector('p')||cell)
+         return range.getClientRects().length
+       })
+       return {lines,local:wrap.scrollLeft>0&&pane.scrollWidth===pane.clientWidth&&x===heading.getBoundingClientRect().left,
+         stripes:[1,2].map(i=>getComputedStyle(t.rows[i]).backgroundColor)}
+     })
+     assert.ok(info.local,'only the table scrolls horizontally')
+     assert.deepEqual(info.lines,[1,1],'amount and time stay intact')
+     assert.notEqual(...info.stripes)
+     return info.stripes
+   }
+   const stripes=await inspectWide(tables.first())
+   await page.locator('#split').click()
+   await page.locator('#preview h1').getByText('活动安排').waitFor()
+   assert.deepEqual(await inspectWide(preview),stripes)
+   const previewTop=await page.locator('#preview-pane').evaluate(async pane=>{
+     await document.fonts.ready
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+     return pane.querySelector('h1').getBoundingClientRect().top-pane.querySelector('.paneTitle').getBoundingClientRect().bottom
+   })
+   assert.ok(previewTop>=0,'opening a wide table in split mode keeps the first heading below the toolbar')
+   assert.equal(await fs.readFile(list,'utf8'),content)
    assert.deepEqual(errors,[])
    assert.equal(await fs.readFile(file,'utf8'),note)
-   console.log('PASS gaps between adjacent tables and before a separator preserve viewport and local caret')
+   console.log('PASS table gaps preserve viewport and local caret, sketch canvas and table spacing fit both window sizes')
  }finally{await browser?.close();await new Promise(r=>server.close(r));await fs.rm(tmp,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1})

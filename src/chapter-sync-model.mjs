@@ -6,7 +6,9 @@ export function chapterSnapshot(rows,elements){
       key:JSON.stringify(row.anchor?['anchor',row.anchor]:['heading',row.depth??0,row.parents??[],row.label??''])}))
 }
 export function projectChapterScroll(points,origin,y,leftEnd,rightEnd){
-  if(!points.length||leftEnd<1||rightEnd<1)return null
+  // At fractional display scales the reported scroll range can round to 1px.
+  // Its top and bottom are indistinguishable within the sync tolerance.
+  if(!points.length||leftEnd<2||rightEnd<2)return null
   const other=origin==='left'?'right':'left'
   const fromEnd=origin==='left'?leftEnd:rightEnd,toEnd=origin==='left'?rightEnd:leftEnd
   if(y<=0)return 0

@@ -1,6 +1,7 @@
 
 :root{
   color-scheme:light;accent-color:var(--accent);
+  --radius-button:6px;--radius-field:8px;--radius-block:9px;--radius-dialog:14px;
   --paper:#FBFBFA;
   --sidebar:#EBE9F0;
   --strip:#E7E4EF;
@@ -28,7 +29,7 @@
 html,body{height:100%;margin:0}
 body{color:var(--ink);background:var(--paper);overflow:hidden}
 button,input{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:none;border-radius:7px}
+button{cursor:pointer;border:0;background:none;border-radius:var(--radius-button)}
 button:disabled{cursor:default;color:var(--muted)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 [hidden]{display:none!important}
@@ -102,14 +103,13 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)
 .paper code{font-family:var(--note-mono);font-size:.9em}
 .paper img{max-width:100%;height:auto}
 .paper a{color:var(--accent)}
-.paper table{margin:12px 0;max-width:100%;border-collapse:collapse}
-.paper tr:nth-child(even){background:color-mix(in srgb,var(--accent) 2%,var(--paper))}
-.paper :is(td,th){padding:5px 9px;border:1px solid var(--line)}
+.paper table{margin:12px 0;max-width:100%}
+.paper :is(td,th){padding:5px 9px}
 .editor .paper .milkdown-table-block .line-handle{max-inline-size:100%}
 @media screen and (forced-colors:none){
+  .editor .paper table{--table-rule:color-mix(in srgb,var(--ink) 10%,transparent);--table-divider:transparent}
   .editor .paper :is(.milkdown-table-block,table) :is(th,td){
-    padding:9px 13px;vertical-align:middle;line-height:1.55;
-    border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);border-inline-color:transparent
+    padding:9px 13px;vertical-align:middle;line-height:1.55
   }
   .editor .paper :is(.milkdown-table-block,table) th{
     font-size:.93em;font-weight:600;color:var(--ink);
@@ -141,12 +141,12 @@ footer{min-height:29px;display:flex;align-items:center;justify-content:space-bet
 .empty-state h2{font-size:20px;letter-spacing:-.025em;font-weight:700;margin:5px 0 0}
 .empty-state p{color:var(--muted);margin:0 0 7px}
 .notice{padding:12px 20px;background:var(--wash);border-bottom:1px solid var(--line);color:var(--ink);display:flex;align-items:center;justify-content:space-between;gap:8px}
-dialog{width:min(420px,calc(100vw - 32px));max-width:none;border:1px solid var(--line);border-radius:13px;box-shadow:0 16px 45px var(--shadow);padding:20px;background:var(--raised);color:var(--ink)}
+dialog{width:min(420px,calc(100vw - 32px));max-width:none;border:1px solid var(--line);border-radius:var(--radius-dialog);box-shadow:0 16px 45px var(--shadow);padding:20px;background:var(--raised);color:var(--ink)}
 dialog::backdrop{background:var(--backdrop)}
 dialog h2{font-size:19px;line-height:1.35;margin:0 0 9px}
 dialog p{font-size:13px;color:var(--muted);margin:0 0 12px}
 dialog label{font-size:12px;color:var(--muted)}
-dialog input{display:block;width:100%;border:1px solid var(--control-edge);border-radius:7px;padding:8px 10px;margin-top:5px;background:var(--raised);color:var(--ink)}
+dialog input{display:block;width:100%;border:1px solid var(--control-edge);border-radius:var(--radius-field);padding:8px 12px;margin-top:4px;background:var(--raised);color:var(--ink)}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .choices button{display:block;text-align:left;width:100%;margin:5px 0;overflow:hidden;text-overflow:ellipsis}
 .error{color:#a1353d;font-size:12px;margin-top:5px;min-height:16px}
@@ -176,10 +176,11 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 .format-menu kbd{font:11px "Segoe UI",sans-serif;color:var(--muted)}
 .edit-fields{display:grid;gap:10px}
 #edit-table{grid-template-columns:1fr 1fr}
-.editor-stage{position:relative;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr)}
-.editor-stage.has-outline:not(.compact-outline){grid-template-columns:minmax(0,1fr) 220px}
-.editor-stage>.editor{min-height:0}
-.outline-panel{background:var(--raised);border-left:1px solid var(--line);min-width:0;display:flex;flex-direction:column;min-height:0}
+/* The search row collapses when hidden. Only the document gives up height on replace. */
+.editor-stage{position:relative;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) var(--reference-foot,0px)}
+.editor-stage.has-outline:not(.compact-outline){grid-template-columns:minmax(0,1fr) var(--outline-dock,220px)}
+.editor-stage>.editor{grid-area:2/1/3/2;min-height:0}
+.outline-panel{grid-area:1/2/3/3;background:var(--raised);border-left:1px solid var(--line);min-width:0;display:flex;flex-direction:column;min-height:0}
 .outline-top{flex:none;padding:8px 9px 4px 17px;display:flex;align-items:center;font-size:12px;color:var(--muted)}
 .outline-top strong{font-weight:550}
 #outline-list{overflow:auto;overscroll-behavior:contain;padding:2px 10px 12px}
@@ -194,18 +195,16 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 .outline-row:hover,.outline-row:focus-visible{background:var(--hover);color:var(--ink)}
 .outline-row[aria-current]{color:var(--accent);background:color-mix(in srgb,var(--active) 64%,transparent)}
 .outline-row[aria-current]::before{left:3px;inset-block:7px;width:3px;border-radius:3px;background:currentColor}
-.editor-stage.compact-outline>.outline-panel{
-  position:absolute;inset:8px 12px auto auto;z-index:3;width:min(224px,85%);max-height:calc(100% - 48px);
+.editor-stage.compact-outline:not(.has-side-reference)>.outline-panel{
+  position:absolute;grid-area:2/1/3/2;inset:8px 12px auto auto;z-index:3;width:min(224px,85%);max-height:calc(100% - 48px);
   border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px var(--shadow)
 }
 .editor-stage.compact-outline .outline-top{padding:5px 6px 2px 15px}
 .editor-stage.compact-outline #outline-list{padding:2px 7px 7px}
 .editor-stage.compact-outline .outline-row{padding-block:4px}
-#editor-stage.compact-outline.has-side-reference>.outline-panel{
-  inset-block-end:auto;max-height:calc(100% - var(--reference-foot) - 48px)
-}
-.find-bar{position:absolute;top:8px;right:9px;z-index:4;display:flex;align-items:center;gap:3px;padding:5px 6px 5px 9px;border:1px solid var(--line);background:var(--raised);border-radius:9px;box-shadow:0 5px 19px var(--shadow)}
-.find-bar input{min-width:0;width:155px;border:0;background:var(--wash);border-radius:5px;padding:4px 6px;font-size:12px}
+/* Absolute grid items use the writing cell as their containing block. */
+.find-bar{grid-area:1/1/2/2;min-width:0;display:flex;align-items:center;gap:4px;padding:7px 10px 7px 14px;border-bottom:1px solid var(--line);background:var(--raised)}
+.find-bar input{min-width:0;flex:1;border:0;background:var(--wash);border-radius:var(--radius-button);padding:5px 8px;font-size:12px}
 .find-bar output{font-variant-numeric:tabular-nums;min-width:49px;text-align:center;color:var(--muted);font-size:11px}
 .find-hit,.find-fallback{background:var(--active);color:var(--ink);border-radius:2px;text-decoration:underline var(--accent) 2px;text-underline-offset:3px}
 ::highlight(inspiration-find){background:var(--active);color:var(--ink);text-decoration:underline var(--accent) 2px}
@@ -223,7 +222,7 @@ dialog input{display:block;width:100%;border:1px solid var(--control-edge);borde
 @keyframes loading-enter{from{opacity:0}to{opacity:1}}
 @media(max-width:1080px){
   .editor-stage.has-outline:not(.compact-outline){grid-template-columns:minmax(0,1fr)}
-  .outline-panel{position:absolute;top:6px;right:6px;bottom:6px;width:min(235px,85%);z-index:3;border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 24px var(--shadow)}
+  .outline-panel{position:absolute;grid-area:2/1/3/2;top:6px;right:6px;bottom:6px;width:min(235px,85%);z-index:3;border:1px solid var(--line);border-radius:9px;box-shadow:0 6px 24px var(--shadow)}
 }
 @media(prefers-reduced-motion:reduce){.loading-note,.skeleton-title,.skeleton-line{animation:none}}
 

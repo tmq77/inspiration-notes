@@ -48,14 +48,18 @@
 #editor-mode-panel button:enabled:is(:hover,:focus-visible){background:var(--hover)}
 #editor-mode-panel button:focus-visible{outline-offset:-2px}
 #editor-mode-panel button:disabled{opacity:.62}
-.more-note-panel{top:calc(100% + 4px);right:10px;width:min(232px,calc(100vw - 20px))}
+.more-note-panel{
+  top:calc(100% + 4px);right:10px;width:max-content;min-width:min(248px,calc(100vw - 20px));
+  max-width:calc(100vw - 20px);grid-template-columns:minmax(0,1fr)
+}
+.more-note-group{min-width:0}
 .more-note-group+.more-note-group{margin-top:4px;padding-top:3px;border-top:1px solid var(--line)}
 .more-note-heading{padding:3px 8px;color:var(--muted);font-size:11px;line-height:1.4;font-weight:650;letter-spacing:.025em}
 .more-note-panel button[data-icon]{
   display:flex;align-items:center;gap:9px;width:100%;min-height:32px;
   padding:3px 8px;border:1px solid transparent;color:var(--ink);text-align:start;background:none;box-shadow:none
 }
-.more-note-panel button[data-icon]::after{content:attr(aria-label);font-size:13px}
+.more-note-panel button[data-icon]::after{content:attr(aria-label);font-size:13px;white-space:nowrap}
 .more-note-panel button[data-icon] .icon{width:16px;height:16px;color:var(--muted)}
 .more-note-panel button[data-icon] small{order:1;margin-inline-start:auto;color:var(--muted);font-size:11px}
 .more-note-panel button[data-icon]:disabled{color:var(--muted);opacity:.65}

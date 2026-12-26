@@ -24,6 +24,12 @@ test('safely clamps top and bottom, skips impossible ratios and leaves heading-f
   assert.equal(projectChapterScroll([], 'left',80,160,800),null)
 })
 
+test('fractional overflow cannot send the opposite pane to its last line',()=>{
+  assert.equal(projectChapterScroll(points,'left',4/3,1,37),null)
+  assert.equal(projectChapterScroll(points,'right',4/3,37,1),null)
+  assert.equal(projectChapterScroll(points,'left',37,37,80),80)
+})
+
 test('duplicate visible titles map by unique rendered IDs on their exact source lines',()=>{
   const sameLabel=[
     {label:'结论',line:5,id:'note-heading-结论'},

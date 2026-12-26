@@ -1,20 +1,20 @@
 .sidefoot{display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;gap:4px}
 .settings-gear{justify-self:end}
 .settings-gear .icon{width:18px;height:18px}
-.settings-dialog{width:min(890px,calc(100vw - 52px));padding:0;max-height:calc(100dvh - 42px);overflow:hidden;border-radius:15px}
-.settings-frame{display:grid;grid-template-columns:153px minmax(0,1fr);grid-template-rows:minmax(0,1fr);max-height:calc(100dvh - 44px);min-height:min(488px,calc(100dvh - 44px))}
+.settings-dialog{width:min(890px,calc(100vw - 52px));padding:0;max-height:calc(100dvh - 42px);overflow:hidden;border-radius:var(--radius-dialog)}
+.settings-frame{display:grid;grid-template-columns:153px minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:min(680px,calc(100dvh - 44px))}
 .settings-nav{min-height:0;padding:25px 13px;background:var(--sidebar);border-right:1px solid var(--line)}
 .settings-nav h2{padding-left:9px;margin-bottom:20px;font-size:17px}
 .settings-section{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;padding:8px 10px;border-radius:7px;color:var(--accent);background:var(--active)}
 .settings-section .icon{width:16px;height:16px}
 .settings-section[data-changed]::after{content:"";flex:none;width:6px;height:6px;margin-inline-start:auto;background:var(--accent);border-radius:50%}
 .settings-main{min-height:0;min-width:0;max-height:inherit;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--paper)}
-.settings-head{display:flex;align-items:start;justify-content:space-between;gap:12px;padding:22px 25px 15px;border-bottom:1px solid var(--line)}
+.settings-head{display:flex;align-items:start;justify-content:space-between;gap:12px;padding:24px 24px 16px;border-bottom:1px solid var(--line)}
 .settings-head h2{font-size:25px;margin:3px 0 5px;font-weight:740}
 .settings-head h2:focus{outline:none}
 .settings-head p{margin-bottom:0}
 .settings-kicker{font-size:11px;font-weight:650;letter-spacing:.1em;color:var(--accent)}
-.settings-scroll{overflow:auto;padding:20px 25px}
+.settings-scroll{overflow:auto;overscroll-behavior:contain;padding:20px 24px}
 .settings-columns{display:grid;grid-template-columns:minmax(235px,1fr) minmax(215px,.9fr);gap:20px;align-items:start}
 .settings-columns h3{margin:0 0 10px;font-size:14px;font-weight:700}
 .theme-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:19px}

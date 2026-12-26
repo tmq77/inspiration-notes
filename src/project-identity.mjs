@@ -114,7 +114,9 @@ export function mountProjectIdentity({storage,api,sidebar,pinnedBefore,onOpen,on
   const cancel=button('取消'),apply=button('应用','btn solid')
   apply.type='submit';cancel.onclick=()=>{dialog.close();rollbackPreview()}
   actions.append(cancel,apply)
-  form.append(title,hint,preview,nameWrap,glyphGroup,colorGroup,customWrap,panel,error,actions)
+  const fields=make('div','project-identity-fields')
+  fields.append(preview,nameWrap,glyphGroup,colorGroup,customWrap,panel)
+  form.append(title,hint,fields,error,actions)
   dialog.append(form);document.body.append(dialog)
   let active=null,snapshot=null,customMode=false,pinSignature='',stops=[],committing=false
   const projectAppearance=button('项目外观…','open-folder project-identity-open')
@@ -221,7 +223,8 @@ export function mountProjectIdentity({storage,api,sidebar,pinnedBefore,onOpen,on
     error.textContent='';custom.removeAttribute('aria-invalid')
     drawSwatches();drawDialogPreview()
     dialog.showModal()
-    nameInput.focus()
+    fields.scrollTop=0
+    nameInput.focus({preventScroll:true})
     return true
   }
   function badge(target,p){
@@ -268,6 +271,7 @@ export function mountProjectIdentity({storage,api,sidebar,pinnedBefore,onOpen,on
     }
   }
   return {open,paint,badge,paintPins,displayName,
+    paperMode:id=>model.get(id).paper,
     load:async p=>{if(p&&api)try{await model.load(p.id)}catch(e){notify(e.message)}},
     ensurePortable:p=>model.load(p.id),
     isOpen:()=>dialog.open,working:()=>committing,

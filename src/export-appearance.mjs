@@ -5,6 +5,21 @@ const system='"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif'
 const mono='"Cascadia Code",Consolas,monospace'
 const stack=(id,fallback)=>fontFamily(id)?'"'+fontFamily(id)+'",'+fallback:fallback
 
+// The exporter inserts an unnumbered file title when a full note starts without an H1.
+export function exportSample(tokens,{title,chapter=false,includeMetadata=false}){
+  const first=tokens.find(t=>t.type!=='note_stable_anchor'&&(includeMetadata||t.type!=='note_frontmatter'))
+  const heading=first?.type==='heading_open'&&(chapter||first.tag==='h1')?first.meta?.noteHeading:null
+  let quotes=0
+  for(const [i,t] of tokens.entries()){
+    if(t.type==='blockquote_open')quotes++
+    if(t.type==='blockquote_close')quotes--
+    if(t.type!=='inline'||tokens[i-1]?.type!=='paragraph_open')continue
+    const text=t.children?.filter(c=>c.type==='text'||c.type==='code_inline').map(c=>c.content).join('').trim()
+    if(text)return {heading,text:text.slice(0,120),quote:quotes>0,title}
+  }
+  return {heading,text:'正文排版示例',quote:false,title}
+}
+
 // Build CSS exclusively from validated preferences. Never copy document styles,
 // workspace paths or project background images into a shared file.
 export function exportAppearance(prefs,paper){

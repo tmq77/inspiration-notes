@@ -1,6 +1,23 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {exportAppearance,exportFonts} from '../src/export-appearance.mjs'
+import MarkdownIt from 'markdown-it'
+import {documentBlocks} from '../src/document-blocks.mjs'
+import {exportAppearance,exportFonts,exportSample} from '../src/export-appearance.mjs'
+
+test('preview distinguishes body text from a real quote and a generated title from a numbered heading',()=>{
+  const md=new MarkdownIt().use(documentBlocks)
+  const sample=(text,options)=>exportSample(md.parse(text,{}),{title:'文件名',...options})
+  const note='---\ntitle: Private\n---\n\n<a id="section-aabbcc"></a>\n# 旅途\n\n沿着**河岸**走。\n\n> 一段引用'
+  const plain=sample(note)
+  assert.equal(plain.heading.label,'旅途')
+  assert.equal(plain.text,'沿着河岸走。')
+  assert.equal(plain.quote,false)
+  assert.equal(sample(note,{includeMetadata:true}).heading,null)
+  const excerpt='## 书摘\n\n> 下雨了。\n\n正文'
+  assert.deepEqual(sample(excerpt),{heading:null,title:'文件名',text:'下雨了。',quote:true})
+  assert.equal(sample(excerpt,{chapter:true}).heading.depth,2)
+  assert.equal(sample('# 只有标题').quote,false)
+})
 
 const prefs={style:'sketch',current:{seed:'#22654D'},typography:{font:'song',size:20,lineHeight:1.9}}
 test('styled export resolves the committed colours, paper and role fonts',()=>{

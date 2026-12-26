@@ -57,7 +57,8 @@ function landscape(){
     const editable=path.join(root,'周末行记.md'),reference=path.join(root,'山间札记.md')
     const saved='# 周末行记\n\n> 把周末留给风、山和散步。\n\n## 清晨出发\n\n山路还带着夜里的潮气。我们沿着石阶慢慢走，听见竹叶落下的声音。\n\n- 早点出发，避开山口的人群。\n- 带上热茶，在观景台歇一会儿。\n\n## 回程\n\n把路线和下次想走的支路记下来。\n'
     await fs.writeFile(editable,saved)
-    const refText='# 山间札记\n\n去年走过的那条小径，入口在茶园背后。\n\n![雾中的山色](./assets/山色.png)\n\n## 从茶园到观景台\n\n经过两段石阶，约三十分钟。日落前的山谷最安静。\n\n## 下次想看\n\n从茶园沿石墙往东，找一找那处旧水渠。\n\n'+Array.from({length:15},(_,i)=>'## 路线记号 '+(i+1)+'\n\n转弯处有一块浅灰色路标。\n\n').join('')
+    const refText='# 山间札记\n\n去年走过的那条小径，入口在茶园背后。\n\n![雾中的山色](./assets/山色.png)\n\n## 从茶园到观景台\n\n经过两段石阶，约三十分钟。日落前的山谷最安静。\n\n## 下次想看\n\n从茶园沿石墙往东，找一找那处旧水渠。\n\n'+Array.from({length:15},(_,i)=>'## 路线记号 '+(i+1)+'\n\n转弯处有一块浅灰色路标。\n\n').join('')+
+      '| 地点 | 天气 |\n| --- | --- |\n| 茶园 | 晴 |\n'
     await fs.writeFile(reference,refText)
     await fs.writeFile(path.join(root,'低云.md'),'# 山脚的低云\n\n早点出发。\n')
     await fs.writeFile(path.join(root,'assets','山色.png'),landscape())
@@ -101,6 +102,12 @@ function landscape(){
     await pane.getByRole('heading',{name:'山间札记'}).waitFor()
     await page.waitForFunction(()=>document.querySelector('.side-reference img')?.naturalWidth===600)
     assert.equal(await pane.getByRole('img',{name:'雾中的山色'}).count(),1)
+    assert.ok(await pane.locator('table').evaluate(t=>{
+      const css=getComputedStyle(t),frame=t.getBoundingClientRect(),row=t.rows[0].getBoundingClientRect()
+      return Math.abs(frame.right-parseFloat(css.borderRightWidth)-row.right)<.5&&
+        Math.abs(frame.left+parseFloat(css.borderLeftWidth)-row.left)<.5
+    }),
+      'a short table frame ends at the last column')
     assert.equal(await pane.locator('[contenteditable=true]').count(),0)
     const referenceBox=await pane.boundingBox()
     const rail=page.getByRole('navigation',{name:'页边书签'})
@@ -124,11 +131,39 @@ function landscape(){
       await quick.waitFor({state:'hidden'})
       await page.screenshot({path:process.env.SIDE_REFERENCE_SCREENSHOT,animations:'disabled'})
     }
+    const checkFind=async docked=>{
+      const editor=page.locator('#editor'),outline=page.locator('#outline')
+      const initial=await editor.boundingBox()
+      await page.locator('#outline-toggle').click()
+      await outline.waitFor()
+      if(docked){
+        const e=await editor.boundingBox(),o=await outline.boundingBox(),r=await pane.boundingBox()
+        assert.ok(e.x+e.width<=o.x+1&&o.x+o.width<=r.x+1,'outline has its own column')
+      }
+      await page.keyboard.press('Control+f')
+      await page.locator('#find-query').waitFor()
+      for(const expand of [false,true]){
+        if(expand)await page.locator('[aria-controls=find-replace-controls]').click()
+        const bar=await page.locator('#find-bar').boundingBox()
+        assert.ok(bar.y+bar.height<=(await editor.boundingBox()).y+1)
+        for(const id of ['outline-close','find-close']){
+          assert.ok(await page.locator('#'+id).evaluate(b=>{
+            const r=b.getBoundingClientRect()
+            return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+          }),id+' can be clicked')
+        }
+      }
+      await page.locator('#outline-close').click()
+      await page.locator('#find-close').click()
+      assert.deepEqual(await editor.boundingBox(),initial)
+    }
+    await checkFind(true)
     const before=await pm.evaluate(el=>el.closest('.pane').scrollTop)
     const scrolled=await pane.locator('.side-reference-scroll').evaluate(el=>{el.scrollTop=210;return el.scrollTop})
     assert.ok(scrolled>=200)
     assert.equal(await pm.evaluate(el=>el.closest('.pane').scrollTop),before)
     await page.setViewportSize({width:990,height:690})
+    await checkFind(false)
     const stacked=await pane.boundingBox(), editorBounds=await page.locator('#editor').boundingBox(), stackedRail=await rail.boundingBox()
     assert.ok(stacked.y>=editorBounds.y+editorBounds.height-1&&stackedRail.y+stackedRail.height<=stacked.y,'when stacked, bookmark tools remain inside the editor row')
     assert.ok(await pane.locator('.side-reference-title').isVisible())

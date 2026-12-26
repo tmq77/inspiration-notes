@@ -1,3 +1,8 @@
+[data-note-style=sketch] .export-note h1::after,
+#export-sample[data-note-style=sketch] strong[data-depth="1"]::after{
+  content:"";display:block;width:3.85em;height:.24em;background:var(--accent);opacity:.8;
+  clip-path:polygon(0 47%,24% 27%,60% 23%,99% 42%,94% 56%,65% 44%,100% 67%,50% 54%,1% 75%)
+}
 [data-note-heading-number]::before {
   content: attr(data-note-heading-number);
   color: var(--accent, #55418d);

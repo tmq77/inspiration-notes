@@ -20,7 +20,7 @@ const web=/^https?:\/\//i
 const localImage=value=>typeof value==='string'&&value.length<=4096&&!/^(?:[a-z][a-z\d+.-]*:|[\/#\\])|[?#]/i.test(value)
 const imageUrl=/^data:image\/(?:png|jpeg|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=]+$/i
 
-export function mountNoteReader({api,renderMarkdown,readProjectNote,readProjectImage,openWebLink,onIntake,canIntake=()=>true,notice}){
+export function mountNoteReader({api,renderMarkdown,readProjectNote,readProjectImage,openWebLink,onIntake,canIntake=()=>true,paperMode,notice}){
   const dialog=el('dialog','note-reader'),head=el('header','nr-head'),identity=el('div','nr-identity')
   const title=el('h2','nr-title','纯阅读'),subtitle=el('p','nr-subtitle'),toolbar=el('div','nr-actions')
   title.id='note-reader-title';dialog.setAttribute('aria-labelledby',title.id)
@@ -60,6 +60,9 @@ export function mountNoteReader({api,renderMarkdown,readProjectNote,readProjectI
   }
   function paintChrome(record){
     const reading=Boolean(record)
+    const mode=record?.projectId&&!record.id?paperMode?.(record.projectId):null
+    if(mode)dialog.dataset.projectPaper=mode
+    else delete dialog.dataset.projectPaper
     body.hidden=!reading;recentList.hidden=reading
     previous.hidden=!reading||!trail.length
     outlineBtn.hidden=!reading

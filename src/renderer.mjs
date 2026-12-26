@@ -51,7 +51,7 @@ import {parsePlot,stripPlotLabels,withPlotLabels} from './plot-model.mjs'
 import {createPlotWizard} from './plot-wizard.mjs'
 import {getWizardAnchors} from './plot-wizard-model.mjs'
 import {buildExportDocument} from './note-export.mjs'
-import {exportAppearance} from './export-appearance.mjs'
+import {exportAppearance,exportSample} from './export-appearance.mjs'
 import {planChapterExport,prepareChapterExport,applyHeadingNumbers} from './chapter-export.mjs'
 import {visualHeadingNumbers,refreshVisualHeadingNumbers,mountOutlineExport} from './chapter-export-view.mjs'
 import {sourceCodeLineHighlights,installVisualCodeLineHighlights,captureCodeLineHighlights} from './code-line-highlight-editor.mjs'
@@ -89,6 +89,7 @@ import { Draft } from './draft.mjs'
 import {icon,noteLabel} from './icons.mjs'
 import { TabBook,tabCaption } from './tabs.mjs'
 import './theme.css'
+import './note-table.css'
 import './code-paper.css'
 import './quote-paper.css'
 import {createInsertionLanguage} from './insertion-language.mjs'
@@ -1057,6 +1058,12 @@ function assetFor(p,file,url,d=draft){
 function renderSafeMarkdown(root,text,mathBudget=220,mathOutput='htmlAndMathml',plotPositions=false,noteBibliography=[],renderEnv={}){
   const env={...renderEnv,plotPositions,noteBibliography},tokens=md.parse(text,env)
   root.innerHTML=DOMPurify.sanitize(md.renderer.render(tokens,md.options,env),{FORBID_TAGS:['style','iframe','svg','math'],FORBID_ATTR:['style','srcset']})
+  // Only on-screen papers need a horizontal scrollport. Printed tables reflow.
+  if(root.classList.contains('paper'))for(const table of root.querySelectorAll('table')){
+    const wrap=node('div','note-table-scroll')
+    table.replaceWith(wrap)
+    wrap.append(table)
+  }
   for(const el of root.querySelectorAll('[data-note-math]')){
     const original=el.textContent
     const html=mathBudget-->0?typesetMath(original,el.dataset.noteMath==='block',mathOutput):null
@@ -2020,19 +2027,30 @@ function createFromMenu(kind){
 }
 $('save').onclick=()=>void save()
 const exportDialog=$('export-dialog')
+let sampleTokens=[]
 function selectedAppearance(){
   return $('export-styled').checked?exportAppearance(themePrefs,$('editor').dataset.projectPaper):null
 }
 function previewExport(){
   const appearance=selectedAppearance(),sample=$('export-sample')
+  const {heading,title,text,quote}=exportSample(sampleTokens,{
+    title:sample.dataset.title,chapter:Boolean(chapterExport),includeMetadata:$('export-metadata').checked
+  })
   sample.style.cssText=appearance?.vars??''
   if(appearance)sample.dataset.noteStyle=appearance.style
   else delete sample.dataset.noteStyle
-  sample.querySelector('strong').textContent=($('export-number-headings').checked?'1  ':'')+sample.dataset.title
+  const label=sample.querySelector('strong')
+  label.textContent=heading?.label||title
+  label.dataset.depth=String(heading?.depth??1)
+  if(heading&&$('export-number-headings').checked)label.dataset.noteHeadingNumber='1'
+  else delete label.dataset.noteHeadingNumber
+  sample.querySelector('span').textContent=text
+  sample.toggleAttribute('data-quote',quote)
   $('export-layout-hint').textContent=appearance?
     appearance.label+' · '+appearance.type.size+' px · 内置字体按需嵌入，缺字时用系统字体。':'白底与系统字体，适合打印和轻量分享。'
 }
 $('export-layout').onchange=previewExport
+$('export-metadata').onchange=previewExport
 $('export-number-headings').onchange=previewExport
 function exportState(text,working){
   if(text!==null)$('export-state').textContent=text
@@ -2051,11 +2069,8 @@ function openNoteExport(line=null){
   $('export-title').textContent=plan?'导出此章节':'导出当前笔记'
   const name=rel.split('/').at(-1)
   $('export-note-name').textContent=plan?plan.title:name
-  const sample=$('export-sample'),tokens=md.parse((plan?.text??draft.text).slice(0,4096),{})
-  const heading=tokens.find(t=>t.type==='heading_open'&&t.tag==='h1')
-  const paragraph=tokens.find((t,i)=>t.type==='inline'&&tokens[i-1]?.type==='paragraph_open')
-  sample.dataset.title=plan?.title||heading?.meta?.noteHeading?.label||name.replace(/\.md$/i,'')
-  sample.querySelector('span').textContent=paragraph?.children?.filter(t=>t.type==='text').map(t=>t.content).join('').trim().slice(0,120)||'正文排版示例'
+  sampleTokens=md.parse((plan?.text??draft.text).slice(0,4096),{})
+  $('export-sample').dataset.title=plan?.title||name.replace(/\.md$/i,'')
   $('export-metadata').closest('label').hidden=Boolean(plan)
   $('export-detail').textContent=plan?'脚注、参考文献和本地图片仅带本章用到的内容。':'默认不包含开头的 YAML。其他笔记不会随单篇文件一起导出。'
   $('export-metadata').checked=false
@@ -2068,7 +2083,7 @@ function openNoteExport(line=null){
   exportDialog.showModal()
 }
 $('export-note').onclick=()=>openNoteExport()
-exportDialog.addEventListener('close',()=>{if(!exportDialog.open)chapterExport=null})
+exportDialog.addEventListener('close',()=>{if(!exportDialog.open){chapterExport=null;sampleTokens=[]}})
 $('export-cancel').onclick=()=>{if(!exporting)exportDialog.close()}
 exportDialog.addEventListener('cancel',e=>{if(exporting)e.preventDefault()})
 async function exportNote(format){
@@ -2937,6 +2952,7 @@ const noteIntake=mountNoteIntake({
   openImported:(file,dest)=>{if(project?.id===dest.id)return openTreeNote(file)},notice
 })
 const noteReader=mountNoteReader({
+  paperMode:identity.paperMode,
   api,readProjectNote,readProjectImage:projectImage,openWebLink:url=>api('openWebLink',url),notice,canIntake:()=>Boolean(project),
   renderMarkdown:(root,text,record)=>{
     renderSafeMarkdown(root,text,80,'htmlAndMathml',false,bibliographies.get(record.projectId))

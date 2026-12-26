@@ -4,6 +4,7 @@ import {mountFlowchart} from './flowchart-view.mjs'
 import flowStyles from './flowchart.css?raw'
 import stylesheet from './note-export.css?raw'
 import appearanceStyles from './export-appearance.css?raw'
+import tableStyles from './note-table.css?raw'
 import {exportFonts} from './export-appearance.mjs'
 import quoteStyles from './quote-paper.css?raw'
 import calloutStyles from './callouts.css?raw'
@@ -103,7 +104,7 @@ export async function buildExportDocument({title,text,render,asset,includeMetada
     root.prepend(heading)
   }
   const theme=appearance?' data-note-style="'+appearance.style+'"':''
-  const styles=appearance?':root{'+appearance.vars+'}'+appearanceStyles:''
+  const styles=appearance?':root{'+appearance.vars+'}'+appearanceStyles+tableStyles:''
   const html='<!doctype html>\n<html lang="zh-CN"'+theme+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+quoteStyles+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+inkStyles+flowStyles+imageSizeStyles+chapterStyles+styles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
   return {html,missing,fonts:appearance?exportFonts(root,appearance):null}
 }

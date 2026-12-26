@@ -1,0 +1,42 @@
+/* Clip the table itself so the handles outside it stay clickable. */
+:is(.paper,.export-note) table{
+  border-collapse:separate;border-spacing:0;overflow:hidden;
+  border:1px solid var(--table-rule,var(--line));border-radius:var(--radius-block,9px)
+}
+:root :is(.paper,.export-note) table tr > :is(th,td){
+  border:0 solid var(--table-rule,var(--line))
+}
+:root :is(.paper,.export-note) table tr > :is(th,td) + :is(th,td){
+  border-inline-start:1px solid var(--table-divider,var(--line))
+}
+/* Milkdown keeps the header in tbody. Markdown previews use a separate thead. */
+:root :is(.paper,.export-note) table :is(tr+tr,thead+tbody>tr:first-child) > :is(th,td){
+  border-top-width:1px
+}
+/* Count data rows only, regardless of where the renderer puts the header. */
+:is(.paper,.export-note) tbody>tr:nth-child(odd of :has(>td)){
+  background:color-mix(in srgb,var(--accent) 2%,var(--paper,white))
+}
+@media screen{
+  .paper :is(.note-table-scroll,.milkdown-table-block .table-wrapper){
+    container:note-table / inline-size;
+    max-inline-size:100%;overflow-x:auto;overscroll-behavior-inline:contain
+  }
+  .paper .note-table-scroll{margin-block:12px}
+  .paper .note-table-scroll>table{margin:0}
+  .paper .note-table-scroll th:not([data-note-align]){text-align:start}
+  .paper .note-table-scroll :is(td,th),
+  .paper .milkdown-table-block table.children :is(td,th){
+    min-inline-size:5.25em;overflow-wrap:anywhere
+  }
+  /* Fixed layout ignores cell minimums. Preserve equal columns for short tables. */
+  .paper .milkdown-table-block table.children:has(tr:first-child>:nth-child(5)){
+    table-layout:auto
+  }
+  .paper .note-table-scroll:focus-visible{outline-offset:2px}
+  /* The outline, reference and split divider can each narrow a pane independently. */
+  @container note-table (max-width:560px){
+    .editor .paper :is(.note-table-scroll,.milkdown-table-block) table :is(td,th){padding-inline:8px}
+    .paper .milkdown-table-block table.children{table-layout:auto}
+  }
+}

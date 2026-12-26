@@ -13,7 +13,8 @@
 #export-sample strong,#export-sample span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #export-sample strong{font:700 clamp(19px,1.3em,30px)/1.4 var(--heading-font);color:var(--ink)}
 #export-sample{font-size:var(--note-size)}
-#export-sample span{border-inline-start:2px solid var(--accent);padding-inline-start:9px;margin-top:5px;font:1em/var(--note-leading,1.73) var(--note-font);color:var(--ink)}
+#export-sample span{margin-top:4px;font:1em/var(--note-leading,1.73) var(--note-font);color:var(--ink)}
+#export-sample[data-quote] span{border-inline-start:2px solid var(--accent);padding-inline-start:8px;font-family:var(--quote-family,serif)}
 #export-sample:not([data-note-style]){--paper:#fff;--ink:#22202a;--accent:#55418d;--note-size:15px;--note-leading:1.73;--heading-font:var(--note-system);--note-font:var(--note-system)}
 #export-layout-hint{font-size:12px;margin:4px 0 8px}
 .export-flags{display:flex;gap:0 16px;flex-wrap:wrap}

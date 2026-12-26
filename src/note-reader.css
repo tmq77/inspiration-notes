@@ -1,6 +1,6 @@
 .note-reader,
 .nr-image{
-  border:1px solid var(--line);border-radius:12px;
+  border:1px solid var(--line);border-radius:var(--radius-dialog);overflow:hidden;
   background:var(--raised);color:var(--ink);padding:0;
   box-shadow:0 25px 80px var(--shadow);
 }
@@ -32,7 +32,7 @@
 .nr-body{display:grid;grid-template-columns:minmax(0,1fr);grid-row:3;min-width:0;min-height:0}
 .nr-body.nr-has-outline{grid-template-columns:clamp(155px,22%,242px) minmax(0,1fr)}
 .nr-scroll{min-height:0;overflow:auto;background:var(--desk);overscroll-behavior:contain}
-.nr-outline{overflow:auto;border-inline-end:1px solid var(--line);background:var(--sidebar);padding:12px 8px}
+.nr-outline{overflow:auto;border-inline-end:1px solid var(--line);background:var(--wash);padding:12px 8px}
 .nr-heading{
   display:block;width:100%;text-align:start;line-height:1.4;padding:7px 8px 7px calc(8px + var(--nr-depth)*8px);
   border:1px solid transparent;color:var(--muted);font-size:12px;overflow-wrap:anywhere
@@ -43,7 +43,7 @@
   padding:clamp(27px,5vh,54px) clamp(24px,6vw,66px) 75px;
   border:1px solid var(--sheet-edge);border-radius:5px;box-shadow:0 10px 30px -16px var(--shadow)
 }
-[data-theme-style=soft] .nr-paper{
+[data-theme-style=soft] .note-reader:not([data-project-paper]) .nr-paper{
   background:linear-gradient(155deg,color-mix(in srgb,var(--paper),white 62%),color-mix(in srgb,var(--paper),#fff9ef 42%));
   border-radius:12px
 }

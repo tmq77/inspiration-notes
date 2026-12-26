@@ -67,7 +67,7 @@ OMIT_NEXT
     await fs.writeFile(path.join(root,'Report.md'),original)
     await fs.writeFile(path.join(root,'Source.md'),source)
     await fs.writeFile(path.join(root,'Simple.md'),'# Alpha\n\n## Beta\n\n# Gamma\n')
-    const styled='# 晨间手记\n\n把今天的颜色留在纸上。\n\n> 河岸边的风。\n\n# 不分享\n\nOMIT_PRIVATE\n'
+    const styled='# 晨间手记\n\n把今天的颜色留在纸上。\n\n> 河岸边的风。\n\n| 时间 | 天气 |\n| --- | --- |\n| 上午 | 晴 |\n\n# 不分享\n\nOMIT_PRIVATE\n'
     await fs.writeFile(path.join(root,'手记.md'),styled)
     await fs.writeFile(path.join(root,'.inspiration','references.bib'),'@book{used, title={KEEP_CITATION}}\n@book{other, title={OMIT_CITATION}}\n')
     if(process.env.EVIDENCE_DIR)await fs.writeFile(path.join(root,'项目复盘.md'),`# 山野图书馆 · 六月复盘
@@ -237,6 +237,14 @@ OMIT_NEXT
     assert.equal(await page.locator('#export-standard').isChecked(),true)
     await page.locator('#export-styled').check()
     assert.equal(await page.locator('#export-sample span').innerText(),'把今天的颜色留在纸上。')
+    assert.equal(await page.locator('#export-sample span').evaluate(el=>getComputedStyle(el).borderLeftWidth),'0px')
+    const sampleTitle=page.locator('#export-sample strong')
+    assert.notEqual(await sampleTitle.evaluate(el=>getComputedStyle(el,'::after').content),'none')
+    await page.locator('#export-number-headings').check()
+    assert.equal(await sampleTitle.getAttribute('data-note-heading-number'),'1')
+    assert.equal(await sampleTitle.innerText(),'晨间手记')
+    await page.locator('#export-number-headings').uncheck()
+    assert.equal(await sampleTitle.getAttribute('data-note-heading-number'),null)
     await page.locator('#export-html').click()
     await dlg.waitFor({state:'hidden'})
     const themed=await fs.readFile(path.join(tmp,'Chapter.html'),'utf8')
@@ -249,6 +257,7 @@ OMIT_NEXT
     await offline.evaluate(()=>document.fonts.ready)
     assert.equal(await offline.locator('body').evaluate(el=>getComputedStyle(el).fontSize),'20px')
     assert.equal(await offline.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--accent').trim()),'#22654D')
+    assert.ok(await offline.locator('table').evaluate(el=>parseFloat(getComputedStyle(el).borderRadius)>0))
     for(const font of ['Inspiration Song','Inspiration WenKai']){
       assert.ok(await offline.evaluate(name=>[...document.fonts].some(f=>f.family.includes(name)&&f.status==='loaded'),font))
     }

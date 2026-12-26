@@ -11,7 +11,7 @@
 @media screen and (forced-colors:none){
   .sidebar .tree-filter-input{
     background:color-mix(in srgb,var(--ink) 4%,transparent);
-    border-color:transparent;border-radius:7px;
+    border-color:transparent;border-radius:var(--radius-field);
   }
   .sidebar .tree-filter-input>span,.sidebar #project-search{color:var(--muted)}
   .sidebar .tree-filter-input input{height:30px}
@@ -56,13 +56,13 @@
   :root[data-theme-style=classic] .window:not([data-project-backdrop]) .note-strip{
     border-bottom-color:color-mix(in srgb,var(--line) 64%,transparent)
   }
-  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .editor:not(.split):has(.pane>.paper),
-  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .editor:not(.split) .pane:has(>.paper),
-  :root[data-theme-style=classic] .window:not([data-project-backdrop]) #editor-stage:has(.pane>.paper):not(:has(.editor.split)){
-    background:var(--paper)
+  :root:is([data-theme-style=classic],[data-theme-style=sketch]) .window:not([data-project-backdrop]) .editor:not(.split):has(.pane>.paper),
+  :root:is([data-theme-style=classic],[data-theme-style=sketch]) .window:not([data-project-backdrop]) .editor:not(.split) .pane:has(>.paper),
+  :root:is([data-theme-style=classic],[data-theme-style=sketch]) .window:not([data-project-backdrop]) #editor-stage:has(.pane>.paper):not(:has(.editor.split)){
+    background:var(--canvas-surface,var(--paper))
   }
-  :root[data-theme-style=classic] .window:not([data-project-backdrop]) #editor-stage:has(.editor[data-project-paper=dark]:not(.split)){background:#22242a}
-  :root[data-theme-style=classic] .window:not([data-project-backdrop]) .editor:not(.split) .pane>.paper{
+  :root:is([data-theme-style=classic],[data-theme-style=sketch]) .window:not([data-project-backdrop]) #editor-stage:has(.editor[data-project-paper=dark]:not(.split)){background:#22242a}
+  :root:is([data-theme-style=classic],[data-theme-style=sketch]) .window:not([data-project-backdrop]) .editor:not(.split) .pane>.paper{
     width:100%;min-height:100%;margin-block:0;border:0;border-radius:0;box-shadow:none
   }
   .note-strip .doc-actions>button[data-icon]:not(:disabled):hover{border-color:transparent;color:var(--accent)}
@@ -78,9 +78,9 @@
     text-underline-offset:.19em;text-decoration-thickness:1px
   }
   .toast{
-    background:var(--ink);color:var(--paper);border-radius:10px;box-shadow:0 5px 20px var(--shadow)
+    background:var(--ink);color:var(--paper);border-radius:var(--radius-block);box-shadow:0 5px 20px var(--shadow)
   }
-  dialog{border-radius:16px;box-shadow:0 1px 4px #1615250d,0 20px 70px -12px var(--shadow)}
+  dialog{box-shadow:0 1px 4px #1615250d,0 20px 70px -12px var(--shadow)}
   dialog::backdrop{background:color-mix(in srgb,var(--backdrop) 76%,transparent)}
   .window{--scroll-thumb:color-mix(in srgb,var(--accent) 35%,var(--paper))}
 }

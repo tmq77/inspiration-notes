@@ -74,6 +74,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
     refresh:({after=null,scroll=false}={})=>recompute(scroll,after)
   })
   const main=()=> $('editor-stage')
+  const floatingOutline=()=>main().matches('.compact-outline:not(.has-side-reference)')||matchMedia('(max-width: 1080px)').matches
   const paneRoot=kind=>kind==='visual'?($('editor').querySelector(selectors.visual)||$('editor').querySelector('.paper')):$('editor').querySelector(selectors.preview)
   const scroller=kind=>kind==='source'?(context().mounted?.kind==='split'?context().mounted.editor.scrollDOM:null):paneRoot(kind)?.closest('.pane')
   const actualKind=kind=>context().mounted?.kind==='split'?(kind==='preview'&&!context().mounted?.manual?'preview':'source'):'visual'
@@ -131,7 +132,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
     }else jumpElement(scroller('visual'),headingNode(paneRoot('visual'),h),0,16)
     if(!kind){
       highlightHeading(h.index)
-      if(main().classList.contains('compact-outline')||matchMedia('(max-width: 1080px)').matches)setOutline(false)
+      if(floatingOutline())setOutline(false)
     }
   }
   function forgetMark(){
@@ -261,7 +262,7 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
   $('outline-toggle').onmousedown=event=>event.preventDefault()
   $('outline-toggle').onclick=()=>preserveViewport(()=>setOutline($('outline').hidden))
   $('editor').addEventListener('pointerdown',()=>{
-    if(main().classList.contains('compact-outline'))setOutline(false)
+    if(!$('outline').hidden&&floatingOutline())setOutline(false)
   })
   function closeOutline(){
     preserveViewport(()=>setOutline(false))
@@ -402,7 +403,12 @@ export function createNavigation({context,parse,reading,$,onMark=()=>{},canEdit=
       const hs=version!==mark.version&&mark.section?activeOutline():[]
       const target=restoreTarget(mark,version,hs)
       if(target.heading!==undefined)jumpOutline(hs[target.heading],kind)
-      else if(kind==='source')scrollCM(mounted.editor,target.index,8)
+      else if(kind==='source'){
+        // At the top, keep the first line's padding. Aligning it to an 8px
+        // margin can scroll a short source pane all the way to its end.
+        if(target.index<=1)mounted.editor.scrollDOM.scrollTop=0
+        else scrollCM(mounted.editor,target.index,8)
+      }
       else if(target.index||target.offset||target.gap){
         const margin=(kind==='preview'?34:0)+3+(target.gap??0)
         jumpElement(scroller(kind),bounds(kind)[target.index],target.offset,margin)

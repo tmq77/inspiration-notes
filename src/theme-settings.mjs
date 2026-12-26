@@ -1,9 +1,9 @@
 import { palette,parseSeed,presets,ThemePreference,themeStyles } from './theme-model.mjs'
 
 import './theme-style.css'
-import { createColorPanel,createFontMenu } from './settings-controls.mjs'
+import { createColorPanel,createTypographyMenu } from './settings-controls.mjs'
 import { paintSlider } from './colour-controls.mjs'
-import { defaultTypography,normalizeTypography,renderTypography,sameTypography,typographyFaces,typographyLimits,TypographyPreview } from './typography.mjs'
+import { defaultTypography,fontFamily,fontRoles,normalizeTypography,renderTypography,resolveTypography,sameTypography,typographyLimits,TypographyPreview } from './typography.mjs'
 
 export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOtherDialogOpen}){
   let storage
@@ -17,7 +17,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   extension.onchange=()=>{displayExtension(extension.checked);status()}
   const dialog=$('settings'),hex=$('theme-hex'),picker=$('theme-picker')
   const apply=$('theme-apply'),feedback=$('theme-error'),live=$('theme-live')
-  const font=$('type-font'),size=$('type-size'),leading=$('type-leading'),typeError=$('type-error')
+  const size=$('type-size'),leading=$('type-leading'),typeError=$('type-error')
   const colourNav=$('settings-color-nav'),typeNav=$('settings-type-nav'),templateNav=$('settings-template-nav'),codeNav=$('settings-code-nav')
   const sectionKey='inspiration.settings-page.v1'
   const savedPalettes=()=>Object.fromEntries(themeStyles.map(({id})=>[id,prefs.paletteFor(id)]))
@@ -41,7 +41,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
     button.onclick=()=>{
       colourPanel.close()
       if(style===item.id)return
-      style=item.id;choose(previews[style])
+      style=item.id;choose(previews[style]);applyTypography(type)
     }
   }
   appearance.append(title,options)
@@ -49,13 +49,12 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   try{const previous=storage?.getItem(sectionKey);if(['type','templates','code'].includes(previous))section=previous}catch{}
   const fonts=new TypographyPreview({
     load:async id=>{
-      const family=id==='yuan'?'Inspiration Yuan':'Inspiration Song'
-      const faces=await document.fonts.load('400 16px "'+family+'"','灵感笔记')
+      const faces=await document.fonts.load('400 16px "'+fontFamily(id)+'"',id==='jetbrains'?'const 012':'灵感笔记')
       return faces.some(face=>face.status==='loaded')
     },
-    paint:(value,phase)=>{
-      preserve(()=>renderTypography(value,document.documentElement),{source:false})
-      const msg=phase==='loading'?'字体加载中 · 暂用系统字体':phase==='error'?'字体加载失败 · 已回退到系统字体':''
+    paint:(value,phase,failed)=>{
+      preserve(()=>renderTypography(value,document.documentElement))
+      const msg=phase==='loading'?'字体加载中 · 暂用系统字体':phase==='error'?failed.join('、')+'字体加载失败 · 已回退到系统字体':''
       for(const id of ['type-load','font-feedback']){
         const el=$(id)
         el.textContent=msg;el.hidden=!msg
@@ -65,10 +64,13 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   const {minSize,maxSize,minLeading,maxLeading}=typographyLimits
   size.min=minSize;size.max=maxSize;size.step=1
   leading.min=minLeading;leading.max=maxLeading;leading.step=0.01
-  const fontMenu=createFontMenu({
-    wrap:$('type-font-wrap'),trigger:font,value:$('type-font-value'),list:$('type-font-options'),options:typographyFaces,
-    onChange:id=>applyTypography({...type,font:id})
-  })
+  const fontMenus=fontRoles.map(role=>({
+    key:role.key,menu:createTypographyMenu($('type-fonts'),role,id=>applyTypography({...type,[role.key]:id}))
+  }))
+  function closePickers(){
+    for(const {menu} of fontMenus)menu.close()
+    colourPanel.close()
+  }
   const colourPanel=createColorPanel({
     trigger:picker,panel:$('theme-palette'),swatch:$('theme-swatch'),chip:$('theme-chip'),
     inputs:['hue','sat','light'].map(key=>$('theme-'+key)),
@@ -77,26 +79,28 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   })
   function applyTypography(value){
     type=normalizeTypography(value)
-    fontMenu.set(type.font);size.value=type.size;leading.value=type.lineHeight
+    const preset=resolveTypography(defaultTypography,style)
+    for(const {key,menu} of fontMenus)menu.set(type[key],preset[key])
+    size.value=type.size;leading.value=type.lineHeight
     paintSlider(size);paintSlider(leading)
     $('type-size-value').value=type.size+' px'
     $('type-leading-value').value=type.lineHeight.toFixed(2)
-    $('type-caption').textContent=typographyFaces.find(f=>f.id===type.font).name
+    $('type-caption').textContent=themeStyles.find(item=>item.id===style).name
     typeError.textContent=''
-    fonts.set(type)
+    fonts.set(type,style)
     status()
   }
-  function syncTypography(){applyTypography({font:type.font,size:size.valueAsNumber,lineHeight:leading.valueAsNumber})}
+  function syncTypography(){applyTypography({...type,size:size.valueAsNumber,lineHeight:leading.valueAsNumber})}
   size.addEventListener('input',syncTypography)
   leading.addEventListener('input',syncTypography)
   function presentSection(next){
-    fontMenu.close();colourPanel.close()
+    closePickers()
     section=next
     const isType=next==='type',isTemplates=next==='templates',isCode=next==='code'
     $('settings-color').hidden=next!=='colour';$('settings-type').hidden=!isType
     $('settings-template').hidden=!isTemplates;$('settings-code').hidden=!isCode;$('appearance-footer').hidden=isTemplates||isCode
     $('settings-heading').textContent=isTemplates?'模板':isCode?'代码块':isType?'笔记排版':'外观'
-    $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isCode?'这些偏好即时保存，只影响代码块。':isType?'正文排版应用于本机所有项目，不改动笔记内容。':'界面设置应用于本机所有项目。单独的纸张和背景可在「项目外观」中设置。'
+    $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isCode?'这些偏好即时保存，只影响代码块。':isType?'可以单独指定字体。切换界面风格时，只有「跟随主题」的字体会变化。':'界面设置应用于本机所有项目。单独的纸张和背景可在「项目外观」中设置。'
     apply.textContent=isType?'应用排版':'应用主题'
     if(isTemplates&&dialog.open)templates.open();else templates.close()
     for(const [nav,on] of [[colourNav,next==='colour'],[typeNav,isType],[templateNav,isTemplates],[codeNav,isCode]]){
@@ -157,7 +161,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
     renderPalette(preview);status()
   }
   function restore(){
-    fontMenu.close();colourPanel.close()
+    closePickers()
     style=prefs.style;previews=savedPalettes()
     displayExtension(prefs.showExtension)
     choose(prefs.current)

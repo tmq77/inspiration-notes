@@ -33,6 +33,24 @@
 | --- | --- |
 | ![手绘纸本的主题预览和预设主色](docs/screenshots/sketch-settings.png) | ![左侧目录已收起，右侧大纲保持可用](docs/screenshots/sketch-focus.png) |
 
+## 字体与排版
+
+打开「设置 → 笔记排版」，可以分别选界面、标题、正文和代码字体。右侧用同一篇短笺预览效果。选好后点「应用排版」，按 `Esc` 可取消预览。
+
+| 界面风格 | 界面 | 标题 | 正文 | 代码与 Markdown 源码 |
+| --- | --- | --- | --- | --- |
+| 经典纸页 | 系统默认 | 思源黑体 SC | 系统默认 | JetBrains Mono |
+| 柔光拟态 | 思源黑体 SC | 975 圆体 SC | 思源黑体 SC | JetBrains Mono |
+| 手绘纸本 | 系统默认 | 霞鹜文楷 | 霞鹜文楷 | JetBrains Mono |
+
+想用文楷写标题、宋体读正文，在「手绘纸本」里把正文选为「思源宋体 SC」即可。换风格时，手动指定的字体会保留。要让某一项重新使用上表的搭配，打开它的菜单选「跟随主题」。代码还可以改用系统等宽字体。
+
+五款内置字体均可离线使用，无需安装到系统。字体、正文字号和行距保存在本机，适用于所有项目，不会改写 Markdown。旧版已保存的正文字体、字号和行距会保留。
+
+| 设置与即时预览 | 文楷与代码混排 |
+| --- | --- |
+| ![手绘纸本的四项字体选择与实时排版预览](docs/screenshots/typography.png) | ![示例笔记中的霞鹜文楷与 JetBrains Mono](docs/screenshots/typography-note.png) |
+
 ## 日期与页边书签
 
 - **笔记日期**　在「⋯ → 笔记属性」点击日期，或按 `↓` 打开[日历](docs/screenshots/sketch-calendar.png)。点顶栏年月可切换年份和月份，方向键选日，回车确认，`Esc` 关闭日历。也可直接输入 `YYYY-MM-DD`。只有点击「保存属性」才会写回笔记。
@@ -181,7 +199,7 @@
 
 当前项目支持顶部纸页标签；不同标签可独立编辑，切换项目可保留未保存草稿。左下角打开「设置 → 外观」可切换预设主题，或通过调色盘和 HEX 自定义主色。应用后跨启动保留；原 Markdown 文件不变。
 
-设置中的「笔记排版」提供系统默认、975 圆体 SC、思源宋体 SC，以及正文字号和行距。两款内置字体可离线使用，不需要安装到系统；仅用于笔记可视化正文与预览，代码与 Markdown 源码保留等宽。
+在「设置 → 笔记排版」中分别调整[字体与排版](#字体与排版)，也可以恢复当前界面风格的默认搭配。
 
 编辑区可开启专注模式、选择窄版／标准／宽版，或拖动双栏中间的分隔线；双击分隔线恢复对半。 双栏左边的「源码模式」会暂时收起右侧预览，点「返回双栏」即可恢复。 HTML 注释不会出现在渲染结果中；分享 Markdown 源文件或 ZIP 时仍会随源码一起分享。按 Ctrl+,（macOS 上对应 ⌘+,）可打开上次使用的设置页。
 
@@ -282,6 +300,9 @@ npm start
 
 - 975 圆体 SC 400W：[LXGW 官方发布 26.07.26](https://github.com/lxgw/975Yuan/releases/tag/26.07.26) · [原授权文本](public/assets/OFL-975-Yuan-SC.txt)
 - 思源宋体 SC（Source Han Serif CN Regular）：[Adobe 官方发布 2.003R](https://github.com/adobe-fonts/source-han-serif/releases/tag/2.003R) · [原授权文本](public/assets/OFL-Source-Han-Serif-CN.txt)
+- 霞鹜文楷 Regular · [LXGW 官方发布 v1.530](https://github.com/lxgw/LxgwWenKai/releases/tag/v1.530) · [原授权文本](public/assets/OFL-LXGW-WenKai.txt)
+- 思源黑体 SC（Source Han Sans CN Regular） · [Adobe 官方发布 2.005R](https://github.com/adobe-fonts/source-han-sans/releases/tag/2.005R) · [原授权文本](public/assets/OFL-Source-Han-Sans-CN.txt)
+- JetBrains Mono Regular · [JetBrains 官方发布 v2.304](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304) · [原授权文本](public/assets/OFL-JetBrains-Mono.txt)
 
 ## 验证
 

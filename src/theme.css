@@ -21,7 +21,7 @@
   --brand-mid:#7C6CA7;
   --shadow:#20162726;
   --backdrop:#21192F59;
-  font:14px/1.5 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  font:14px/1.5 var(--ui-font);
   -webkit-font-smoothing:antialiased
 }
 *{box-sizing:border-box}
@@ -64,7 +64,7 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)
 .paneTitle{z-index:1;position:sticky;top:0;display:flex;align-items:center;gap:7px;padding:7px 16px;height:34px;background:var(--wash);border-bottom:1px solid var(--line);font-size:11px;font-weight:650;color:var(--muted);letter-spacing:.01em}
 .paneTitle .icon{width:14px;height:14px}
 .note-editor{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
-.cm-editor{font:13px/1.66 "Cascadia Code",Consolas,monospace;flex:1;min-height:0}
+.cm-editor{font:13px/1.66 var(--note-mono);flex:1;min-height:0}
 .cm-editor.cm-focused{outline:none}
 .cm-scroller{overflow:auto}
 .cm-editor .cm-content{padding:14px 14px 45px 5px}
@@ -73,7 +73,7 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)
 .paper{--content-inset:clamp(23px,5vw,56px);max-width:770px;min-height:100%;margin:0 auto;padding:51px var(--content-inset) 96px;overflow-wrap:anywhere;background:var(--paper);color:var(--ink);font:var(--note-size)/var(--note-leading) var(--note-font)}
 .split .paper{padding:26px clamp(18px,3vw,39px) 65px}
 .paper .milkdown{background:transparent;font-size:inherit;line-height:inherit;
-  --crepe-font-default:var(--note-font);--crepe-font-title:var(--note-font);--crepe-font-code:var(--note-mono);
+  --crepe-font-default:var(--note-font);--crepe-font-title:var(--heading-font);--crepe-font-code:var(--note-mono);
   --crepe-color-background:var(--paper);--crepe-color-on-background:var(--ink);
   --crepe-color-surface:var(--wash);--crepe-color-surface-low:var(--raised);
   --crepe-color-on-surface:var(--ink);--crepe-color-on-surface-variant:var(--muted);

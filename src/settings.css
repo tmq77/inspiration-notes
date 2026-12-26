@@ -2,12 +2,12 @@
 .settings-gear{justify-self:end}
 .settings-gear .icon{width:18px;height:18px}
 .settings-dialog{width:min(890px,calc(100vw - 52px));padding:0;max-height:calc(100dvh - 42px);overflow:hidden;border-radius:15px}
-.settings-frame{display:grid;grid-template-columns:153px minmax(0,1fr);max-height:calc(100dvh - 44px);min-height:min(488px,calc(100dvh - 44px))}
-.settings-nav{padding:25px 13px;background:var(--sidebar);border-right:1px solid var(--line)}
+.settings-frame{display:grid;grid-template-columns:153px minmax(0,1fr);grid-template-rows:minmax(0,1fr);max-height:calc(100dvh - 44px);min-height:min(488px,calc(100dvh - 44px))}
+.settings-nav{min-height:0;padding:25px 13px;background:var(--sidebar);border-right:1px solid var(--line)}
 .settings-nav h2{padding-left:9px;margin-bottom:20px;font-size:17px}
 .settings-section{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;padding:8px 10px;border-radius:7px;color:var(--accent);background:var(--active)}
 .settings-section .icon{width:16px;height:16px}
-.settings-main{min-height:0;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--paper)}
+.settings-main{min-height:0;min-width:0;max-height:inherit;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--paper)}
 .settings-head{display:flex;align-items:start;justify-content:space-between;gap:12px;padding:22px 25px 15px;border-bottom:1px solid var(--line)}
 .settings-head h2{font-size:25px;margin:3px 0 5px;font-weight:740}
 .settings-head h2:focus{outline:none}
@@ -47,9 +47,17 @@
 #theme-live{align-self:center;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:800px){
   .settings-dialog{width:calc(100vw - 28px)}
-  .settings-frame{grid-template-columns:113px minmax(0,1fr)}
+  .settings-frame{grid-template-columns:128px minmax(0,1fr)}
+  .settings-nav{padding-inline:10px}
   .settings-columns{gap:12px}
   .settings-head,.settings-scroll{padding-inline:16px}
+}
+@media(max-height:650px){
+  .settings-main .settings-head{padding-block:12px}
+  .settings-main .settings-kicker{display:none}
+  .settings-main .settings-head h2{font-size:21px;margin:0 0 3px}
+  .settings-scroll{padding-block:12px}
+  .settings-footer{padding-block:9px}
 }
 @media(max-width:630px){
   .settings-frame{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}

@@ -152,8 +152,12 @@ const assert=require('node:assert/strict')
     assert.equal(await classic.getAttribute('aria-pressed'),'true')
     await page.setViewportSize({width:1290,height:850})
     await page.keyboard.press('Escape')
+    // The edited diary was deliberately left dirty. Reload can restore the
+    // previous saved note in 会议, leaving the 日记 folder closed.
+    const diary=page.locator('#tree').getByRole('button',{name:'日记',exact:true})
+    if(await diary.getAttribute('aria-expanded')==='false')await diary.click()
     await page.locator('#tree [title="日记/今天.md"]').click()
-    await editor.locator('h1').waitFor()
+    await editor.locator('h1').getByText('河边的傍晚').waitFor()
     const initialDoc=await editor.innerText()
     const snapshot=async name=>{if(process.env.NOTES_SCREENSHOTS)await page.screenshot({path:process.env.NOTES_SCREENSHOTS+'/'+name+'.png'})}
     await settings.click()

@@ -261,14 +261,8 @@
         </div>
         <div id="settings-type" class="settings-columns" hidden>
           <section class="type-settings" aria-labelledby="type-title">
-            <h3 id="type-title">笔记字体</h3>
-            <div class="type-field" id="type-font-wrap">
-              <span class="type-label" id="type-font-label">字体</span>
-              <button type="button" class="paper-control font-trigger" id="type-font" role="combobox" aria-label="笔记字体" aria-expanded="false" aria-controls="type-font-options" aria-haspopup="listbox">
-                <span class="font-emblem" data-icon="format"></span><span id="type-font-value"></span><span class="control-chevron" data-icon="down"></span>
-              </button>
-              <ul class="paper-options" id="type-font-options" role="listbox" aria-label="笔记字体" hidden></ul>
-            </div>
+            <h3 id="type-title">字体搭配</h3>
+            <div id="type-fonts"></div>
             <label class="type-field">
               <span class="type-field-head"><span>正文字号</span><output id="type-size-value" for="type-size">15 px</output></span>
               <input type="range" class="paper-slider" id="type-size" aria-label="正文字号">
@@ -278,18 +272,18 @@
               <input type="range" class="paper-slider" id="type-leading" aria-label="正文行距">
             </label>
             <label class="export-metadata"><input id="preview-number-headings" type="checkbox">在正文显示章节编号</label>
-            <p class="type-hint">适用于所见即所得和预览正文，Markdown 原文与代码仍用等宽字体。</p>
             <p id="type-load" class="type-hint" role="status" hidden></p>
             <p class="error" id="type-error" aria-live="polite"></p>
           </section>
           <section class="theme-preview type-preview" aria-labelledby="type-preview-title">
-            <div class="theme-preview-heading"><h3 id="type-preview-title">同一段文字，即时预览</h3><span id="type-caption"></span></div>
+            <div class="theme-preview-heading"><h3 id="type-preview-title">实时预览</h3><span id="type-caption"></span></div>
             <article id="type-sample">
-              <span class="type-sample-meta">手账 / 傍晚</span>
-              <h4>留一页给今天</h4>
-              <p>散步回来，窗沿还留着一点暖光。我泡了杯茶，把今天看见的云记在手账里。</p>
-              <p>12:30 · 雨停了，街角的花也开了。</p>
+              <div class="type-sample-meta"><span data-icon="file"></span>日常手记<span>18:30</span></div>
+              <h4>留一页给傍晚</h4>
+              <p>散步回来，窗台还留着暖光。我泡了杯茶，画下今天的云。</p>
+              <code><b>const</b> sky = <span>'#E8B98A'</span></code>
             </article>
+            <p class="type-hint">代码块和 Markdown 源码共用等宽字体。</p>
           </section>
         </div>
         <section id="settings-code" hidden aria-label="代码块设置"><div id="settings-code-controls"></div></section>

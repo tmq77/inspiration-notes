@@ -218,7 +218,7 @@ const assert=require('node:assert/strict')
     await page.route('**/*LXGW975YuanSC-400W*.ttf',async route=>{started();await gate;await route.abort()})
     await page.keyboard.press('Control+,')
     await dialog.getByRole('heading',{name:'笔记排版',exact:true}).waitFor()
-    await dialog.getByRole('combobox',{name:'笔记字体'}).click()
+    await dialog.getByRole('combobox',{name:'正文字体'}).click()
     await dialog.getByRole('option',{name:/975 圆体/}).click()
     await fontStarted
     await dialog.getByText(/字体加载中/).waitFor()

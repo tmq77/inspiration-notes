@@ -1,7 +1,7 @@
 import { icon } from './icons.mjs'
 import { hexToHsl,hslToHex,paintSlider } from './colour-controls.mjs'
 
-export function createFontMenu({wrap,trigger,value,list,options,onChange,kinds=['系统','圆体','宋体']}){
+export function createFontMenu({wrap,trigger,value,list,options,onChange,kinds=[],fitWithin}){
   let selected=0,active=0,search='',lastKey=0
   const rows=options.map((item,i)=>{
     const row=document.createElement('li'),copy=document.createElement('span')
@@ -35,7 +35,16 @@ export function createFontMenu({wrap,trigger,value,list,options,onChange,kinds=[
     search=''
   }
   function open(index=selected){
-    list.hidden=false;trigger.setAttribute('aria-expanded','true');setActive(index)
+    list.hidden=false;trigger.setAttribute('aria-expanded','true')
+    if(fitWithin){
+      trigger.scrollIntoView({block:'nearest'})
+      list.style.removeProperty('--menu-room')
+      const bounds=fitWithin.getBoundingClientRect(),box=trigger.getBoundingClientRect()
+      const below=bounds.bottom-box.bottom-8,above=box.top-bounds.top-8
+      list.classList.toggle('opens-up',below<list.offsetHeight&&above>below)
+      list.style.setProperty('--menu-room',Math.max(0,above,below)+'px')
+    }
+    setActive(index)
   }
   function commit(index){
     set(options[index].id);close();trigger.focus({preventScroll:true});onChange(options[index].id)
@@ -65,6 +74,36 @@ export function createFontMenu({wrap,trigger,value,list,options,onChange,kinds=[
   document.addEventListener('pointerdown',e=>{if(!wrap.contains(e.target))close()})
   set(options[0].id)
   return {set,close}
+}
+
+export function createTypographyMenu(container,{key,name,faces},onChange){
+  const wrap=document.createElement('div'),label=document.createElement('label'),trigger=document.createElement('button')
+  const value=document.createElement('span'),badge=document.createElement('small'),list=document.createElement('ul')
+  wrap.className='type-font-wrap'
+  label.textContent=name;label.htmlFor=trigger.id='type-'+key
+  list.id=trigger.id+'-options';list.className='paper-options';list.hidden=true
+  list.setAttribute('role','listbox');list.setAttribute('aria-label',name+'字体')
+  trigger.type='button';trigger.className='paper-control font-trigger'
+  trigger.setAttribute('role','combobox');trigger.setAttribute('aria-label',name+'字体')
+  trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-controls',list.id)
+  trigger.setAttribute('aria-expanded','false')
+  badge.textContent='跟随主题'
+  trigger.append(value,badge,icon('down','control-chevron'))
+  wrap.append(label,trigger,list);container.append(wrap)
+  const menu=createFontMenu({
+    wrap,trigger,value,list,options:[{id:'theme',name:'跟随主题'},...faces],kinds:['默认'],
+    fitWithin:container.closest('.settings-scroll'),onChange
+  })
+  return {
+    close:menu.close,
+    set(selected,preset){
+      const face=faces.find(f=>f.id===preset)
+      list.querySelector('small').textContent=face.name
+      menu.set(selected)
+      badge.hidden=selected!=='theme'
+      if(selected==='theme')value.textContent=face.name
+    }
+  }
 }
 
 export function createColorPanel({trigger,panel,swatch,chip,inputs,outputs,onChange}){

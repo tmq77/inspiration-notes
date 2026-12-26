@@ -7,10 +7,6 @@
 .control-chevron{display:grid;place-items:center;color:var(--muted);margin-left:auto}
 .control-chevron .icon{width:13px;height:13px}
 .paper-control[aria-expanded=true] .control-chevron{transform:rotate(180deg)}
-#type-font-wrap{position:relative}
-.font-trigger{width:100%;min-height:42px}
-.font-emblem{display:grid;place-items:center;width:24px;height:24px;flex:none;border-radius:5px;background:var(--active);color:var(--accent)}
-.font-emblem .icon{width:14px;height:14px}
 .paper-options{
   position:absolute;z-index:6;top:calc(100% + 4px);left:0;right:0;margin:0;padding:4px;list-style:none;
   max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:9px;background:var(--raised);

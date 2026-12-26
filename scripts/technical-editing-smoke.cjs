@@ -37,6 +37,8 @@ const assert=require('node:assert/strict')
     await fs.writeFile(path.join(root,'密集公式.md'),('# 压力公式\n\n'+Array.from({length:550},(_,i)=>'公式 $x_'+i+'=x^2$\n\n').join('')))
     await fs.writeFile(path.join(root,'坏公式.md'),'# 出错时保留公式\n\n$$\n\\thisDoesNotExist{x}\n$$\n\n代码 `$x^2$`。\n')
     await fs.writeFile(path.join(root,'表格.md'),'# 表格\n\n| A | B |\n| --- | --- |\n| A1 | B1 |\n')
+    const token='build_item_'.repeat(24)
+    await fs.writeFile(path.join(root,'长行内元素.md'),'# 宽度\n\n`'+token+'`\n\n$'+'x'.repeat(180)+'$\n')
     const ws=new Workspace(path.join(tmp,'settings.json')),project=await ws.add(root)
     const handlers=new Map(),vault=new DraftVault(path.join(tmp,'drafts'),id=>id===project.id)
     registerDraftActions((name,fn)=>handlers.set(name,fn),vault)
@@ -159,6 +161,9 @@ const assert=require('node:assert/strict')
     }
     await tableAction('在下方插入行')
     assert.equal(await visual.locator('tr').count(),3)
+    await page.keyboard.type('B2')
+    assert.deepEqual(await visual.locator('tr').nth(2).locator('td').allTextContents(),['','B2'])
+    assert.equal(await visual.locator('tr').nth(1).locator('td').last().textContent(),'B1')
     await tableAction('在右侧插入列')
     assert.equal(await visual.locator('tr').first().locator('th').count(),3)
     assert.equal(await page.evaluate(()=>getSelection().focusNode.parentElement.closest('td,th')?.cellIndex),2)
@@ -176,6 +181,20 @@ const assert=require('node:assert/strict')
     await visual.getByText('A1',{exact:true}).click()
     await tableAction('删除当前行')
     assert.equal(await visual.locator('tr').count(),2)
+    await select('长行内元素.md')
+    await page.setViewportSize({width:760,height:540})
+    for(const selector of ['.ProseMirror [data-type="math_inline"]','#preview .note-math-inline']){
+      const math=page.locator(selector)
+      await math.locator('.katex').waitFor()
+      const layout=await math.evaluate(async m=>{
+        await document.fonts.ready
+        const pane=m.closest('.pane'),code=pane.querySelector('p > code')
+        return {overflow:pane.scrollWidth-pane.clientWidth,wrap:code.getClientRects().length>1,
+          code:code.textContent,local:m.scrollWidth>m.clientWidth&&getComputedStyle(m).overflowX==='auto'}
+      })
+      assert.deepEqual(layout,{overflow:0,wrap:true,code:token,local:true})
+      if(selector.startsWith('.ProseMirror'))await page.locator('#split').click()
+    }
     assert.deepEqual(errors,[])
     console.log(JSON.stringify(metrics))
   }finally{

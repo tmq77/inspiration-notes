@@ -1,4 +1,10 @@
 .note-math-inline{display:inline-block;max-width:100%;vertical-align:baseline}
+.paper .milkdown .ProseMirror :not(pre)>code{
+  display:inline;overflow-wrap:anywhere;box-decoration-break:clone
+}
+.paper :is([data-type=math_inline],.note-math-inline){
+  max-inline-size:100%;overflow-x:auto;vertical-align:bottom
+}
 .note-math-block{max-width:100%;margin:14px 0;overflow:auto}
 .note-math-source{font-family:var(--note-mono);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
 .note-math-block.note-math-source{padding:8px 11px;border:1px dashed var(--line);border-radius:6px;background:var(--wash)}

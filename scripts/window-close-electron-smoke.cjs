@@ -53,11 +53,22 @@ if(!process.versions.electron){
     assert.equal(nativePrompts,0)
     assert.equal(await run(()=>document.activeElement?.value),'0','safe action receives focus')
     assert.equal(await run(()=>document.querySelector('#close-prompt').textContent.includes('周末灵感.md')),true)
+    const discard=await run(()=>{
+      if(matchMedia('(forced-colors:active)').matches)return null
+      const style=getComputedStyle(document.querySelector('#close-prompt [data-close-action=discard]'))
+      return {fill:style.backgroundColor,text:style.color}
+    })
+    if(discard){
+      const [red,green,blue,alpha=1]=discard.fill.match(/[\d.]+/g).map(Number)
+      assert.ok(alpha===1&&red>green*2&&red>blue*2,'discard has a solid danger-red background')
+      assert.equal(discard.text,'rgb(255, 255, 255)','discard label stays white')
+    }
     if(process.env.CLOSE_DIALOG_SCREENSHOT){
       await run(async()=>{
         document.querySelector('#close-prompt-files li').textContent='D:/Notes/纸页手账/周末灵感.md'
         const sidebar=document.querySelector('#project-root')
         if(sidebar)sidebar.textContent='D:/Notes/纸页手账'
+        await Promise.allSettled(document.querySelector('#close-prompt').getAnimations().map(a=>a.finished))
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
       })
       fs.writeFileSync(process.env.CLOSE_DIALOG_SCREENSHOT,(await contents.capturePage()).toPNG())

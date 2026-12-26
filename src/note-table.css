@@ -18,6 +18,13 @@
   background:color-mix(in srgb,var(--accent) 2%,var(--paper,white))
 }
 @media screen{
+  /* Row tools belong to the visible edge, not the horizontally scrolled row. */
+  .paper .milkdown-table-block{position:relative}
+  .paper .milkdown .milkdown-table-block .cell-handle[data-role="row-drag-handle"]{
+    left:0!important;transform:translateX(-50%)
+  }
+  .paper .milkdown-table-block .cell-handle .button-group[data-below]{top:calc(100% + 8px)}
+  .paper .milkdown-table-block .cell-handle .button-group[data-below]::after{bottom:100%}
   /* Hidden Milkdown controls remain absolutely positioned after a scroll. */
   .paper .milkdown-table-block .handle[data-show=false]{
     visibility:hidden;pointer-events:none;left:0!important

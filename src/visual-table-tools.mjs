@@ -1,10 +1,34 @@
-import {closeHistory} from '@milkdown/kit/prose/history'
+import {closeHistory,isHistoryTransaction,redoDepth} from '@milkdown/kit/prose/history'
 import {Selection} from '@milkdown/kit/prose/state'
-import {addColumnAfter,selectedRect,TableMap} from '@milkdown/kit/prose/tables'
+import {addColumn,cellAround,selectedRect,TableMap} from '@milkdown/kit/prose/tables'
+import {addRowWithAlignment} from '@milkdown/kit/preset/gfm'
 
-// Milkdown's + button selects a full column. The format menu leaves the
-// selection in the old cell. Both should let the next keystroke fill the new cell.
-export function enterVisualCell(view,{tableStart,top,left},tr=view.state.tr){
+// After consecutive undos ProseMirror can put the redo cursor *after* the
+// restored row. Remember only positions inside removed empty cells, per editor.
+export function tableHistoryCursor(){
+  const positions=new Map()
+  return (transactions,before,after)=>{
+    const change=transactions.find(isHistoryTransaction)
+    if(!change)return
+    const depth=redoDepth(after)
+    if(depth>redoDepth(before)){
+      positions.delete(depth)
+      const cursor=before.selection.$cursor
+      if(cursor?.parent.content.size===0&&cellAround(cursor)&&change.mapping.mapResult(cursor.pos).deletedAcross)
+        positions.set(depth,cursor.pos)
+      return
+    }
+    const pos=positions.get(depth+1)
+    positions.delete(depth+1)
+    if(!pos||pos>=after.doc.content.size||after.selection.head===pos)return
+    const target=after.doc.resolve(pos)
+    if(target.parent.isTextblock&&!target.parent.content.size&&cellAround(target)&&change.mapping.invert().mapResult(pos).deletedAcross)
+      return after.tr.setSelection(Selection.near(target)).scrollIntoView()
+  }
+}
+
+// Insert and focus in one transaction so undo restores the original text cursor.
+function enterVisualCell(view,{tableStart,top,left},tr){
   const table=tr.doc.nodeAt(tableStart-1)
   if(table?.type.name!=='table')return false
   const map=TableMap.get(table)
@@ -12,13 +36,20 @@ export function enterVisualCell(view,{tableStart,top,left},tr=view.state.tr){
   const pos=tableStart+map.map[top*map.width+left]
   tr.setSelection(Selection.near(tr.doc.resolve(pos+2)))
   view.dispatch(closeHistory(tr).scrollIntoView())
+  // Undo typing separately from the insertion, as after a drag.
+  view.dispatch(closeHistory(view.state.tr))
   view.nodeDOM?.(pos)?.scrollIntoView({block:'nearest',inline:'nearest'})
   return true
 }
 
-export function addVisualColumn(view){
-  const {tableStart,top,right}=selectedRect(view.state)
-  return addColumnAfter(view.state,tr=>enterVisualCell(view,{tableStart,top,left:right},tr))
+export function addVisualColumn(view,rect=selectedRect(view.state)){
+  const {tableStart,top,right}=rect
+  return enterVisualCell(view,{tableStart,top,left:right},addColumn(view.state.tr,rect,right))
+}
+
+export function addVisualRow(view,ctx,rect=selectedRect(view.state)){
+  const {tableStart,bottom,left}=rect
+  return enterVisualCell(view,{tableStart,top:bottom,left},addRowWithAlignment(ctx,view.state.tr,rect,bottom))
 }
 
 function cellRows({map,table}){

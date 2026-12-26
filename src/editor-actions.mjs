@@ -4,14 +4,14 @@ import {
   createCodeBlockCommand,toggleBlockquoteCommand,toggleBulletListCommand,toggleEmphasisCommand,
   toggleOrderedListCommand,toggleStrongCommand,wrapInHeadingCommand,sinkListItemCommand,liftListItemCommand
 } from '@milkdown/kit/preset/commonmark'
-import {toggleTaskListCommand,addRowAfterCommand} from '@milkdown/kit/preset/gfm'
+import {toggleTaskListCommand} from '@milkdown/kit/preset/gfm'
 import { undo as pmUndo,redo as pmRedo,closeHistory } from '@milkdown/kit/prose/history'
 import { Selection } from '@milkdown/kit/prose/state'
 import {deleteColumn,deleteRow,isInTable,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
 import { editSource,sourceBlock,sourceLink,linkText } from './editing.mjs'
 import {sourceParagraph,sourceStructure,sourceCodeAt,sourceCodeIndent} from './paragraph-source.mjs'
 import {sourceTableContext,sourceTableAction,sourceTableValues} from './editor-context-table.mjs'
-import {addVisualColumn,applyVisualTableOrganization,captureVisualTableChart,visualTableFeatures} from './visual-table-tools.mjs'
+import {addVisualColumn,addVisualRow,applyVisualTableOrganization,captureVisualTableChart,visualTableFeatures} from './visual-table-tools.mjs'
 
 const actions={bold:toggleStrongCommand,italic:toggleEmphasisCommand,code:createCodeBlockCommand,
   quote:toggleBlockquoteCommand,bullet:toggleBulletListCommand,ordered:toggleOrderedListCommand,task:toggleTaskListCommand}
@@ -183,8 +183,7 @@ export function applyTableAction(record,action){
   return record.editor.editor.action(ctx=>{
     const view=ctx.get(editorViewCtx),state=view.state,scoped=tableContext(state)
     if(!scoped)return false
-    const commands=ctx.get(commandsCtx)
-    if(action==='row-add')return commands.call(addRowAfterCommand.key)
+    if(action==='row-add')return addVisualRow(view,ctx)
     if(action==='column-add')return addVisualColumn(view)
     if(action==='row-delete'||action==='column-delete'){
       const selected=state.selection

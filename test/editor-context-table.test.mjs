@@ -21,6 +21,15 @@ test('保留单元格原始内容、转义竖线与对齐分隔符',()=>{
  assert.match(table.sourceTableAction(ctx,'column-delete').insert,/含 \\\| 原文/)
  assert.match(table.sourceTableAction(ctx,'center').insert,/\| :--- \| :---: \|/)
 })
+test('源码插入行保留当前列，表头和对齐行都指向第一行正文',()=>{
+ for(const loc of ['第二列','---:','数据','保留']){
+   const edit=table.sourceTableAction(info(sample,loc),'row-add')
+   const before=edit.insert.slice(0,edit.anchor).split('\n')
+   assert.equal(before.length,Math.max(2,info(sample,loc).row+1)+1)
+   assert.equal(before.at(-1),'|   | ')
+   assert.equal(edit.insert.slice(edit.anchor).split('\n')[0],'  |')
+ }
+})
 test('保护表头和最少一行内容，拒绝代码围栏、引用和不规则行',()=>{
  const head=info(sample,'第一列')
  assert.equal(table.sourceTableAction(head,'row-delete'),null)

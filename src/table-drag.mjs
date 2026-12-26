@@ -1,42 +1,58 @@
 import {editorViewCtx} from '@milkdown/kit/core'
-import {Plugin} from '@milkdown/kit/prose/state'
-import {isInTable,selectedRect,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
+import {Plugin,TextSelection} from '@milkdown/kit/prose/state'
+import {CellSelection,isInTable,selectedRect,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
 import {$prose} from '@milkdown/kit/utils'
-import {enterVisualCell,moveVisualTable} from './visual-table-tools.mjs'
+import {addVisualColumn,addVisualRow,moveVisualTable,tableHistoryCursor} from './visual-table-tools.mjs'
 import './table-drag.css'
 
 const handleSelector='[data-role="col-drag-handle"],[data-role="row-drag-handle"]'
 const wrapperSelector='.milkdown-table-block'
 const contentSelector='tbody[data-content-dom]'
+function revealTableCell(view){
+  // Tab selects the text in a cell. It needs the same local scroll as typing.
+  const {selection}=view.state
+  if(!(selection instanceof TextSelection)||!selection.$from.sameParent(selection.$to)||!isInTable(view.state))return
+  const cell=view.nodeDOM(selectionCell(view.state).pos)
+  const wrap=cell?.closest('.table-wrapper')
+  if(!wrap||wrap.scrollWidth<=wrap.clientWidth)return
+  const box=cell.getBoundingClientRect(),bounds=wrap.getBoundingClientRect()
+  if(box.width>bounds.width)return
+  const dx=Math.min(0,box.left-bounds.left)+Math.max(0,box.right-bounds.right)
+  if(Math.abs(dx)>.5)wrap.scrollLeft+=dx
+}
+
 export const tableCaret=$prose(()=>new Plugin({
+  appendTransaction:tableHistoryCursor(),
   props:{
     attributes:state=>state.selection.$cursor&&isInTable(state)?{'data-table-caret':'true'}:{},
     handleScrollToSelection(view){
-      // On input, reveal the whole cell if it fits. Let ProseMirror handle
-      // vertical movement and cells wider than the local scrollport.
-      if(!view.dom.hasAttribute('data-table-caret'))return false
-      const cell=view.nodeDOM(selectionCell(view.state).pos)
-      const wrap=cell?.closest('.table-wrapper')
-      if(!wrap||wrap.scrollWidth<=wrap.clientWidth)return false
-      const box=cell.getBoundingClientRect(),bounds=wrap.getBoundingClientRect()
-      if(box.width<=bounds.width){
-        const dx=Math.min(0,box.left-bounds.left)+Math.max(0,box.right-bounds.right)
-        if(Math.abs(dx)>.5)wrap.scrollLeft+=dx
-      }
+      // Leave vertical movement and extra-wide cells to ProseMirror.
+      revealTableCell(view)
       return false
     }
-  }
+  },
+  view:()=>({
+    update(view,prev){
+      // Exiting a row/column selection can remount the table without a scroll request.
+      if(prev.selection instanceof CellSelection&&view.state.selection instanceof TextSelection)
+        queueMicrotask(()=>{if(!view.isDestroyed)revealTableCell(view)})
+    }
+  })
 }))
 
 function hideTableHandles(block){
   for(const el of block.querySelectorAll('.milkdown-table-block :is(.handle,.button-group)[data-show=true]'))el.dataset.show='false'
 }
 
-function fitColumnMenu(block){
-  const handle=block.querySelector('[data-role="col-drag-handle"][data-show=true]')
-  const menu=handle?.querySelector('.button-group[data-show=true]')
-  const cell=menu&&block.querySelector('th.selectedCell')
-  if(!cell||!handle.offsetParent)return
+function fitTableMenu(block){
+  const menu=block.querySelector('.cell-handle[data-show=true] .button-group[data-show=true]')
+  const handle=menu?.closest('.cell-handle')
+  if(!handle?.offsetParent)return
+  const pane=block.closest('.pane')
+  menu.toggleAttribute('data-below',handle.getBoundingClientRect().top-pane.getBoundingClientRect().top<menu.offsetHeight+10)
+  if(handle.dataset.role!=='col-drag-handle')return
+  const cell=block.querySelector('th.selectedCell')
+  if(!cell)return
   const bounds=block.getBoundingClientRect(),box=cell.getBoundingClientRect()
   const center=box.left+box.width/2
   if(center<bounds.left||center>bounds.right)return hideTableHandles(block)
@@ -44,6 +60,20 @@ function fitColumnMenu(block){
   const half=menu.offsetWidth/2
   const shift=Math.min(bounds.right-center-half,Math.max(0,bounds.left-center+half))
   menu.style.translate=shift+'px'
+}
+
+// At a row boundary, prefer the active column, then the first fully visible one.
+function rowInputColumn(wrap,view){
+  const {left,right}=wrap.getBoundingClientRect()
+  const visible=cell=>{
+    const box=cell.getBoundingClientRect()
+    return box.left>=left-1&&box.right<=right+1
+  }
+  if(isInTable(view.state)){
+    const cell=view.nodeDOM(selectionCell(view.state).pos)
+    if(cell&&wrap.contains(cell)&&visible(cell))return cell.cellIndex
+  }
+  return Math.max(0,Array.from(wrap.querySelectorAll('table.children th')).findIndex(visible))
 }
 
 function viewFor(record){
@@ -65,6 +95,26 @@ function grid(scope,axis){
   const body=scope.body
   return Array.from(axis==='row'?body.rows:body.rows[0]?.cells??[]).map(el=>el.getBoundingClientRect())
 }
+// The stock + action temporarily selects the neighbouring row or column.
+// Undo would restore that selection and the next keystroke would replace it.
+function insertAtHandle(ctx,line){
+  const view=ctx.get(editorViewCtx),block=line.closest(wrapperSelector)
+  const scope=view.editable&&scopeFor(view,block)
+  if(!scope||view.composing||line.dataset.show!=='true')return
+  const row=line.dataset.role==='x-line-drag-handle'
+  const cells=grid(scope,row?'row':'column')
+  const [start,end]=row?['top','bottom']:['left','right']
+  const boundary=line.getBoundingClientRect()[start]
+  // Match the actual painted edge, including fractional scaling and scroll.
+  let at=cells.findIndex(cell=>Math.abs(cell[start]-boundary)<2)
+  if(at<0&&Math.abs(cells.at(-1)?.[end]-boundary)<2)at=cells.length
+  if(at<(row?1:0))return
+  const rect={table:scope.table,tableStart:scope.pos+1,map:TableMap.get(scope.table)}
+  const inserted=row
+    ?addVisualRow(view,ctx,{...rect,bottom:at,left:rowInputColumn(line.closest('.table-wrapper'),view)})
+    :addVisualColumn(view,{...rect,right:at,top:0})
+  if(inserted){hideTableHandles(block);view.focus()}
+}
 function hit(rects,axis,value){
   const names=axis==='row'?['top','bottom']:['left','right']
   return rects.findIndex(r=>value>=r[names[0]]&&value<r[names[1]])
@@ -76,7 +126,7 @@ export function mountTableDrag({root,current,blocked=()=>false,onChange=()=>{}})
   const status=doc.createElement('span');status.className='note-table-drag-status';status.setAttribute('role','status')
   root.after(status,rail)
   const controller=new AbortController(),{signal}=controller
-  let drag=null,suppress=null
+  let drag=null,suppress=null,rowScroll=0
   function clear(){
     if(drag)drag.handle.removeAttribute('data-note-table-dragging')
     drag=null;rail.hidden=true
@@ -166,28 +216,32 @@ export function mountTableDrag({root,current,blocked=()=>false,onChange=()=>{}})
   listen(root,'dragstart',e=>{if(e.target.closest?.(handleSelector)){e.preventDefault();e.stopImmediatePropagation()}},true)
   listen(root,'click',e=>{
     if(suppress&&e.target.closest?.(wrapperSelector)===suppress.wrapper){
-      suppress=null;e.preventDefault();e.stopImmediatePropagation()
+      suppress=null;e.preventDefault();e.stopImmediatePropagation();return
     }
+    const insert=e.target.closest?.('.line-handle .add-button')
+    if(insert){
+      e.preventDefault();e.stopImmediatePropagation()
+      const record=current()
+      if(!blocked()&&record?.kind==='visual')
+        record.editor.editor.action(ctx=>insertAtHandle(ctx,insert.closest('.line-handle')))
+      return
+    }
+    const handle=e.target.closest?.('[data-role="row-drag-handle"]')
+    if(handle)rowScroll=handle.closest(wrapperSelector).querySelector('.table-wrapper').scrollLeft
   },true)
-  // Let Milkdown resolve which boundary was clicked and insert the column.
-  // Its new selection is available when the click bubbles out of the block.
   listen(root,'click',e=>{
-    const column=e.target.closest?.('[data-role="col-drag-handle"]')&&!e.target.closest('button')
-    const insert=e.target.closest?.('[data-role="y-line-drag-handle"] .add-button')
-    if(!(insert||column)||blocked())return
+    const handle=!e.target.closest('button')&&e.target.closest(handleSelector)
+    if(!handle||blocked())return
+    const row=handle.dataset.role==='row-drag-handle'
     const view=viewFor(current())
-    if(!view?.editable||!view.state.selection.isColSelection?.())return
+    if(!view?.editable||!(row?view.state.selection.isRowSelection?.():view.state.selection.isColSelection?.()))return
     const rect=selectedRect(view.state)
     const block=view.nodeDOM(rect.tableStart-1)
     if(!block)return
-    if(column){
-      // Column selection remounts the table and resets its scroll position.
-      block.querySelector('th.selectedCell')?.scrollIntoView({block:'nearest',inline:'nearest'})
-      win.requestAnimationFrame(()=>{if(block.isConnected)fitColumnMenu(block)})
-      return
-    }
-    hideTableHandles(block)
-    if(enterVisualCell(view,rect))view.focus()
+    // Selection remounts the table. Keep the visible columns for row actions.
+    if(row)block.querySelector('.table-wrapper').scrollLeft=rowScroll
+    else block.querySelector('th.selectedCell')?.scrollIntoView({block:'nearest',inline:'nearest'})
+    win.requestAnimationFrame(()=>{if(block.isConnected)fitTableMenu(block)})
   })
   function invalidate(e){
     if(drag)drag.geometry=null
@@ -195,7 +249,7 @@ export function mountTableDrag({root,current,blocked=()=>false,onChange=()=>{}})
     if(!e.target.matches?.('.table-wrapper')||!root.contains(e.target))return
     const block=e.target.closest(wrapperSelector)
     if(!block)return
-    if(block.querySelector('.button-group[data-show=true]'))fitColumnMenu(block)
+    if(block.querySelector('.button-group[data-show=true]'))fitTableMenu(block)
     else hideTableHandles(block)
   }
   listen(win,'scroll',invalidate,true)
@@ -204,6 +258,8 @@ export function mountTableDrag({root,current,blocked=()=>false,onChange=()=>{}})
     if(drag)drag.geometry=null
     rail.hidden=true
     hideTableHandles(root)
+    const view=viewFor(current())
+    if(view?.hasFocus())revealTableCell(view)
   })
   resize.observe(root)
   listen(win,'keydown',e=>{

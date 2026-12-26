@@ -78,6 +78,7 @@ export function sourceTableAction(ctx,action){
   let active=row,destination=0
   if(action==='row-add'){
     active=Math.max(2,row+1)
+    destination=column
     if(body.length>=300)return null
     body.splice(active,0,{prefix:rows[0].prefix,tail:'',cells:Array(width).fill('   ')})
   }else if(action==='row-delete'){
@@ -115,5 +116,5 @@ export function sourceTableAction(ctx,action){
   const lines=body.map(r=>r.prefix+'|'+r.cells.join('|')+'|'+r.tail)
   const anchor=from+lines.slice(0,active).reduce((sum,l)=>sum+l.length+1,0)+body[active].prefix.length+1+
     body[active].cells.slice(0,destination).reduce((sum,c)=>sum+c.length+1,0)
-  return {from,to,insert:lines.join('\n'),anchor:action==='column-add'?anchor+1:anchor}
+  return {from,to,insert:lines.join('\n'),anchor:action==='column-add'||action==='row-add'?anchor+1:anchor}
 }

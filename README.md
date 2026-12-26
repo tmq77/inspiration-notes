@@ -35,7 +35,7 @@
 
 ## 字体与排版
 
-打开「设置 → 笔记排版」，可以分别选界面、标题、正文和代码字体。右侧用同一篇短笺预览效果。选好后点「应用排版」，按 `Esc` 可取消预览。
+打开「设置 → 笔记排版」，可以分别选界面、标题、正文和代码字体。右侧用同一篇短笺预览效果。选好后点「应用排版」。未应用的页签旁会出现小圆点。两页都有改动时，点[「应用主题和排版」](docs/screenshots/settings-apply.png)一起保存，按 `Esc` 则撤销两页预览，包括章节编号。
 
 | 界面风格 | 界面 | 标题 | 正文 | 代码与 Markdown 源码 |
 | --- | --- | --- | --- | --- |
@@ -50,6 +50,17 @@
 | 设置与即时预览 | 文楷与代码混排 |
 | --- | --- |
 | ![手绘纸本的四项字体选择与实时排版预览](docs/screenshots/typography.png) | ![示例笔记中的霞鹜文楷与 JetBrains Mono](docs/screenshots/typography-note.png) |
+
+## 导出 PDF 与离线 HTML
+
+在「⋯ → 导出笔记」分享全文，或在大纲里右键标题，选「导出此章节」分享该节和子章节。导出窗口用本次内容的摘录预览排版。可以单独开关章节编号和 PDF 页码，原笔记保持不变。
+
+- **通用排版**　每次打开时默认选中，使用白底和系统字体，适合打印。
+- **沿用笔记样式**　保留纸面明暗、主题主色、标题、正文和代码排版。只嵌入所需的内置字体字形，缺字时回退到系统字体。项目背景图不会打包进去。
+
+| 导出前预览 | 断网打开导出的 HTML |
+| --- | --- |
+| ![用笔记摘录预览手绘纸本和章节编号](docs/screenshots/export-style.png) | ![手绘纸本标题、引用和代码在离线网页中的呈现](docs/screenshots/export-styled-html.png) |
 
 ## 日期与页边书签
 
@@ -156,7 +167,7 @@
 
 ## 0.9.8：空间主题、导图、页边书签与集合
 
-- **空间主题**：项目可配置名称、图标、置顶、1～3 色渐变、通透与纸纹。渐变贯穿侧栏、顶部和正文外沿；正文仍可独立选择浅色、深色或跟随系统；预览可取消，不改笔记原文和导出颜色。
+- **空间主题**　项目可配置名称、图标、置顶、1～3 色渐变、通透与纸纹。渐变贯穿侧栏、顶部和正文外沿。正文可独立选择浅色、深色或跟随系统。选择「沿用笔记样式」导出时保留纸面明暗。
 - **大纲思维导图**：从文档大纲打开，展开或收起标题分支，拖动、缩放或适应窗口；点击节点回到确切标题，不另存导图。
 - **页边书签**：悬停正文段落后点页边按钮即可添加；可用上一条／下一条或 `Alt+Shift+PageUp`／`Alt+Shift+PageDown` 跳转。位置存于笔记同级的 `assets/<文件名>.md.bookmarks.json`，不写进 Markdown 或单篇 PDF／HTML。
 - **笔记集合**：右键目录打开集合视图，按同层 Markdown 的 YAML 字段筛选和排序。保存视图后可重用设置；状态列可修改已保存笔记，遇到草稿、冲突或不支持的 YAML 不覆盖。
@@ -294,7 +305,9 @@ npm test
 npm start
 ```
 
-`npm run pack:win:portable` 在 `release/` 生成免安装的 Windows x64 EXE。打包脚本先从 electron-builder 获取应用目录，再使用 Windows 的 .NET Framework 4.x 编译器和现有的 yazl 库生成带进度窗口的启动器。历史安装包仍可用 `npm run pack:win` 生成。手动 GitHub Actions 入口仍是历史安装包，不随推送触发。两种 EXE 均未配置代码签名。Windows 图标由 `src/brand.svg` 生成，需要重建图标时用 `node scripts/make-windows-icon.cjs`。免安装版沿用 Windows 用户数据目录。打包须明确授权，macOS 尚未发布。
+`npm run pack:win:portable` 在 `release/` 生成免安装的 Windows x64 EXE。打包脚本先从 electron-builder 获取应用目录，再使用 Windows 的 .NET Framework 4.x 编译器和现有的 yazl 库生成带进度窗口的启动器。历史安装包仍可用 `npm run pack:win` 生成。两种 EXE 均未配置代码签名。Windows 图标由 `src/brand.svg` 生成，需要重建图标时用 `node scripts/make-windows-icon.cjs`。免安装版沿用 Windows 用户数据目录。打包须明确授权，macOS 尚未发布。
+
+GitHub Actions 的 Windows package 仍由手动触发。单元测试、Chromium 界面测试（含跨笔记引用组件）和 Electron 回归通过后构建两个版本。免安装版还会用独立的临时用户目录打开示例笔记两次，检查首次展开、运行文件复用和原文完整性。全部通过后才上传两份构建产物。
 
 ## 内置字体授权
 
@@ -314,6 +327,8 @@ npm run build
 npx playwright install chromium
 npm run test:ui
 npm run test:electron
+npm run pack:win:portable
+npm run test:portable
 ```
 
 自动测试覆盖真实临时目录、文件冲突、项目隔离，以及构建后编辑界面的两种模式。首次在 Windows 安装时，建议使用测试目录各做一遍：新建目录与笔记、两种模式编辑、模拟外部覆盖、另存副本、切换项目和重新打开笔记。不要用唯一一份重要笔记进行首次验收。

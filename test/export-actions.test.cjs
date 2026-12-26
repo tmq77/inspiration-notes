@@ -25,6 +25,14 @@ test('PDF and HTML use selector, save only matching extensions and deliver compl
   await pdf.save('pdf','原文.md',html)
   assert.match(await fs.readFile(path.join(pdf.dir,'结果.pdf'),'utf8'),/^%PDF-1.7/)
 })
+test('font embedding rejects unknown or oversized requests before the save dialog',async t=>{
+  const s=await scenario(t,null)
+  for(const plan of [{families:['../unlisted.ttf'],text:'x'},{families:['Inspiration Song'],text:'x'.repeat(262145)},{families:['Inspiration Mono','Inspiration Mono'],text:'x'}]){
+    await assert.rejects(s.save('html','标题',html,plan),{code:'INVALID'})
+  }
+  assert.equal(s.calls.length,0)
+  assert.equal(await s.save('html','标题',html,{families:['Inspiration Song'],text:'字'}),null)
+})
 test('save cancellation and wrong extension never alter the original Markdown',async t=>{
   const c=await scenario(t,null,()=>{assert.fail('do not print after cancel')})
   assert.equal(await c.save('pdf','原文.md',html),null)

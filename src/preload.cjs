@@ -65,7 +65,7 @@ contextBridge.exposeInMainWorld('notes',Object.freeze({
   notePropertiesRead:(id,rel)=>ask('note-properties:read',id,rel),
   notePropertiesWrite:(id,rel,base,props,identity)=>ask('note-properties:write',id,rel,base,props,identity),
   appendNote:request=>ask('appendNote',request),
-  exportDocument:(format,title,html)=>ask('exportDocument',format,title,html),
+  exportDocument:(format,title,html,fonts)=>ask('exportDocument',format,title,html,fonts),
   copyPlotImage:data=>ask('copyPlotImage',data),
   onClosePrompt:prompt=>{ipcRenderer.on('notes:show-close-prompt',(_event,token,details)=>{
     Promise.resolve().then(()=>prompt(details)).then(

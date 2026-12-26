@@ -7,6 +7,7 @@
 .settings-nav h2{padding-left:9px;margin-bottom:20px;font-size:17px}
 .settings-section{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;padding:8px 10px;border-radius:7px;color:var(--accent);background:var(--active)}
 .settings-section .icon{width:16px;height:16px}
+.settings-section[data-changed]::after{content:"";flex:none;width:6px;height:6px;margin-inline-start:auto;background:var(--accent);border-radius:50%}
 .settings-main{min-height:0;min-width:0;max-height:inherit;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--paper)}
 .settings-head{display:flex;align-items:start;justify-content:space-between;gap:12px;padding:22px 25px 15px;border-bottom:1px solid var(--line)}
 .settings-head h2{font-size:25px;margin:3px 0 5px;font-weight:740}

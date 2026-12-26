@@ -1,6 +1,28 @@
-.export-dialog{width:min(505px,calc(100vw - 34px))}
-#export-note-name{color:var(--accent);font-weight:700;overflow-wrap:anywhere}
-#export-state{min-height:28px;overflow-wrap:anywhere}
+.export-dialog{width:min(528px,calc(100vw - 34px));max-height:calc(100dvh - 30px);overflow:auto}
+.export-dialog header{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+#export-title{flex:none;margin-bottom:6px}
+#export-note-name{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#export-state{min-height:1.5em;overflow-wrap:anywhere}
+#export-layout{display:flex;gap:3px;padding:3px;border:0;min-width:0;margin:0;background:var(--wash);border-radius:9px}
+#export-layout label{position:relative;flex:1;cursor:pointer}
+#export-layout input{position:absolute;inset:0;opacity:0;margin:0;height:100%;cursor:pointer}
+#export-layout span{display:block;text-align:center;padding:6px;border-radius:6px;font-weight:600}
+#export-layout input:checked+span{background:var(--raised);color:var(--accent);box-shadow:0 1px 3px var(--shadow)}
+#export-layout input:focus-visible+span{outline:2px solid var(--focus)}
+#export-sample{margin:10px 0 5px;border:1px solid var(--line);border-radius:9px;padding:11px 16px;background:var(--paper,#fff);overflow:hidden}
+#export-sample strong,#export-sample span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#export-sample strong{font:700 clamp(19px,1.3em,30px)/1.4 var(--heading-font);color:var(--ink)}
+#export-sample{font-size:var(--note-size)}
+#export-sample span{border-inline-start:2px solid var(--accent);padding-inline-start:9px;margin-top:5px;font:1em/var(--note-leading,1.73) var(--note-font);color:var(--ink)}
+#export-sample:not([data-note-style]){--paper:#fff;--ink:#22202a;--accent:#55418d;--note-size:15px;--note-leading:1.73;--heading-font:var(--note-system);--note-font:var(--note-system)}
+#export-layout-hint{font-size:12px;margin:4px 0 8px}
+.export-flags{display:flex;gap:0 16px;flex-wrap:wrap}
+.export-flags .export-metadata{margin:2px 0}
+@media (max-height:620px){
+  .export-dialog{padding:14px 18px}
+  #export-sample{padding:6px 12px}
+  #export-state,.export-dialog .export-detail{margin-bottom:6px}
+}
 .export-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .export-choice.btn{display:grid;align-content:start;justify-items:start;gap:3px;min-height:65px;padding:10px;background:var(--wash);text-align:left}
 .export-choice.btn:not(:disabled):hover{background:var(--active)}

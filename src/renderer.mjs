@@ -51,6 +51,7 @@ import {parsePlot,stripPlotLabels,withPlotLabels} from './plot-model.mjs'
 import {createPlotWizard} from './plot-wizard.mjs'
 import {getWizardAnchors} from './plot-wizard-model.mjs'
 import {buildExportDocument} from './note-export.mjs'
+import {exportAppearance} from './export-appearance.mjs'
 import {planChapterExport,prepareChapterExport,applyHeadingNumbers} from './chapter-export.mjs'
 import {visualHeadingNumbers,refreshVisualHeadingNumbers,mountOutlineExport} from './chapter-export-view.mjs'
 import {sourceCodeLineHighlights,installVisualCodeLineHighlights,captureCodeLineHighlights} from './code-line-highlight-editor.mjs'
@@ -278,9 +279,7 @@ const tabs=new TabBook(),trees=new Map(),externalChanges=new WeakMap()
 let tabSignature='',guardAction=null
 const storage=(()=>{try{return window.localStorage}catch{return null}})()
 const numberHeadings=$('preview-number-headings')
-try{numberHeadings.checked=storage?.getItem('inspiration.number-headings')==='true'}catch{}
-numberHeadings.onchange=()=>{
-  try{storage?.setItem('inspiration.number-headings',String(numberHeadings.checked))}catch{}
+function refreshNumbering(){
   const root=$('preview')
   if(root)applyHeadingNumbers(root,numberHeadings.checked&&!mounted?.manual)
   if(mounted?.kind==='visual')refreshVisualHeadingNumbers(mounted.editor.editor.action(ctx=>ctx.get(editorViewCtx)))
@@ -392,7 +391,7 @@ const templateManager=createTemplateManager({
   $,api,getProject:()=>project,
   use:item=>{$('settings').close();templatePicker.open(project,selected,item)}
 })
-initThemeSettings({$,templates:templateManager,isOtherDialogOpen:templatePicker.isOpen,preserve:navigation.preserveViewport,beforeOpen:()=>{
+const themePrefs=initThemeSettings({$,refreshNumbering,templates:templateManager,isOtherDialogOpen:templatePicker.isOpen,preserve:navigation.preserveViewport,beforeOpen:()=>{
   if(transitionsBlocked()||composing)return false
   if(!sync())return false
   hideProjectMenu();hideFormat();dismissManagementMenu();writingView.closeMenu()
@@ -2021,10 +2020,24 @@ function createFromMenu(kind){
 }
 $('save').onclick=()=>void save()
 const exportDialog=$('export-dialog')
+function selectedAppearance(){
+  return $('export-styled').checked?exportAppearance(themePrefs,$('editor').dataset.projectPaper):null
+}
+function previewExport(){
+  const appearance=selectedAppearance(),sample=$('export-sample')
+  sample.style.cssText=appearance?.vars??''
+  if(appearance)sample.dataset.noteStyle=appearance.style
+  else delete sample.dataset.noteStyle
+  sample.querySelector('strong').textContent=($('export-number-headings').checked?'1  ':'')+sample.dataset.title
+  $('export-layout-hint').textContent=appearance?
+    appearance.label+' · '+appearance.type.size+' px · 内置字体按需嵌入，缺字时用系统字体。':'白底与系统字体，适合打印和轻量分享。'
+}
+$('export-layout').onchange=previewExport
+$('export-number-headings').onchange=previewExport
 function exportState(text,working){
-  $('export-state').textContent=text
+  if(text!==null)$('export-state').textContent=text
   exportDialog.setAttribute('aria-busy',String(working))
-  for(const id of ['export-pdf','export-html','export-cancel','export-number-headings','export-page-numbers'])$(id).disabled=working
+  for(const id of ['export-layout','export-pdf','export-html','export-cancel','export-number-headings','export-page-numbers'])$(id).disabled=working
   $('export-metadata').disabled=working||chapterExport!==null
 }
 function openNoteExport(line=null){
@@ -2036,12 +2049,20 @@ function openNoteExport(line=null){
   chapterExport=plan?{plan,file:rel,project:project.id,draft,text:draft.text}:null
   $('toast').hidden=true
   $('export-title').textContent=plan?'导出此章节':'导出当前笔记'
-  $('export-note-name').textContent=plan?plan.title:rel.split('/').at(-1)
+  const name=rel.split('/').at(-1)
+  $('export-note-name').textContent=plan?plan.title:name
+  const sample=$('export-sample'),tokens=md.parse((plan?.text??draft.text).slice(0,4096),{})
+  const heading=tokens.find(t=>t.type==='heading_open'&&t.tag==='h1')
+  const paragraph=tokens.find((t,i)=>t.type==='inline'&&tokens[i-1]?.type==='paragraph_open')
+  sample.dataset.title=plan?.title||heading?.meta?.noteHeading?.label||name.replace(/\.md$/i,'')
+  sample.querySelector('span').textContent=paragraph?.children?.filter(t=>t.type==='text').map(t=>t.content).join('').trim().slice(0,120)||'正文排版示例'
   $('export-metadata').closest('label').hidden=Boolean(plan)
   $('export-detail').textContent=plan?'脚注、参考文献和本地图片仅带本章用到的内容。':'默认不包含开头的 YAML。其他笔记不会随单篇文件一起导出。'
   $('export-metadata').checked=false
   $('export-page-numbers').checked=false
-  $('export-number-headings').checked=numberHeadings.checked
+  $('export-number-headings').checked=themePrefs.numberHeadings
+  $('export-standard').checked=true
+  previewExport()
   exportState(plan?'仅导出所选标题、子章节和用到的资料，不修改原 Markdown。':
     draft.dirty?'会导出当前未保存的改动，不修改原 Markdown。':'导出全文，包括正文和可以读取的本地图片。',false)
   exportDialog.showModal()
@@ -2062,22 +2083,23 @@ async function exportNote(format){
   const includeMetadata=!plan&&$('export-metadata').checked
   const showPageNumbers=format==='pdf'&&$('export-page-numbers').checked
   const numberHeadings=$('export-number-headings').checked
+  const appearance=selectedAppearance()
   exporting=true;buttons();exportState(plan?'正在准备所选章节与本地附件…':'正在准备全文与本地附件…',true)
   try{
     const noteBibliography=/\[@/.test(text)&&hasCitationTokens(md.parse(text,{}))?await refreshCitations(p.id):[]
     const read=target=>readSavedReference(p.id,target)
     const scoped=plan?await prepareChapterExport(plan,{from:file,read}):null
     const expanded=scoped?.text??(text.includes('inspiration:include')?await expandTransclusions({from:file,text,read}):text)
-    const {html,missing}=await buildExportDocument({title,text:typeof expanded==='string'?expanded:expanded.text,includeMetadata,showPageNumbers,
+    const {html,missing,fonts}=await buildExportDocument({title,text:typeof expanded==='string'?expanded:expanded.text,includeMetadata,showPageNumbers,appearance,
       chapter:Boolean(plan),chapterSource:file,numberHeadings,
       render:(root,source,budget,output)=>renderSafeMarkdown(root,source,budget,output,false,noteBibliography,scoped?.env),
       asset:ref=>assetFor(p,file,ref,snapshot)})
     exportState(missing?'有 '+missing+' 张图片无法嵌入，导出中会标记。正在等待选择保存位置…':'文件已准备好，正在等待选择保存位置…',true)
-    const result=await api('exportDocument',format,[...title].slice(0,120).join(''),html)
+    const result=await api('exportDocument',format,[...title].slice(0,120).join(''),html,fonts)
     if(result){exportDialog.close();notice('已导出 '+result.name+(missing?'（'+missing+' 张图片未嵌入）':'。'))}
     else exportState('没有写入文件。可重新选择导出格式。',false)
   }catch(e){exportState(errorText(e),false)}
-  finally{exporting=false;for(const id of ['export-pdf','export-html','export-cancel','export-number-headings','export-page-numbers'])$(id).disabled=false;$('export-metadata').disabled=chapterExport!==null;exportDialog.setAttribute('aria-busy','false');buttons()}
+  finally{exporting=false;exportState(null,false);buttons()}
 }
 $('export-pdf').onclick=()=>void exportNote('pdf')
 $('export-html').onclick=()=>void exportNote('html')

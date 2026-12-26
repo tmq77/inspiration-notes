@@ -3,6 +3,8 @@ import {mountPlot} from './plot-view.mjs'
 import {mountFlowchart} from './flowchart-view.mjs'
 import flowStyles from './flowchart.css?raw'
 import stylesheet from './note-export.css?raw'
+import appearanceStyles from './export-appearance.css?raw'
+import {exportFonts} from './export-appearance.mjs'
 import quoteStyles from './quote-paper.css?raw'
 import calloutStyles from './callouts.css?raw'
 import documentStyles from './document-blocks.css?raw'
@@ -21,7 +23,7 @@ const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const security="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'"
 
 const pdfPageNumbers='@media print{@page{@bottom-center{content:"第 " counter(page) " 页 / 共 " counter(pages) " 页";font:9pt "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;color:#595465}}}'
-export async function buildExportDocument({title,text,render,asset,includeMetadata=false,showPageNumbers=false,chapter=false,chapterSource=null,numberHeadings=false}){
+export async function buildExportDocument({title,text,render,asset,includeMetadata=false,showPageNumbers=false,chapter=false,chapterSource=null,numberHeadings=false,appearance=null}){
   const root=document.createElement('article')
   await pause()
   // The caller passes the immutable full note or the explicitly scoped chapter.
@@ -100,6 +102,8 @@ export async function buildExportDocument({title,text,render,asset,includeMetada
     const heading=document.createElement('h1');heading.textContent=title
     root.prepend(heading)
   }
-  const html='<!doctype html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+quoteStyles+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+inkStyles+flowStyles+imageSizeStyles+chapterStyles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
-  return {html,missing}
+  const theme=appearance?' data-note-style="'+appearance.style+'"':''
+  const styles=appearance?':root{'+appearance.vars+'}'+appearanceStyles:''
+  const html='<!doctype html>\n<html lang="zh-CN"'+theme+'><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="'+escape(security)+'"><title>'+escape(title)+'</title><style>'+stylesheet+quoteStyles+calloutStyles+documentStyles+codeStyles+citationStyles+inlineStyles+inkStyles+flowStyles+imageSizeStyles+chapterStyles+styles+(showPageNumbers?pdfPageNumbers:'')+'</style></head><body><article class="export-note">'+root.innerHTML+'</article></body></html>'
+  return {html,missing,fonts:appearance?exportFonts(root,appearance):null}
 }

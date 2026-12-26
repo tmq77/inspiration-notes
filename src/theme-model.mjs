@@ -113,6 +113,7 @@ export class ThemePreference{
   #palettes={...styleDefaults}
   #typography=defaultTypography
   #showExtension=true
+  #numberHeadings
   constructor(storage){
     this.#storage=storage
     try{
@@ -126,15 +127,21 @@ export class ThemePreference{
         this.#palettes[this.#style]=resolveTheme(saved)??this.#palettes[this.#style]
         this.#typography=normalizeTypography(saved.typography)
         this.#showExtension=saved.showExtension!==false
+        if(typeof saved.numberHeadings==='boolean')this.#numberHeadings=saved.numberHeadings
       }
     }catch{}
+    // Older versions saved numbering separately. Only migrate it on Apply.
+    if(this.#numberHeadings===undefined){
+      try{if(storage?.getItem('inspiration.number-headings')==='true')this.#numberHeadings=true}catch{}
+    }
   }
   get style(){return this.#style}
   get current(){return this.paletteFor(this.style)}
   paletteFor(style){return {...(validStyle(style)?this.#palettes[style]:defaultTheme)}}
   get typography(){return {...this.#typography}}
   get showExtension(){return this.#showExtension}
-  commit(input,typography=this.#typography,style=this.#style,previews={},showExtension=this.#showExtension){
+  get numberHeadings(){return this.#numberHeadings===true}
+  commit(input,typography=this.#typography,style=this.#style,previews={},showExtension=this.#showExtension,numberHeadings=this.numberHeadings){
     const next=resolveTheme(input)
     if(!next||!validStyle(style))throw new TypeError('无效的主题')
     if(!this.#storage)throw new Error('外观设置存储不可用')
@@ -148,8 +155,11 @@ export class ThemePreference{
     }
     if(!sameTypography(type,defaultTypography))saved.typography=type
     if(showExtension===false)saved.showExtension=false
+    // Persist an explicit false after reset so a legacy true cannot take over.
+    if(numberHeadings||this.#numberHeadings!==undefined)saved.numberHeadings=numberHeadings===true
     this.#storage.setItem(themeStorageKey,JSON.stringify(saved))
     this.#style=style;this.#palettes=palettes;this.#typography=type
     this.#showExtension=showExtension!==false
+    this.#numberHeadings=saved.numberHeadings
   }
 }

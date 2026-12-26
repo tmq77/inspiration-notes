@@ -8,7 +8,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
@@ -21,8 +21,26 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install chromium
+      - name: Prepare PDF inspection tools
+        shell: pwsh
+        run: |
+          if (-not (Get-Command pdfinfo -ErrorAction SilentlyContinue) -or -not (Get-Command pdftotext -ErrorAction SilentlyContinue)) {
+            choco install poppler -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          pdfinfo -v
+          pdftotext -v
       - run: npm run test:ui
+      - run: npm run test:electron
       - run: npm run pack:win
+      - run: npm run pack:win:portable
+      - run: npm run test:portable
+      - uses: actions/upload-artifact@v7
+        with:
+          name: inspiration-notes-win-x64-portable
+          path: release/*Portable.exe
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v7
         with:
           name: inspiration-notes-win-x64-setup

@@ -2,6 +2,7 @@ const fs=require('node:fs/promises')
 const path=require('node:path')
 const {randomUUID}=require('node:crypto')
 const {noReplace}=require('./no-replace.cjs')
+const {validateFonts,embedFonts}=require('./export-fonts.cjs')
 const EXPORT_MAX=64*1024*1024
 const PNG=/^data:image\/png;base64,[a-z0-9+/]+={0,2}$/i
 const signature=Buffer.from([137,80,78,71,13,10,26,10])
@@ -15,11 +16,12 @@ const lstat=file=>fs.lstat(file).catch(e=>{if(e.code==='ENOENT')return null;thro
 const same=(a,b)=>Boolean(a?.isFile()&&b?.isFile()&&a.ino===b.ino&&a.dev===b.dev&&a.size===b.size&&a.mtimeMs===b.mtimeMs)
 function registerExportActions(handle,{choose,printPdf,writeImage}){
   let working=false
-  handle('exportDocument',async(format,title,html)=>{
+  handle('exportDocument',async(format,title,html,fonts)=>{
     if(!['html','pdf'].includes(format)||typeof html!=='string'||!html.startsWith('<!doctype html>'))
       throw invalid('无效的导出请求。')
     if(Buffer.byteLength(html)>EXPORT_MAX)throw Object.assign(new Error('完整导出超出 64 MiB 限制，未写入文件。'),{code:'LIMIT'})
     if(working)throw invalid('上一项导出仍在处理。')
+    validateFonts(fonts)
     working=true
     try{
       const selected=await choose({title:'导出为 '+format.toUpperCase(),defaultPath:nameFor(title,format),
@@ -32,7 +34,9 @@ function registerExportActions(handle,{choose,printPdf,writeImage}){
       const file=ext?selected:selected+'.'+format
       const before=await lstat(file)
       if(before&&(!before.isFile()||!ext))throw invalid('目标不是可覆盖的同类型文件，请另选名称。')
-      const data=format==='pdf'?await printPdf(html):html
+      const document=await embedFonts(html,fonts)
+      if(fonts&&Buffer.byteLength(document)>EXPORT_MAX)throw Object.assign(new Error('嵌入字体后超过 64 MiB，请改用通用排版或分章导出。'),{code:'LIMIT'})
+      const data=format==='pdf'?await printPdf(document):document
       if(format==='pdf'&&(!Buffer.isBuffer(data)||data.subarray(0,5).toString()!=='%PDF-'))throw invalid('无法生成有效的 PDF。')
       const tmp=path.join(path.dirname(file),'.inspiration-export-'+randomUUID()+'.tmp')
       try{

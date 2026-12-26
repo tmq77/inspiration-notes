@@ -27,10 +27,27 @@ test('0.7 themes load unchanged and typography commits alongside theme in one wr
  again.commit(defaultTheme,defaultTypography)
  assert.deepEqual(JSON.parse(data),{version:1,...defaultTheme})
 })
+test('legacy heading numbering is read without writes, and an explicit reset survives reload',()=>{
+ const data=new Map([['inspiration.number-headings','true'],[themeStorageKey,JSON.stringify({version:1,id:'mist'})]])
+ let writes=0
+ const store={getItem:key=>data.get(key),setItem:(key,value)=>{writes++;data.set(key,value)}}
+ const p=new ThemePreference(store)
+ assert.equal(p.numberHeadings,true)
+ assert.equal(writes,0)
+ p.commit(p.current,defaultTypography,p.style,{},p.showExtension,false)
+ assert.equal(writes,1)
+ assert.equal(new ThemePreference(store).numberHeadings,false)
+ p.commit(p.current,{size:20},p.style,{},p.showExtension,true)
+ assert.equal(writes,2)
+ const reloaded=new ThemePreference(store)
+ assert.equal(reloaded.numberHeadings,true)
+ assert.equal(reloaded.typography.size,20)
+})
 test('failed settings save is atomic with respect to theme and typography',()=>{
  const previous={font:'song',size:19,lineHeight:1.75}
  const p=new ThemePreference({getItem:()=>JSON.stringify({version:1,id:'moss',typography:previous}),setItem:()=>{throw Error('quota')}})
- assert.throws(()=>p.commit({id:'paper'},defaultTypography),/quota/)
+ assert.throws(()=>p.commit({id:'paper'},defaultTypography,p.style,{},p.showExtension,true),/quota/)
+ assert.equal(p.numberHeadings,false)
  assert.equal(p.current.id,'moss')
  assert.deepEqual(p.typography,{...defaultTypography,...previous})
 })

@@ -1,0 +1,25 @@
+body{background:var(--paper);color:var(--ink);font:var(--note-size)/var(--note-leading) var(--note-font)}
+.export-note :is(h1,h2,h3,h4,h5,h6){font-family:var(--heading-font);color:var(--ink);line-height:1.4}
+.export-note h1{font-size:max(1.65em,26px);margin:0 0 .6em}
+.export-note h2{font-size:1.4em}
+.export-note a,.export-note th{color:var(--accent)}
+.export-note :is(pre,code,.note-math-source){font-family:var(--note-mono)}
+.export-note :is(pre,code){background:var(--source);color:var(--ink);border-color:var(--line)}
+.export-note pre{font-size:.9em}
+.export-note pre code{background:transparent}
+.export-note :is(td,th){border-color:var(--line)}
+.export-note th{background:color-mix(in srgb,var(--accent) 7%,var(--paper))}
+.export-note tbody tr:nth-child(even){background:color-mix(in srgb,var(--accent) 3%,var(--paper))}
+.export-note hr{border:0;border-top:1px solid var(--line)}
+.export-note :is(.export-missing,.note-math-source){color:var(--muted)}
+.export-note .plot-card{color:var(--ink)}
+.export-note .plot-svg{fill:var(--muted)}
+[data-note-style=sketch] .export-note h1::after{
+  content:"";display:block;width:3.85em;height:.24em;background:var(--accent);opacity:.8;
+  clip-path:polygon(0 47%,24% 27%,60% 23%,99% 42%,94% 56%,65% 44%,100% 67%,50% 54%,1% 75%)
+}
+[data-note-style=sketch] .export-note blockquote:not([data-note-callout]){
+  --quote-fill:color-mix(in srgb,var(--accent) 5%,var(--paper));
+  --quote-line:color-mix(in srgb,var(--accent) 76%,var(--paper));
+  border-radius:2px 6px 4px 2px;border-inline-start-width:2px
+}

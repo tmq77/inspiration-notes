@@ -195,12 +195,19 @@
   </form>
 </dialog>
 <dialog id="export-dialog" class="export-dialog" aria-labelledby="export-title">
-  <h2 id="export-title">导出当前笔记</h2>
-  <p id="export-note-name"></p>
+  <header><h2 id="export-title">导出当前笔记</h2><span id="export-note-name"></span></header>
   <p id="export-state" role="status"></p>
-  <label class="export-metadata"><input id="export-metadata" type="checkbox">包含文档元数据</label>
-  <label class="export-metadata"><input id="export-number-headings" type="checkbox">给章节编号</label>
-  <label class="export-metadata"><input id="export-page-numbers" type="checkbox">显示 PDF 页码</label>
+  <fieldset id="export-layout" aria-label="导出排版">
+    <label><input type="radio" name="export-layout" id="export-standard" checked><span>通用排版</span></label>
+    <label><input type="radio" name="export-layout" id="export-styled"><span>沿用笔记样式</span></label>
+  </fieldset>
+  <div id="export-sample" aria-hidden="true"><strong></strong><span></span></div>
+  <p id="export-layout-hint" aria-live="polite"></p>
+  <div class="export-flags">
+    <label class="export-metadata"><input id="export-metadata" type="checkbox">包含文档元数据</label>
+    <label class="export-metadata"><input id="export-number-headings" type="checkbox">给章节编号</label>
+    <label class="export-metadata"><input id="export-page-numbers" type="checkbox">显示 PDF 页码</label>
+  </div>
   <p class="export-detail" id="export-detail"></p>
   <div class="export-options">
     <button class="btn export-choice" id="export-pdf" type="button"><strong>导出 PDF</strong><small>A4 排版，适合打印和分享</small></button>

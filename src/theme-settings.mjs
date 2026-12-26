@@ -5,7 +5,7 @@ import { createColorPanel,createTypographyMenu } from './settings-controls.mjs'
 import { paintSlider } from './colour-controls.mjs'
 import { defaultTypography,fontFamily,fontRoles,normalizeTypography,renderTypography,resolveTypography,sameTypography,typographyLimits,TypographyPreview } from './typography.mjs'
 
-export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOtherDialogOpen}){
+export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOtherDialogOpen,refreshNumbering}){
   let storage
   try{storage=window.localStorage}catch{}
   const prefs=new ThemePreference(storage)
@@ -15,6 +15,13 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
     document.documentElement.toggleAttribute('data-hide-md',!show)
   }
   extension.onchange=()=>{displayExtension(extension.checked);status()}
+  const numbering=$('preview-number-headings')
+  function displayNumbering(enabled){
+    if(numbering.checked===enabled)return
+    numbering.checked=enabled
+    refreshNumbering()
+  }
+  numbering.onchange=()=>{refreshNumbering();status()}
   const dialog=$('settings'),hex=$('theme-hex'),picker=$('theme-picker')
   const apply=$('theme-apply'),feedback=$('theme-error'),live=$('theme-live')
   const size=$('type-size'),leading=$('type-leading'),typeError=$('type-error')
@@ -101,7 +108,6 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
     $('settings-template').hidden=!isTemplates;$('settings-code').hidden=!isCode;$('appearance-footer').hidden=isTemplates||isCode
     $('settings-heading').textContent=isTemplates?'模板':isCode?'代码块':isType?'笔记排版':'外观'
     $('settings-lead').textContent=isTemplates?'把常用结构存下来，下次直接开始写。':isCode?'这些偏好即时保存，只影响代码块。':isType?'可以单独指定字体。切换界面风格时，只有「跟随主题」的字体会变化。':'界面设置应用于本机所有项目。单独的纸张和背景可在「项目外观」中设置。'
-    apply.textContent=isType?'应用排版':'应用主题'
     if(isTemplates&&dialog.open)templates.open();else templates.close()
     for(const [nav,on] of [[colourNav,next==='colour'],[typeNav,isType],[templateNav,isTemplates],[codeNav,isCode]]){
       if(on)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current')
@@ -149,8 +155,17 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
       const saved=prefs.paletteFor(id)
       return saved.id!==previews[id].id||saved.seed!==previews[id].seed
     })
-    const changed=extension.checked!==prefs.showExtension||style!==prefs.style||dirtyPalette||!sameTypography(type,prefs.typography)
-    live.textContent=invalid&&section==='type'?'请先修正主题配色中的 HEX 值':changed?'正在预览 · 尚未应用':section==='type'?'当前排版已应用':'当前主题已应用'
+    const colourChanged=invalid||extension.checked!==prefs.showExtension||style!==prefs.style||dirtyPalette
+    const typeChanged=numbering.checked!==prefs.numberHeadings||!sameTypography(type,prefs.typography)
+    for(const [nav,changed] of [[colourNav,colourChanged],[typeNav,typeChanged]]){
+      nav.toggleAttribute('data-changed',changed)
+      if(changed)nav.setAttribute('aria-description','有尚未应用的修改')
+      else nav.removeAttribute('aria-description')
+    }
+    const scope=colourChanged&&typeChanged?'主题和排版':typeChanged?'排版':colourChanged?'主题':section==='type'?'排版':'主题'
+    apply.textContent='应用'+scope
+    live.textContent=invalid&&section==='type'?'请先修正主题配色中的 HEX 值':
+      colourChanged||typeChanged?'正在预览 · 尚未应用':'当前'+scope+'已应用'
     $('theme-caption').textContent=presets.find(p=>p.id===preview.id)?.name??'自定义'
   }
   function choose(theme,{keepInput=false,fromPanel=false}={}){
@@ -164,6 +179,7 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
     closePickers()
     style=prefs.style;previews=savedPalettes()
     displayExtension(prefs.showExtension)
+    displayNumbering(prefs.numberHeadings)
     choose(prefs.current)
     applyTypography(prefs.typography)
   }
@@ -182,7 +198,10 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   $('settings-close').onclick=settleCancel
   $('theme-cancel').onclick=settleCancel
   $('theme-reset').onclick=()=>{
-    if(section==='type')return applyTypography(defaultTypography)
+    if(section==='type'){
+      displayNumbering(false)
+      return applyTypography(defaultTypography)
+    }
     displayExtension(true)
     choose(themeStyles.find(item=>item.id===style).defaultPalette)
   }
@@ -198,9 +217,10 @@ export function initThemeSettings({$,beforeOpen,preserve=fn=>fn(),templates,isOt
   hex.addEventListener('blur',()=>{if(!invalid)hex.value=preview.seed})
   $('theme-form').addEventListener('submit',e=>{
     e.preventDefault();if(invalid||section==='templates')return
-    try{prefs.commit(preview,type,style,previews,extension.checked)}
+    try{prefs.commit(preview,type,style,previews,extension.checked,numbering.checked)}
     catch{(section==='type'?typeError:feedback).textContent='外观设置未能保存，请重试。';return}
     dialog.close()
   })
   restore();presentSection(section)
+  return prefs
 }

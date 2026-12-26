@@ -10,9 +10,13 @@ const info=(source=sample,loc='数据')=>{
 test('保留单元格原始内容、转义竖线与对齐分隔符',()=>{
  const ctx=info()
  assert.equal(ctx.column,1)
- assert.deepEqual(table.sourceTableAction(ctx,'column-add').insert.split('\n'),[
+ const added=table.sourceTableAction(ctx,'column-add')
+ assert.deepEqual(added.insert.split('\n'),[
   '| 第一列 | 第二列 |   |','| :--- | ---: | --- |','| 含 \\| 原文 | 数据 |   |','| 下一格 | 保留 |   |'
  ])
+ assert.equal(added.insert.slice(0,added.anchor).split('\n').at(-1),'| 含 \\| 原文 | 数据 | ')
+ const separator=table.sourceTableAction(info(sample,'---:'),'column-add')
+ assert.equal(separator.insert.slice(0,separator.anchor),'| 第一列 | 第二列 | ')
  assert.match(table.sourceTableAction(ctx,'row-add').insert,/数据 \|\n\|   \|   \|\n\| 下一格/)
  assert.match(table.sourceTableAction(ctx,'column-delete').insert,/含 \\\| 原文/)
  assert.match(table.sourceTableAction(ctx,'center').insert,/\| :--- \| :---: \|/)

@@ -4,7 +4,8 @@ import {inlineCodeInputRule,inlineCodeSchema} from '@milkdown/kit/preset/commonm
 import {remarkGFMPlugin,strikethroughInputRule,strikethroughSchema} from '@milkdown/kit/preset/gfm'
 import {markRule} from '@milkdown/kit/prose'
 import {InputRule} from '@milkdown/kit/prose/inputrules'
-import {$inputRule,$markSchema,$remark} from '@milkdown/kit/utils'
+import {Plugin} from '@milkdown/kit/prose/state'
+import {$inputRule,$markSchema,$prose,$remark} from '@milkdown/kit/utils'
 
 const specs=[
   {delimiter:'~',ast:'noteSubscript',tag:'sub',max:120,allowSpace:false},
@@ -258,26 +259,61 @@ const bareLinkInput=$inputRule(ctx=>new InputRule(/(?:^|[\s([（【，：。、�
 ))
 const doubleStrike=$inputRule(ctx=>markRule(/(?<![\w:/~\\])~~([^~]+)~~$/u,strikethroughSchema.type(ctx)))
 
-// Replace the full span in one step, including when the input method hands
-// the editor both delimiters and the content in a single input event.
-const liveInlineCode=$inputRule(ctx=>new InputRule(/(?<!`)`([^`\r\n\uFFFC]+)`$/u,
-  (state,match,from,to)=>{
+export const inlineCodeRule=type=>new InputRule(/(?<!`)(`{1,2})([^`\r\n\uFFFC]+)(`)?$/u,
+  (state,match,from,to,text)=>{
     const {$from,$to}=state.selection
     if(from<$from.start()||from>$from.pos||$from.parent!==$to.parent)return null
-    const type=inlineCodeSchema.type(ctx)
+    const [,ticks,raw,closing]=match
+    if(ticks.length===2){
+      // Only the first insertion after an empty pair starts code. On IME
+      // commit the text is already in the document and text is empty.
+      if(closing||$to.nodeAfter?.text?.startsWith('`')||(text&&text!==raw))return null
+    }else if(!closing){
+      // Input rules only see the left side. Consume the existing right tick.
+      const next=$to.nodeAfter?.text
+      if(!next?.startsWith('`')||next.startsWith('``'))return null
+      to++
+    }
     if(!$from.parent.type.allowsMarkType(type)||state.doc.rangeHasMark(from,to,type))return null
     const prefix=$from.parent.textBetween(0,from-$from.start(),null,'\uFFFC')
     if((prefix.match(/\\+$/)?.[0].length??0)%2)return null
-    const value=/^ .+ $/s.test(match[1])&&/[^ ]/.test(match[1])?match[1].slice(1,-1):match[1]
-    const tr=state.tr.replaceWith(from,to,state.schema.text(value,type.create().addToSet($from.marks())))
-    return tr.setStoredMarks($from.marks().filter(mark=>mark.type!==type))
+    const value=/^ .+ $/s.test(raw)&&/[^ ]/.test(raw)?raw.slice(1,-1):raw
+    const marks=type.create().addToSet($from.marks())
+    const tr=state.tr.replaceWith(from,to,state.schema.text(value,marks))
+    return tr.setStoredMarks(closing?$from.marks().filter(mark=>mark.type!==type):marks)
   },{inCodeMark:false}
-))
+)
+const liveInlineCode=$inputRule(ctx=>inlineCodeRule(inlineCodeSchema.type(ctx)))
+
+// Inline code is non-inclusive. Keep an explicitly active mark while typing
+// at its right edge, without changing what happens after a typed closing tick.
+export function inlineCodeCursor(type){
+  const atEnd=state=>{
+    const cursor=state.selection.$cursor
+    return cursor&&type.isInSet(cursor.nodeBefore?.marks??[])&&!type.isInSet(cursor.nodeAfter?.marks??[])
+  }
+  return new Plugin({
+    appendTransaction(transactions,before,after){
+      if(after.storedMarks||!type.isInSet(before.storedMarks??[])||!transactions.some(tr=>tr.docChanged))return null
+      return atEnd(after)?after.tr.addStoredMark(type.create()):null
+    },
+    props:{
+      handleKeyDown(view,event){
+        if(event.key!=='ArrowRight'||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return false
+        const {state}=view
+        if(!type.isInSet(state.storedMarks??[])||!atEnd(state))return false
+        view.dispatch(state.tr.removeStoredMark(type))
+        return true
+      }
+    }
+  })
+}
+const codeCursor=$prose(ctx=>inlineCodeCursor(inlineCodeSchema.type(ctx)))
 
 export async function installInlineEditor(crepe){
   await crepe.editor.remove([strikethroughInputRule,inlineCodeInputRule])
   crepe.editor.config(ctx=>{
     ctx.update(remarkGFMPlugin.options.key,options=>({...options,singleTilde:false}))
     ctx.update(remarkStringifyOptionsCtx,inlineRemarkOptions)
-  }).use(remark).use(markSpecs.flat()).use(bareLink).use(rules).use(doubleStrike).use(bareLinkInput).use(liveInlineCode)
+  }).use(remark).use(markSpecs.flat()).use(bareLink).use(rules).use(doubleStrike).use(bareLinkInput).use(liveInlineCode).use(codeCursor)
 }

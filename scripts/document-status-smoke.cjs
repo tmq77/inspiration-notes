@@ -38,8 +38,10 @@ const {registerExternalNoteRefresh}=require('../src/external-note-refresh.cjs')
     const page=await browser.newPage({viewport:{width:1310,height:740},reducedMotion:'reduce'})
     page.setDefaultTimeout(15000)
     const errors=[]
+    let failSave=false
     page.on('pageerror',error=>errors.push(error.message))
     await page.exposeFunction('notesSmoke',async(key,args)=>{
+      if(key==='save'&&failSave)return {ok:false,message:'文件暂时无法写入。'}
       try{return {ok:true,value:await (handlers.has(key)?handlers.get(key)(...args):ws[key](...args))}}
       catch(error){return {ok:false,code:error.code,message:error.message}}
     })
@@ -60,8 +62,26 @@ const {registerExternalNoteRefresh}=require('../src/external-note-refresh.cjs')
     await page.keyboard.press('ArrowRight')
     await choose('旧日笔记.md')
     await editor.getByRole('heading',{name:'旧日笔记'}).waitFor()
+    const toast=page.locator('#toast')
+    await editor.locator('.ProseMirror p').first().click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.insertText('天晴了。')
+    failSave=true
+    await status.click()
+    await toast.getByText('文件暂时无法写入。',{exact:true}).waitFor()
+    assert.equal(await toast.getAttribute('data-kind'),'error')
+    assert.equal(await toast.evaluate(el=>getComputedStyle(el).pointerEvents),'none')
+    assert.ok(await status.isEnabled(),'the save control still offers retry')
+    failSave=false
+    await status.click()
+    await status.getByText('✓ 已保存',{exact:true}).waitFor()
+    assert.equal(await toast.isVisible(),false,'saving a note should not repeat the status in a toast')
+    assert.equal(await status.getAttribute('data-confirmed'),'true')
+    assert.match(await fs.readFile(path.join(root,'旧日笔记.md'),'utf8'),/天晴了。/)
     await choose('园间散步.md')
     await editor.getByRole('heading',{name:'园间散步'}).waitFor()
+    assert.equal(await status.getAttribute('data-confirmed'),null,'confirmation belongs to the saved note')
     await stats.getByText(/^全文.*字$/).waitFor()
     const geometry=async()=>{
       const [pane,bar,main]=await Promise.all([stage.boundingBox(),footer.boundingBox(),page.locator('.window>main').boundingBox()])

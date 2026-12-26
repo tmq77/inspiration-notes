@@ -1,11 +1,51 @@
 import {editorViewCtx} from '@milkdown/kit/core'
-import {isInTable,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
-import {moveVisualTable} from './visual-table-tools.mjs'
+import {Plugin} from '@milkdown/kit/prose/state'
+import {isInTable,selectedRect,selectionCell,TableMap} from '@milkdown/kit/prose/tables'
+import {$prose} from '@milkdown/kit/utils'
+import {enterVisualCell,moveVisualTable} from './visual-table-tools.mjs'
 import './table-drag.css'
 
 const handleSelector='[data-role="col-drag-handle"],[data-role="row-drag-handle"]'
 const wrapperSelector='.milkdown-table-block'
 const contentSelector='tbody[data-content-dom]'
+export const tableCaret=$prose(()=>new Plugin({
+  props:{
+    attributes:state=>state.selection.$cursor&&isInTable(state)?{'data-table-caret':'true'}:{},
+    handleScrollToSelection(view){
+      // On input, reveal the whole cell if it fits. Let ProseMirror handle
+      // vertical movement and cells wider than the local scrollport.
+      if(!view.dom.hasAttribute('data-table-caret'))return false
+      const cell=view.nodeDOM(selectionCell(view.state).pos)
+      const wrap=cell?.closest('.table-wrapper')
+      if(!wrap||wrap.scrollWidth<=wrap.clientWidth)return false
+      const box=cell.getBoundingClientRect(),bounds=wrap.getBoundingClientRect()
+      if(box.width<=bounds.width){
+        const dx=Math.min(0,box.left-bounds.left)+Math.max(0,box.right-bounds.right)
+        if(Math.abs(dx)>.5)wrap.scrollLeft+=dx
+      }
+      return false
+    }
+  }
+}))
+
+function hideTableHandles(block){
+  for(const el of block.querySelectorAll('.milkdown-table-block :is(.handle,.button-group)[data-show=true]'))el.dataset.show='false'
+}
+
+function fitColumnMenu(block){
+  const handle=block.querySelector('[data-role="col-drag-handle"][data-show=true]')
+  const menu=handle?.querySelector('.button-group[data-show=true]')
+  const cell=menu&&block.querySelector('th.selectedCell')
+  if(!cell||!handle.offsetParent)return
+  const bounds=block.getBoundingClientRect(),box=cell.getBoundingClientRect()
+  const center=box.left+box.width/2
+  if(center<bounds.left||center>bounds.right)return hideTableHandles(block)
+  handle.style.left=center-handle.offsetParent.getBoundingClientRect().left-handle.offsetWidth/2+'px'
+  const half=menu.offsetWidth/2
+  const shift=Math.min(bounds.right-center-half,Math.max(0,bounds.left-center+half))
+  menu.style.translate=shift+'px'
+}
+
 function viewFor(record){
   if(record?.kind!=='visual')return null
   return record.editor.editor.action(ctx=>ctx.get(editorViewCtx))
@@ -129,9 +169,43 @@ export function mountTableDrag({root,current,blocked=()=>false,onChange=()=>{}})
       suppress=null;e.preventDefault();e.stopImmediatePropagation()
     }
   },true)
-  function invalidate(){if(drag)drag.geometry=null;rail.hidden=true}
+  // Let Milkdown resolve which boundary was clicked and insert the column.
+  // Its new selection is available when the click bubbles out of the block.
+  listen(root,'click',e=>{
+    const column=e.target.closest?.('[data-role="col-drag-handle"]')&&!e.target.closest('button')
+    const insert=e.target.closest?.('[data-role="y-line-drag-handle"] .add-button')
+    if(!(insert||column)||blocked())return
+    const view=viewFor(current())
+    if(!view?.editable||!view.state.selection.isColSelection?.())return
+    const rect=selectedRect(view.state)
+    const block=view.nodeDOM(rect.tableStart-1)
+    if(!block)return
+    if(column){
+      // Column selection remounts the table and resets its scroll position.
+      block.querySelector('th.selectedCell')?.scrollIntoView({block:'nearest',inline:'nearest'})
+      win.requestAnimationFrame(()=>{if(block.isConnected)fitColumnMenu(block)})
+      return
+    }
+    hideTableHandles(block)
+    if(enterVisualCell(view,rect))view.focus()
+  })
+  function invalidate(e){
+    if(drag)drag.geometry=null
+    rail.hidden=true
+    if(!e.target.matches?.('.table-wrapper')||!root.contains(e.target))return
+    const block=e.target.closest(wrapperSelector)
+    if(!block)return
+    if(block.querySelector('.button-group[data-show=true]'))fitColumnMenu(block)
+    else hideTableHandles(block)
+  }
   listen(win,'scroll',invalidate,true)
-  listen(win,'resize',invalidate)
+  // Changing the outline or sidebar can resize the editor without a window resize.
+  const resize=new win.ResizeObserver(()=>{
+    if(drag)drag.geometry=null
+    rail.hidden=true
+    hideTableHandles(root)
+  })
+  resize.observe(root)
   listen(win,'keydown',e=>{
     if(drag&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();clear();return}
     if(!root.contains(e.target)||!e.altKey||!e.shiftKey||e.ctrlKey||e.metaKey||e.isComposing||blocked())return
@@ -147,5 +221,5 @@ export function mountTableDrag({root,current,blocked=()=>false,onChange=()=>{}})
     e.preventDefault();e.stopImmediatePropagation()
     onChange();announce(axis,to)
   },true)
-  return {destroy(){clear();controller.abort();rail.remove();status.remove()}}
+  return {destroy(){clear();resize.disconnect();controller.abort();rail.remove();status.remove()}}
 }

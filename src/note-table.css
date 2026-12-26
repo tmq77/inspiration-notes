@@ -18,6 +18,14 @@
   background:color-mix(in srgb,var(--accent) 2%,var(--paper,white))
 }
 @media screen{
+  /* Hidden Milkdown controls remain absolutely positioned after a scroll. */
+  .paper .milkdown-table-block .handle[data-show=false]{
+    visibility:hidden;pointer-events:none;left:0!important
+  }
+  /* The virtual cursor lives outside the scrolling table and tracks only
+     document changes. Use the browser's clipped caret in table cells. */
+  .paper .milkdown .ProseMirror[data-table-caret]{caret-color:var(--writing-caret)}
+  .paper .milkdown .ProseMirror[data-table-caret] .prosemirror-virtual-cursor{display:none}
   .paper :is(.note-table-scroll,.milkdown-table-block .table-wrapper){
     container:note-table / inline-size;
     max-inline-size:100%;overflow-x:auto;overscroll-behavior-inline:contain

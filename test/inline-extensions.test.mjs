@@ -5,12 +5,74 @@ import {unified} from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkStringify from 'remark-stringify'
-import {markdownInlineExtensions,remarkInlineExtensions,inlineRemarkOptions} from '../src/inline-extensions.mjs'
+import {Schema} from '@milkdown/kit/prose/model'
+import {EditorState,TextSelection} from '@milkdown/kit/prose/state'
+import {inputRules,undoInputRule} from '@milkdown/kit/prose/inputrules'
+import {inlineCodeRule,inlineCodeCursor,markdownInlineExtensions,remarkInlineExtensions,inlineRemarkOptions} from '../src/inline-extensions.mjs'
 
 const md=new MarkdownIt().use(markdownInlineExtensions)
 const visual=unified().use(remarkParse).use(remarkGfm,{singleTilde:false})
   .use(remarkInlineExtensions).use(remarkStringify,inlineRemarkOptions({}))
 const roundTrip=source=>visual.stringify(visual.runSync(visual.parse(source),source))
+
+function inlineEditor(left,right){
+  const schema=new Schema({nodes:{doc:{content:'paragraph+'},paragraph:{content:'text*'},text:{}},
+    marks:{inlineCode:{code:true,inclusive:false}}})
+  const type=schema.marks.inlineCode
+  const doc=schema.node('doc',null,[schema.node('paragraph',null,schema.text(left+right))])
+  const rules=inputRules({rules:[inlineCodeRule(type)]}),cursor=inlineCodeCursor(type)
+  const view={
+    state:EditorState.create({doc,selection:TextSelection.create(doc,left.length+1),plugins:[rules,cursor]}),
+    dispatch:tr=>{view.state=view.state.apply(tr)},
+    input(text){
+      const {from,to}=view.state.selection
+      return rules.props.handleTextInput(view,from,to,text)
+    },
+    right:()=>cursor.props.handleKeyDown(view,{key:'ArrowRight'})
+  }
+  return view
+}
+
+test('typing inside backticks consumes both delimiters, keeps typing in code, and exits at its edge',()=>{
+  const view=inlineEditor('前`','`后')
+  assert.equal(view.input('a'),true)
+  for(const ch of 'a12')view.dispatch(view.state.tr.insertText(ch))
+  assert.equal(view.state.doc.textContent,'前aa12后')
+  assert.equal(view.state.doc.firstChild.child(1).text,'aa12')
+  assert.equal(view.state.doc.firstChild.child(1).marks[0].type.name,'inlineCode')
+  assert.equal(view.right(),true)
+  view.dispatch(view.state.tr.insertText('！'))
+  assert.equal(view.state.doc.firstChild.lastChild.text,'！后')
+  assert.equal(view.right(),false)
+})
+
+test('typing directly after two ticks starts code without moving the caret or consuming a fence',()=>{
+  const view=inlineEditor('前``','')
+  assert.equal(view.input('a'),true)
+  view.dispatch(view.state.tr.insertText('a'))
+  assert.equal(view.state.doc.textContent,'前aa')
+  assert.equal(view.state.doc.firstChild.lastChild.marks[0].type.name,'inlineCode')
+  assert.equal(view.right(),true)
+  assert.equal(inlineEditor('``','').input('`'),false)
+  assert.equal(inlineEditor('```','').input('js'),false)
+  assert.equal(inlineEditor('\\``','').input('a'),false)
+  assert.equal(inlineEditor('``abc','').input('d'),false)
+  assert.equal(inlineEditor('``abc','').input('``'),false)
+})
+
+test('paired input handles composition, is reversible, and ignores escaped, unmatched and multiple ticks',()=>{
+  const view=inlineEditor('`','`')
+  assert.equal(view.input('示例'),true)
+  assert.equal(view.state.doc.textContent,'示例')
+  assert.equal(undoInputRule(view.state,view.dispatch),true)
+  assert.equal(view.state.doc.textContent,'`示例`')
+  for(const [left,right] of [['\\`','`'],['`',''],['``','`'],['`','``']]){
+    assert.equal(inlineEditor(left,right).input('a'),false)
+  }
+  const closed=inlineEditor('`aa','')
+  assert.equal(closed.input('`'),true)
+  assert.equal(closed.right(),false)
+})
 
 test('standalone typographic extensions render as semantic tags in both parsers',()=>{
   const source='H~2~O、x^2^ 和 ==今日 重点==；~~不变~~。'

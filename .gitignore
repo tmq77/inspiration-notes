@@ -3,6 +3,7 @@ dist/
 release/
 /output/*.exe
 /output/Inspiration.runtime/
+/output/preview/
 *.log
 .DS_Store
 

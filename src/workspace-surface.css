@@ -8,6 +8,29 @@
    changed editor independent from every filename, including in big projects. */
 .sidebar #tree{contain:strict}
 .sidebar #tree-files{contain:layout style paint;overflow-clip-margin:5px}
+/* Centre feedback over the editable pane, leaving its scrollbars and status clear. */
+.toast{
+  --notice-dock:calc(var(--reference-dock-inline,0px) + var(--outline-dock,0px));
+  --notice-color:var(--accent);
+  grid-area:2/1/3/2;place-self:end center;z-index:5;pointer-events:none;
+  position:relative;inset-block-end:var(--reference-dock-block,0px);
+  margin-inline-end:var(--notice-dock);margin-block-end:calc(var(--document-status-height) + 22px);
+  display:flex;align-items:flex-start;gap:8px;min-width:0;max-width:min(380px,100% - var(--notice-dock) - 32px);
+  padding:7px 13px 7px 10px;border:1px solid var(--line);border-radius:12px;
+  font-size:13px;line-height:20px;overflow-wrap:anywhere;text-wrap:pretty;
+  color:var(--ink);background:var(--raised);
+  box-shadow:0 2px 4px color-mix(in srgb,var(--ink) 4%,transparent),0 8px 24px -6px var(--shadow)
+}
+.toast>.icon{width:17px;height:17px;margin-top:1.5px;stroke-width:1.9;color:var(--notice-color)}
+.toast[data-kind=success]>.icon{
+  width:16px;height:16px;margin-top:2px;padding:1px;border-radius:50%;
+  background:var(--notice-color);color:var(--on-accent);stroke-width:2.6
+}
+.toast[data-kind=error]{--notice-color:var(--danger,#b3413e)}
+@media(forced-colors:active){
+  .toast{border-color:CanvasText}
+  .toast[data-kind=success]>.icon{color:CanvasText;background:Canvas}
+}
 @media screen and (forced-colors:none){
   .sidebar .tree-filter-input{
     background:color-mix(in srgb,var(--ink) 4%,transparent);
@@ -77,9 +100,16 @@
   .window .paper a{
     text-underline-offset:.19em;text-decoration-thickness:1px
   }
-  .toast{
-    background:var(--ink);color:var(--paper);border-radius:var(--radius-block);box-shadow:0 5px 20px var(--shadow)
+  .window>main>footer #status[data-confirmed=true]{
+    color:var(--status-emphasis,var(--accent-strong));
+    background:color-mix(in srgb,currentColor 9%,transparent);
+    box-shadow:0 0 0 2px color-mix(in srgb,currentColor 9%,transparent);
+    border-radius:6px
   }
+  .window:not([data-project-backdrop])>main:has(>.editor-stage>.editor[data-project-paper=dark])>.toast{
+    --raised:#343740;--line:#50545f;--ink:#f3f5f8;--notice-color:var(--paper-accent-dark);--on-accent:#202229
+  }
+  .window:not([data-project-backdrop])>main:has(>.editor-stage>.editor[data-project-paper=dark])>.toast[data-kind=error]{--notice-color:#ffaca9}
   dialog{box-shadow:0 1px 4px #1615250d,0 20px 70px -12px var(--shadow)}
   dialog::backdrop{background:color-mix(in srgb,var(--backdrop) 76%,transparent)}
   .window{--scroll-thumb:color-mix(in srgb,var(--accent) 35%,var(--paper))}
@@ -102,8 +132,17 @@
   :is(.doc-actions,.project-header,.actions) button>.icon,.icon-btn>.icon{
     transition:scale var(--motion-fast) var(--ease-out)
   }
-  .project-popover,.tree-menu,.more-note-panel,.find-bar,.outline-panel,.toast,.doc-action-tip{
+  .project-popover,.tree-menu,.more-note-panel,.find-bar,.outline-panel,.doc-action-tip{
     animation:note-control-in var(--motion-fast) var(--ease-out)
+  }
+  .toast{
+    transition:opacity var(--motion-fast) ease,translate var(--motion-settle) var(--ease-out),
+      display var(--motion-fast) allow-discrete
+  }
+  .toast[hidden]{opacity:0;translate:0 3px}
+  @starting-style{.toast:not([hidden]){opacity:0;translate:0 5px}}
+  .window>main>footer #status:disabled{
+    transition:color var(--motion-settle),background-color var(--motion-settle),box-shadow var(--motion-settle)
   }
   .editor:not(.split)>.pane>.paper,.editor.split>.pane.source>.note-editor,
   #preview-pane:not([aria-busy=true])>#preview{

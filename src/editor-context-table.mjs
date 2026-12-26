@@ -85,6 +85,8 @@ export function sourceTableAction(ctx,action){
     body.splice(row,1);active=Math.min(active,body.length-1)
   }else if(action==='column-add'){
     if(width>=48)return null
+    if(row===1)active=0
+    destination=column+1
     body.forEach((r,i)=>r.cells.splice(column+1,0,i===1?' --- ':'   '))
   }else if(action==='column-delete'){
     if(!ctx.columnDelete)return null
@@ -113,5 +115,5 @@ export function sourceTableAction(ctx,action){
   const lines=body.map(r=>r.prefix+'|'+r.cells.join('|')+'|'+r.tail)
   const anchor=from+lines.slice(0,active).reduce((sum,l)=>sum+l.length+1,0)+body[active].prefix.length+1+
     body[active].cells.slice(0,destination).reduce((sum,c)=>sum+c.length+1,0)
-  return {from,to,insert:lines.join('\n'),anchor}
+  return {from,to,insert:lines.join('\n'),anchor:action==='column-add'?anchor+1:anchor}
 }

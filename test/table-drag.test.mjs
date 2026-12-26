@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Schema} from '@milkdown/kit/prose/model'
 import {EditorState} from '@milkdown/kit/prose/state'
-import {tableNodes} from '@milkdown/kit/prose/tables'
+import {CellSelection,selectedRect,tableNodes,TableMap} from '@milkdown/kit/prose/tables'
 import {history,undo} from '@milkdown/kit/prose/history'
 import * as tools from '../src/visual-table-tools.mjs'
 
@@ -33,4 +33,16 @@ test('body rows move but cannot displace the first row; stale nodes cannot mutat
   assert.equal(tools.moveVisualTable(view,0,table,'row',1,2),true)
   assert.deepEqual(labels(),['OneTwoThree','DEF','ABC'])
   assert.equal(tools.moveVisualTable(view,0,table,'row',2,1),false)
+})
+test('inserting after a body cell targets the new column on that row and undo restores the table',()=>{
+  const {view,table}=fixture()
+  const map=TableMap.get(table)
+  view.dispatch(view.state.tr.setSelection(CellSelection.create(view.state.doc,1+map.map[5])))
+  assert.equal(tools.addVisualColumn(view),true)
+  const {left,top}=selectedRect(view.state)
+  assert.deepEqual([left,top],[3,1])
+  assert.ok(view.state.selection.$cursor)
+  assert.equal(view.state.selection.$cursor.parent.textContent,'')
+  assert.equal(undo(view.state,view.dispatch),true)
+  assert.ok(view.state.doc.firstChild.eq(table))
 })

@@ -1,6 +1,25 @@
 import {closeHistory} from '@milkdown/kit/prose/history'
 import {Selection} from '@milkdown/kit/prose/state'
-import {TableMap} from '@milkdown/kit/prose/tables'
+import {addColumnAfter,selectedRect,TableMap} from '@milkdown/kit/prose/tables'
+
+// Milkdown's + button selects a full column. The format menu leaves the
+// selection in the old cell. Both should let the next keystroke fill the new cell.
+export function enterVisualCell(view,{tableStart,top,left},tr=view.state.tr){
+  const table=tr.doc.nodeAt(tableStart-1)
+  if(table?.type.name!=='table')return false
+  const map=TableMap.get(table)
+  if(left<0||left>=map.width||top<0||top>=map.height)return false
+  const pos=tableStart+map.map[top*map.width+left]
+  tr.setSelection(Selection.near(tr.doc.resolve(pos+2)))
+  view.dispatch(closeHistory(tr).scrollIntoView())
+  view.nodeDOM?.(pos)?.scrollIntoView({block:'nearest',inline:'nearest'})
+  return true
+}
+
+export function addVisualColumn(view){
+  const {tableStart,top,right}=selectedRect(view.state)
+  return addColumnAfter(view.state,tr=>enterVisualCell(view,{tableStart,top,left:right},tr))
+}
 
 function cellRows({map,table}){
   const {width,height}=map

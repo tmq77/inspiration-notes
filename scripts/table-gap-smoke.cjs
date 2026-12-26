@@ -46,13 +46,15 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
          rounded:parseFloat(css.borderTopLeftRadius)>0&&css.borderCollapse==='separate'&&css.overflow==='hidden',
          outside:line(el,'borderTopWidth')+line(head.cells[0],'borderTopWidth'),
          across:line(head.cells[0],'borderBottomWidth')+line(body.cells[0],'borderTopWidth'),
-         down:line(body.cells[0],'borderRightWidth')+line(body.cells[1],'borderLeftWidth')
+         down:line(body.cells[0],'borderRightWidth')+line(body.cells[1],'borderLeftWidth'),
+         divider:getComputedStyle(body.cells[1]).borderLeftColor
        }
      })
      // Fractional display scaling can make a single border thinner than one CSS pixel.
      assert.ok(frame.rounded&&frame.outside>0&&frame.outside<=1)
      assert.equal(frame.across,frame.outside)
      assert.equal(frame.down,frame.outside)
+     assert.notEqual(frame.divider,'rgba(0, 0, 0, 0)','column rules must be visible')
    }
    await tables.nth(1).waitFor()
    await checkFrame(tables.first())
@@ -135,6 +137,46 @@ const dist=path.resolve(process.env.APP_DIST||path.join(__dirname,'../dist'))
      return pane.querySelector('h1').getBoundingClientRect().top-pane.querySelector('.paneTitle').getBoundingClientRect().bottom
    })
    assert.ok(previewTop>=0,'opening a wide table in split mode keeps the first heading below the toolbar')
+   await page.locator('#editor-mode').click()
+   await page.locator('#visual').click()
+   const wrap=visual.locator('.table-wrapper').first(),last=wrap.locator('th').last()
+   await last.waitFor()
+   await wrap.evaluate(async w=>{
+     await document.fonts.ready
+     w.scrollLeft=w.scrollWidth
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+   })
+   const box=await last.boundingBox()
+   await page.mouse.move(box.x+box.width-3,box.y+box.height/2)
+   await wrap.locator('[data-role="y-line-drag-handle"][data-show=true] .add-button').click({timeout:3000})
+   await visual.locator('tr:first-child th:nth-child(9)').waitFor()
+   const local=async()=>wrap.evaluate(w=>{
+     const pane=w.closest('.pane'),cell=w.querySelector('th:last-child')
+     const a=cell.getBoundingClientRect(),b=w.getBoundingClientRect()
+     return {focus:cell.contains(getSelection().focusNode),visible:a.left>=b.left-1&&a.right<=b.right+1,
+       overflow:pane.scrollWidth-pane.clientWidth}
+   })
+   assert.deepEqual(await local(),{focus:true,visible:true,overflow:0})
+   const text='12'.repeat(25)
+   await page.keyboard.type(text)
+   assert.equal(await last.textContent(),text)
+   await wrap.evaluate(w=>w.scrollLeft=0)
+   await page.keyboard.press('End')
+   assert.equal((await local()).overflow,0,'offscreen caret cannot stretch the document')
+   await page.keyboard.type('a')
+   assert.equal(await last.textContent(),text+'a')
+   assert.ok(await wrap.evaluate(w=>w.scrollLeft>0))
+   assert.deepEqual(await local(),{focus:true,visible:true,overflow:0})
+   await last.hover()
+   const handle=visual.locator('[data-role="col-drag-handle"]')
+   await handle.click({timeout:3000})
+   const menu=handle.locator('.button-group[data-show=true]')
+   await menu.waitFor({timeout:3000})
+   await page.waitForFunction(()=>{
+     const el=document.querySelector('.milkdown-table-block [data-role="col-drag-handle"] .button-group[data-show=true]')
+     return el&&el.getBoundingClientRect().right<=el.closest('.milkdown-table-block').getBoundingClientRect().right+1
+   },undefined,{timeout:3000})
+   assert.equal((await local()).overflow,0,'last column tools must not enlarge the document')
    assert.equal(await fs.readFile(list,'utf8'),content)
    assert.deepEqual(errors,[])
    assert.equal(await fs.readFile(file,'utf8'),note)

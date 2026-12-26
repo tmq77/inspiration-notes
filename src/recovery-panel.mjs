@@ -1,6 +1,6 @@
-export function createRecoveryPanel({$,api,projectName,onOpen,onNotice,enabled}){
+export function createRecoveryPanel({$,api,guardDrafts,projectName,onOpen,onNotice,enabled}){
   const dialog=$('recovery-dialog'),list=$('recovery-list')
-  let rows=[],working=false,prompt=null
+  let rows=[],working=false
   function node(tag,cls,text){
     const n=document.createElement(tag)
     if(cls)n.className=cls
@@ -38,18 +38,20 @@ export function createRecoveryPanel({$,api,projectName,onOpen,onNotice,enabled})
         copy.append(node('small','','ZIP 仅包含草稿正文和暂存图片，原备份会保留。'))
         actions.append(action('只读查看','btn',()=>void inspectOrphan(row,false),'只读查看 '+row.rel),
           action('另存 ZIP','solid',()=>void inspectOrphan(row,true),'另存 ZIP '+row.rel))
-      }else if(same(prompt,row)){
-        actions.append(action('取消','btn',()=>{prompt=null;render()}),action('确认放弃','btn recovery-discard',()=>void discard(row),'确认放弃 '+row.rel))
       }else{
-        actions.append(action('放弃','btn',()=>{prompt=row;render();$('recovery-list').querySelector('.recovery-discard')?.focus()},'放弃 '+row.rel),
-          action('恢复','solid',()=>void recover(row),'恢复 '+row.rel))
+        const label=row.rel+' · '+dir
+        const confirmDiscard=()=>guardDrafts({
+          title:'放弃这份本机草稿？',files:[label],cancel:'取消',confirm:'确认放弃',danger:true
+        },()=>void discard(row))
+        actions.append(action('放弃','btn recovery-discard',confirmDiscard,'放弃 '+label),
+          action('恢复','solid',()=>void recover(row),'恢复 '+label))
       }
       el.append(copy,actions);return el
     }))
   }
   async function inspectOrphan(row,exportZip){
     if(working)return
-    working=true;prompt=null;$('recovery-error').textContent=''
+    working=true;$('recovery-error').textContent=''
     resetPreview();render()
     try{
       if(exportZip){
@@ -83,14 +85,14 @@ export function createRecoveryPanel({$,api,projectName,onOpen,onNotice,enabled})
     if(working)return
     resetPreview()
     working=true;$('recovery-error').textContent='';render()
-    try{await api('draftRemove',row.project,row.rel);prompt=null;remove(row);if(!rows.length)dialog.close()}
+    try{await api('draftRemove',row.project,row.rel);remove(row);if(!rows.length)dialog.close()}
     catch(e){$('recovery-error').textContent=e.message||'无法放弃这份草稿。'}
     finally{working=false;render()}
   }
   function open(target){
     if(!rows.length)return
     resetPreview()
-    prompt=null;$('recovery-error').textContent=''
+    $('recovery-error').textContent=''
     if(!dialog.open)dialog.showModal()
     render()
     const i=target?rows.findIndex(r=>same(r,target)):0

@@ -48,6 +48,7 @@ export function mountQuickDrafts({$,api,notify,context,allowed,chooseProject,pub
     $('jot-confirm').hidden=writing||archive
     const create=project?'创建笔记':'选择文件夹并创建'
     confirm.textContent=view==='discard'?'放弃并收起':view==='remove'?'确认移除':create
+    confirm.classList.toggle('danger',view==='remove'||view==='discard')
     field.readOnly=locked||!writing
     name.readOnly=locked
     history.disabled=locked||!writing&&!archive

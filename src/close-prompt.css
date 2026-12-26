@@ -25,12 +25,7 @@
 #close-prompt-files>li+li{border-top:1px solid var(--line)}
 #close-prompt .close-prompt-more{margin:6px 0 0;font-size:12px}
 .close-prompt-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px;margin-top:19px}
-#close-prompt .close-prompt-discard{
-  --discard:var(--danger,#bf3036);--focus:var(--discard);
-  margin-inline-start:auto;color:#fff;background:var(--discard);border-color:transparent;
-}
-#close-prompt .close-prompt-discard:hover{background:color-mix(in srgb,var(--discard),black 12%)}
-#close-prompt .close-prompt-discard:active{background:color-mix(in srgb,var(--discard),black 22%)}
+#close-prompt .close-prompt-discard{margin-inline-start:auto}
 .close-prompt-actions button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 @media(forced-colors:active){
   #close-prompt,#close-prompt-files{border-color:CanvasText}

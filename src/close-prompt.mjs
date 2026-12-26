@@ -31,7 +31,7 @@ export function createClosePrompt($){
       form.replaceChildren(...actions.map((action,index)=>{
         const button=document.createElement('button')
         button.type='submit';button.value=String(index);button.dataset.closeAction=action
-        button.className=action==='keep'?'solid':action==='discard'?'btn close-prompt-discard':'btn'
+        button.className=action==='keep'?'solid':action==='discard'?'solid danger close-prompt-discard':'btn'
         button.textContent=labels[action];button.autofocus=index===0
         return button
       }))

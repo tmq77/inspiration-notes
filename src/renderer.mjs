@@ -1,7 +1,7 @@
 import './app-header.css'
 import './window-caption.css'
 import {mountNoteSnapshots} from './note-snapshots-ui.mjs'
-import {createEmptyEditor,projectLocation,recentNotes} from './empty-editor.mjs'
+import {createEmptyEditor,projectLocation,recentNotes,recoveryProjectName} from './empty-editor.mjs'
 import {createUsageGuide} from './usage-guide.mjs'
 import { compareMarkdownLines } from './release-100-model.mjs'
 import { mountSideReference } from './side-reference.mjs'
@@ -391,7 +391,7 @@ const templatePicker=createTemplatePicker({
   create:async(id,file)=>{if(project?.id===id)await loadNote(file,{focusTab:'editor'})}
 })
 const templateManager=createTemplateManager({
-  $,api,getProject:()=>project,
+  $,api,guardDrafts,getProject:()=>project,
   use:item=>{$('settings').close();templatePicker.open(project,selected,item)}
 })
 const themePrefs=initThemeSettings({$,refreshNumbering,templates:templateManager,isOtherDialogOpen:templatePicker.isOpen,preserve:navigation.preserveViewport,beforeOpen:()=>{
@@ -424,7 +424,7 @@ const backups=new DraftBackups({
   onError:e=>notice('草稿备份未完成：'+errorText(e),'error')
 })
 const recovery=createRecoveryPanel({
-  $,api,enabled:hasVault,projectName:id=>projects.find(p=>p.id===id)?.name,
+  $,api,guardDrafts,enabled:hasVault,projectName:id=>recoveryProjectName(projects,id),
   onOpen:restoreDraft,onNotice:notice
 })
 async function restoreDraft(record,value){
@@ -649,14 +649,26 @@ function revealTab(container,item){
   if(tab.left<strip.left)container.scrollLeft-=Math.ceil(strip.left-tab.left)
   else if(tab.right>strip.right)container.scrollLeft+=Math.ceil(tab.right-strip.right)
 }
-function guardDrafts(title,rows,button,action){
+function guardDrafts({title,files,confirm,cancel='返回编辑',danger=false},action){
+  if($('draft-guard').open)return
   $('draft-guard-title').textContent=title
-  $('draft-guard-files').replaceChildren(...rows.map(t=>node('li','',t.rel)))
-  $('draft-confirm').textContent=button;guardAction=action
+  $('draft-guard-files').replaceChildren(...files.map(file=>node('li','',file)))
+  $('draft-cancel').textContent=cancel
+  $('draft-confirm').textContent=confirm
+  $('draft-confirm').classList.toggle('danger',danger)
+  guardAction=action
   $('draft-guard').showModal();$('draft-cancel').focus()
 }
+$('draft-guard').addEventListener('keydown',e=>{
+  if(e.repeat&&(e.key==='Enter'||e.key===' '))e.preventDefault()
+})
+// The second press of a double click can land on the new dialog or its backdrop.
+$('draft-guard').addEventListener('mousedown',e=>{if(e.detail>1)e.preventDefault()})
 $('draft-cancel').onclick=()=>$('draft-guard').close()
-$('draft-confirm').onclick=()=>{const fn=guardAction;guardAction=null;$('draft-guard').close();fn?.()}
+$('draft-confirm').onclick=e=>{
+  if(e.detail>1||!$('draft-guard').open)return
+  const fn=guardAction;guardAction=null;$('draft-guard').close();fn?.()
+}
 $('draft-guard').addEventListener('close',()=>{if(!$('draft-guard').open)guardAction=null})
 function paintProject(){
   const b=$('project')
@@ -712,7 +724,7 @@ function requestProject(p){
   if(!sync())return
   const rows=project?tabs.dirty(project.id):[]
   const go=()=>void run(()=>openProject(p))
-  if(rows.length)guardDrafts('当前项目有未保存的笔记',rows,'保留草稿并切换',go)
+  if(rows.length)guardDrafts({title:'当前项目有未保存的笔记',files:rows.map(t=>t.rel),confirm:'保留草稿并切换'},go)
   else go()
 }
 function navigateHistory(delta){
@@ -938,7 +950,7 @@ function closeTab(tab){
     if(next)void loadNote(next.rel,{focusTab:true})
     else{reading.set(p,null);void paintEditor();void drawTree();$('project').focus()}
   }
-  if(tab.draft.dirty)guardDrafts('这篇笔记还有未保存的改动',[tab],'放弃并关闭',()=>{
+  if(tab.draft.dirty)guardDrafts({title:'这篇笔记还有未保存的改动',files:[tab.rel],confirm:'放弃并关闭',danger:true},()=>{
     if(!hasVault){remove();return}
     const id=project.id,file=tab.rel,d=tab.draft
     discardingDrafts.add(d)
@@ -1884,8 +1896,9 @@ function showDialog(kind){
     reload.disabled=true
     reload.onclick=()=>{
       if(!active()||!shown)return
-      reload.textContent='确认放弃草稿并载入';$('modalInfo').textContent='继续会丢弃这篇的未保存改动。如需保留，请先另存为副本。'
-      reload.onclick=async()=>{
+      guardDrafts({
+        title:'放弃草稿并载入磁盘版本？',files:[file],cancel:'取消',confirm:'确认放弃草稿并载入',danger:true
+      },async()=>{
         if(!active()||busy||saving)return
         busy=true;buttons();reload.disabled=true
         discardingDrafts.add(d)
@@ -1902,7 +1915,7 @@ function showDialog(kind){
           notice('已载入磁盘版。','success')
         }catch(e){if(active())$('error').textContent=errorText(e)}
         finally{discardingDrafts.delete(d);if(draft===d)observeDraft(p.id,file,d);busy=false;buttons();reload.disabled=false}
-      }
+      })
     }
     void api('read',p.id,file).then(value=>{
       if(!active())return

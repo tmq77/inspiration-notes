@@ -24,6 +24,14 @@ export function projectLocation(root,folder,otherRoots){
   return [location,current].filter(Boolean).join(' · ')
 }
 
+export function recoveryProjectName(projects,id){
+  const project=projects.find(p=>p.id===id)
+  if(!project)return ''
+  const others=projects.filter(p=>p.id!==id&&p.name===project.name)
+  if(!others.length)return project.name
+  return project.name+'（'+projectLocation(project.root,'',others.map(p=>p.root))+'）'
+}
+
 function element(tag,klass,text){
   const el=document.createElement(tag)
   if(klass)el.className=klass

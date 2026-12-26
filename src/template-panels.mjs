@@ -32,12 +32,13 @@ function inputs($,status,text='',error=false){
 }
 const invalidName=v=>!v||v.startsWith('.')||v.length>250||/[<>:"/\\|?*\x00-\x1f]/.test(v)||/[. ]$/.test(v)||/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(v)
 
-export function createTemplateManager({$,api,getProject,use}){
+export function createTemplateManager({$,api,guardDrafts,getProject,use}){
   const list=$('template-manage-list'),name=$('template-name'),source=$('template-source')
   const vars=$('template-variables'),save=$('template-save'),clone=$('template-clone'),discard=$('template-discard')
   const info=(value,error)=>inputs($,'template-manage-status',value,error)
   let project=null,names=[],selected=null,loading=false,working=false,epoch=0,active=false
-  const dirty=()=>Boolean(selected&&!selected.builtIn&&((!selected.version)||name.value.trim()!==selected.title||source.value!==selected.text))
+  const edited=()=>name.value.trim()!==selected.title||source.value!==selected.text
+  const dirty=()=>Boolean(selected&&!selected.builtIn&&(!selected.version||edited()))
   const unlocked=()=>{
     if(working)return false
     if(!dirty())return true
@@ -99,8 +100,12 @@ export function createTemplateManager({$,api,getProject,use}){
   $('template-new').onclick=()=>start('未命名模板','')
   clone.onclick=()=>{if(selected?.builtIn)start(selected.title,selected.text)}
   discard.onclick=()=>{
-    if(working)return
-    info();pick(selected?.version?selected:builtInTemplates[0])
+    if(working||!dirty())return
+    const reset=()=>{info();pick(selected.version?selected:builtInTemplates[0])}
+    if(!edited()){reset();return}
+    guardDrafts({
+      title:'放弃未保存的模板修改？',files:[name.value.trim()||selected.title],cancel:'继续编辑',confirm:'确认放弃',danger:true
+    },reset)
   }
   for(const field of [name,source])field.addEventListener('input',()=>{info();update()})
   for(const variable of templateVariables){

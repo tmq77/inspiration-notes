@@ -1,7 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compareMarkdownLines, allowOnboarding} from '../src/release-100-model.mjs'
-import {compactProjectPath,projectLocation} from '../src/empty-editor.mjs'
+import {compactProjectPath,projectLocation,recoveryProjectName} from '../src/empty-editor.mjs'
+
+test('draft recovery distinguishes same-named projects using only the necessary parent folders',()=>{
+  const projects=[
+    {id:1,name:'手记',root:'D:\\归档\\手记'},
+    {id:2,name:'手记',root:'E:\\归档\\手记'},
+    {id:3,name:'书摘',root:'D:\\书摘'}
+  ]
+  assert.equal(recoveryProjectName(projects,1),'手记（D:\\归档）')
+  assert.equal(recoveryProjectName(projects,2),'手记（E:\\归档）')
+  assert.equal(recoveryProjectName(projects,3),'书摘')
+  assert.equal(recoveryProjectName(projects,4),'')
+  const notes=['旅行','日常'].map(id=>({id,name:'手记',root:'/home/me/'+id+'/手记'}))
+  assert.equal(recoveryProjectName(notes,'旅行'),'手记（旅行）')
+  assert.equal(recoveryProjectName(notes,'日常'),'手记（日常）')
+})
 
 test('project heading keeps the two most relevant directories and preserves short roots',()=>{
   assert.equal(compactProjectPath('C:\\Users\\writer\\工作\\手记'),'…\\工作\\手记')

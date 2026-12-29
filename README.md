@@ -1,6 +1,6 @@
 # <img src="src/brand.svg" width="36" alt=""> 灵感 · Inspiration Notes
 
-**当前版本 1.0.0** · Windows x64 · 本地 Markdown 笔记
+**当前版本 1.0.0** · [下载 Windows x64 免安装版](https://github.com/tmq77/inspiration-notes/releases/download/v1.0.0/Inspiration-Notes-1.0.0-Windows-x64-Portable.exe) · [发行说明与 SHA-256](https://github.com/tmq77/inspiration-notes/releases/tag/v1.0.0)
 
 打开一个文件夹，就能在灵感里写作、查资料、整理笔记。每篇笔记都是普通 Markdown 文件，图片保存在笔记旁的 `assets/`。写作、预览和使用指南都可以离线使用。
 
@@ -16,6 +16,10 @@
 > **「本机草稿已备份」表示本机有恢复副本。** 分享或迁移原文件前，请先保存并确认右下角显示「已保存」。
 
 ## 边写边查
+
+当前笔记的标签与正文连成一页。用 `Ctrl+Tab` 切换笔记，`Ctrl+W` 关闭当前标签。标签上的小圆点表示有未保存的修改，鼠标移到圆点上会显示关闭按钮。
+
+![连页标签、未保存标记与项目文件列表](docs/screenshots/page-tabs.png)
 
 按 `Ctrl+F` 在正文上方查找，点「替换」展开第二行。打开并排参考和大纲后，宽窗口会给大纲单独留一列。窄窗口里参考内容移到下方，大纲临时浮出，选中标题或点回正文就会收起。
 

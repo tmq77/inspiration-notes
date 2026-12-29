@@ -16,6 +16,8 @@ const dist=path.resolve(__dirname,'../dist')
   let browser
   try{
     await fs.mkdir(root)
+    const extra=['阅读摘记','散步路线']
+    for(const title of extra)await fs.writeFile(path.join(root,title+'.md'),'# '+title)
     await fs.writeFile(path.join(root,'周末札记.md'),[
       '# 周末札记','',
       '把读书、散步和一点不赶时间的日常，留在这页纸上。','',
@@ -88,11 +90,46 @@ const dist=path.resolve(__dirname,'../dist')
       assert.equal(layout.editor,geometry.height)
       assert.ok(layout.hit)
       assert.equal(layout.region,'no-drag')
+      const current=await page.locator('#tabs .paper-tab[data-active=true]').evaluate(el=>{
+        const icon=el.querySelector('.tab-open .icon'), close=el.querySelector('.tab-close')
+        const rect=close.getBoundingClientRect()
+        return {
+          bottom:el.getBoundingClientRect().bottom,
+          iconWidth:icon.getBoundingClientRect().width,
+          background:getComputedStyle(el).backgroundColor,
+          paper:getComputedStyle(document.querySelector('.pane>.paper')).backgroundColor,
+          closeOpacity:getComputedStyle(close).opacity,
+          hit:close.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)),
+          drag:getComputedStyle(close).getPropertyValue('-webkit-app-region')
+        }
+      })
+      assert.equal(current.bottom,layout.editor,'单标签与正文无缝衔接')
+      assert.equal(current.background,current.paper)
+      assert.ok(current.iconWidth>=14,'单标签保留文件图标')
+      assert.equal(current.closeOpacity,'1')
+      assert.ok(current.hit)
+      assert.equal(current.drag,'no-drag')
     }
     if(process.env.CAPTION_SCREENSHOT){
       await page.waitForFunction(()=>/^全文 \d+ 字$/.test(document.querySelector('#word-stats')?.textContent))
       await page.screenshot({path:process.env.CAPTION_SCREENSHOT,animations:'disabled'})
     }
+    for(const title of extra){
+      await page.getByRole('button',{name:title+'.md',exact:true}).click()
+      await page.locator('#editor .ProseMirror h1').getByText(title,{exact:true}).waitFor()
+    }
+    await page.setViewportSize({width:760,height:780})
+    const activeTab=page.locator('#tabs .paper-tab[data-active=true]')
+    const inView=()=>activeTab.evaluate(el=>{
+      const tab=el.getBoundingClientRect(), strip=el.parentElement.getBoundingClientRect()
+      return tab.left>=strip.left && tab.right<=strip.right
+    })
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+    assert.ok(await inView(),'缩窄窗口后当前标签仍然完整可见')
+    await page.keyboard.press('Control+Tab')
+    await page.locator('#editor .ProseMirror h1').getByText('周末札记',{exact:true}).waitFor()
+    assert.ok(await inView(),'切回首个标签时完整显示')
+    await page.setViewportSize({width:1200,height:780})
     await button.click()
     assert.equal(await button.getAttribute('aria-expanded'),'true')
     assert.deepEqual(await page.evaluate(()=>window.captionCalls),[{x:geometry.buttonX,y:geometry.height}])

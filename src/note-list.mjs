@@ -32,6 +32,15 @@ export function markerOffset(from,to,limit){
   return Math.min(limit,Math.max(-limit,from-to))
 }
 
+// Keep both feet visible, but never scroll back and forth for an almost full-width tab.
+export function tabScrollDelta(tab,strip,curve){
+  const free=strip.right-strip.left-(tab.right-tab.left)
+  const inset=Math.max(0,Math.min(curve,Math.floor(free/2)))
+  if(tab.left<strip.left+inset)return Math.floor(tab.left-strip.left-inset)
+  if(tab.right>strip.right-inset)return Math.ceil(tab.right-strip.right+inset)
+  return 0
+}
+
 // Move only the small marker. Labels, hit targets and the caret stay still.
 export function positionMarker(previous,current,vertical=false){
   if(!current||previous===current)return

@@ -73,6 +73,7 @@
 @media(max-width:470px){.project-identity-settings{align-items:start;flex-direction:column}}
 @media screen and (forced-colors:none){
   [data-project-paper=light], [data-project-paper=dark], [data-project-paper=system],
+  .window:has(#editor[data-project-paper=dark]) .paper-tab[data-active=true],
   #editor:is([data-project-paper=light],[data-project-paper=dark])~.side-reference{
     color:var(--ink);accent-color:var(--accent);
     --paper:light-dark(#fff,#22242a);
@@ -94,7 +95,8 @@
   }
   .editor:is([data-project-paper=light],[data-project-paper=dark]){background-color:var(--desk)}
   [data-project-paper=light],#editor[data-project-paper=light]~.side-reference{color-scheme:only light}
-  [data-project-paper=dark],#editor[data-project-paper=dark]~.side-reference{color-scheme:only dark}
+  [data-project-paper=dark],#editor[data-project-paper=dark]~.side-reference,
+  .window:has(#editor[data-project-paper=dark]) .paper-tab[data-active=true]{color-scheme:only dark}
   [data-project-paper=system]{color-scheme:light dark}
   :root[data-theme-style] .window .editor[data-project-paper] .pane:has(>.paper){background:var(--project-desk)}
   :root[data-theme-style] .window .editor[data-project-paper] .pane>.paper{

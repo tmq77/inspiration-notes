@@ -81,7 +81,7 @@
   [data-theme-style=soft] :is(.modes,.pane.source,.theme-hex-label input,.mini-sidebar,.mini-item.active){
     box-shadow:var(--soft-inset)
   }
-  [data-theme-style=soft] :is(.row[aria-current=true],.modes button[aria-pressed=true],.theme-card[aria-pressed=true],.settings-section[aria-current=page],.paper-tab[data-active=true]){
+  [data-theme-style=soft] :is(.row[aria-current=true],.modes button[aria-pressed=true],.theme-card[aria-pressed=true],.settings-section[aria-current=page]){
     background:var(--active);box-shadow:inset 0 0 0 1px var(--control-edge),var(--soft-inset)
   }
   [data-theme-style=soft] .row[aria-current=true]{box-shadow:inset 3px 0 0 var(--accent),var(--soft-inset)}

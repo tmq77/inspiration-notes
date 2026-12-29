@@ -69,12 +69,8 @@
     background:var(--accent);opacity:.2;mask:var(--sketch-shade) center / 100% 100% no-repeat;
     pointer-events:none;animation:none
   }
-  :root[data-theme-style=sketch] .paper-tabs .paper-tab[data-active=true]{
-    color:var(--accent);background:none;box-shadow:none;border-color:transparent
-  }
-  :root[data-theme-style=sketch] .paper-tabs .paper-tab[data-active=true]::after{
-    content:"";position:absolute;inset:auto 14px -1px 4px;height:5px;background:currentColor;
-    mask:var(--sketch-line) center / 100% 100% no-repeat;pointer-events:none;opacity:.8;animation:none
+  :root[data-theme-style=sketch] .paper-tab[data-active=true]{
+    background-image:var(--sketch-grain);background-size:136px 136px
   }
   :root[data-theme-style=sketch] :is(.caption-brand,.project-heading strong,.empty-state h2,.settings-head h2,.note-properties h2){
     font-family:var(--ui-font);font-weight:700
@@ -88,8 +84,6 @@
   }
   :root[data-theme-style=sketch] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>:is(h2,h3){margin-block:.72em .28em}
   :root[data-theme-style=sketch] .window .editor :is(.pane>.paper,.pane>.paper .ProseMirror)>:is(h2,h3):first-child{margin-block-start:0}
-  :root[data-theme-style=sketch] .mini-tabs span{background:none;box-shadow:none;padding-inline:4px}
-  :root[data-theme-style=sketch] .mini-tabs span::after,
   :root[data-theme-style=sketch] #type-sample h4::after,
   :root[data-theme-style=sketch] :is(.paper,.paper .ProseMirror)>h1::after,
   :root[data-theme-style=sketch] .mini-doc strong::after{

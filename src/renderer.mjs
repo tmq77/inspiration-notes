@@ -146,7 +146,7 @@ import './toolbar.css'
 import './tree-icons.css'
 import './workspace-surface.css'
 import './theme-sketch.css'
-import {createNoteList,positionMarker} from './note-list.mjs'
+import {createNoteList,positionMarker,tabScrollDelta} from './note-list.mjs'
 import {mountNoteTools} from './note-tools.mjs'
 for(const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 mountToolbarTips(document.getElementById('doc-actions'),document.getElementById('doc-action-tip'))
@@ -631,10 +631,7 @@ function paintTabs(){
     buttons.find(b=>b.dataset.tabId===focus.dataset.tabId&&b.className===focus.className)?.focus({preventScroll:true})
   }
   const item=container.querySelector('[data-active=true]')
-  if(item&&item!==previous){
-    revealTab(container,item)
-    positionMarker(previous,item)
-  }
+  if(item&&item!==previous)revealTab(container,item)
 }
 $('tabs').addEventListener('wheel',event=>{
   const strip=event.currentTarget
@@ -642,12 +639,17 @@ $('tabs').addEventListener('wheel',event=>{
   event.preventDefault()
   strip.scrollLeft+=event.deltaY*(event.deltaMode===1?24:1)
 },{passive:false})
+// The sidebar and caption actions can resize the tab strip without changing the window.
+new ResizeObserver(([{target}])=>{
+  if(target.scrollWidth>target.clientWidth)revealTab(target,target.querySelector('[data-active=true]'))
+}).observe($('tabs'))
 function revealTab(container,item){
   if(!item)return
   // offsetWidth and offsetLeft round separately at fractional display scales.
   const tab=item.getBoundingClientRect(),strip=container.getBoundingClientRect()
-  if(tab.left<strip.left)container.scrollLeft-=Math.ceil(strip.left-tab.left)
-  else if(tab.right>strip.right)container.scrollLeft+=Math.ceil(tab.right-strip.right)
+  const curve=parseFloat(getComputedStyle(container).getPropertyValue('--tab-curve'))||0
+  const delta=tabScrollDelta(tab,strip,curve)
+  if(delta)container.scrollLeft+=delta
 }
 function guardDrafts({title,files,confirm,cancel='返回编辑',danger=false},action){
   if($('draft-guard').open)return

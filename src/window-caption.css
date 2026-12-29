@@ -13,22 +13,22 @@
 .window-caption:not([hidden])+.window .note-strip{
   position:fixed;z-index:18;inset-block-start:0;inset-inline-start:var(--sidebar-width);
   inset-inline-end:max(144px,calc(100vw - env(titlebar-area-width,100vw) + 6px));
-  height:calc(var(--caption-height) - 1px);background:transparent;border:0;
+  height:var(--caption-height);background:transparent;border:0;
   -webkit-app-region:drag;
 }
 .window-caption:not([hidden])+.window:not([data-focus-mode=true]) #sidebar-toggle{
   position:absolute;inset-inline-end:calc(100% + 13px);width:29px;margin:0;
 }
 .window-caption:not([hidden])+.window:not([data-focus-mode=true]) .note-strip::before{
-  content:"";position:absolute;inset-inline-start:-1px;inset-block:0 -1px;width:1px;background:var(--line);
+  content:"";position:absolute;inset-inline-start:-1px;inset-block:0;width:1px;background:var(--line);
 }
 .window-caption:not([hidden])+.window:not([data-focus-mode=true]) .paper-tabs{padding-inline-start:12px}
 .window-caption:not([hidden])+.window[data-focus-mode=true] .note-strip{inset-inline-start:148px}
 .window-caption:not([hidden])+.window .note-strip :is(button,.paper-tab,.doc-actions,#link-return,.more-note-panel,#editor-mode-panel){
   -webkit-app-region:no-drag;
 }
-.window-caption:not([hidden])+.window .paper-tabs{height:100%;background:none;padding-block:3px;scrollbar-width:none}
-.window-caption:not([hidden])+.window .paper-tab{height:30px;border-radius:6px;flex-shrink:1;min-width:min(104px,100%)}
+.window-caption:not([hidden])+.window .paper-tabs{height:100%;margin-bottom:0;padding-inline-start:10px}
+.window-caption:not([hidden])+.window .paper-tab{flex-shrink:1;min-width:min(104px,100%)}
 .window-caption:not([hidden])+.window .doc-actions{padding-inline:6px 12px;gap:2px}
 .window-caption:not([hidden])+.window .note-strip::after{
   content:"";width:1px;height:16px;background:var(--line);flex:none;

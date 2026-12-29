@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createNoteList,markerOffset} from '../src/note-list.mjs'
+import {createNoteList,markerOffset,tabScrollDelta} from '../src/note-list.mjs'
 
 test('switching selection reuses rows, and a new project or different row type drops stale handlers',()=>{
   let paints=0
@@ -34,4 +34,14 @@ test('a selection marker stays local and never flies in from a distant row',()=>
   assert.equal(markerOffset(511,70,32),32)
   assert.equal(markerOffset(30,30,32),0)
   assert.equal(markerOffset(0,900,48),-48)
+})
+
+test('revealing a page tab includes both curved corners at fractional zoom',()=>{
+  const strip={left:100,right:300}
+  assert.equal(tabScrollDelta({left:106,right:294},strip,6),0)
+  assert.equal(tabScrollDelta({left:105.8,right:220},strip,6),-1)
+  assert.equal(tabScrollDelta({left:161,right:303.1},strip,6),10)
+  // In a narrow strip the label and close button take priority over the curves.
+  assert.equal(tabScrollDelta({left:100,right:300},strip,6),0)
+  assert.equal(tabScrollDelta({left:110,right:310},strip,6),10)
 })

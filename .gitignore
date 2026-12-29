@@ -2,6 +2,7 @@ node_modules/
 dist/
 release/
 /output/*.exe
+/output/*.exe.sha256
 /output/Inspiration.runtime/
 /output/preview/
 *.log

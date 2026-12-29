@@ -57,24 +57,20 @@
   .sidebar .row:hover .disclosure{opacity:1}
   .window .sidebar .sidefoot{padding:9px 12px;border-top:1px solid color-mix(in srgb,var(--line) 72%,transparent)}
 
-  /* Maintain fixed label and close-button geometry as a tab becomes active. */
-  .paper-tabs{align-items:center;height:46px;padding-block:3px;gap:3px}
-  .paper-tab{position:relative;height:32px;border-radius:7px}
-  .paper-tab .tab-name,.paper-tab[data-active=true] .tab-name{font-weight:500}
-  .paper-tab[data-active=true]:not(:only-child)::after{
-    content:"";position:absolute;pointer-events:none;inset: auto calc(50% - 11px) -5px;height:2px;border-radius:2px;background:var(--accent)
+  /* Curved feet connect the active tab to the sheet without covering adjacent hit targets. */
+  .paper-tab[data-active=true]::before,.paper-tab[data-active=true]::after{
+    content:"";position:absolute;pointer-events:none;bottom:-1px;width:var(--tab-curve);height:var(--tab-curve);
+    background:radial-gradient(circle at top left,transparent calc(var(--tab-curve) - 1.3px),
+      var(--line) calc(var(--tab-curve) - 1px),var(--line) calc(var(--tab-curve) - .4px),var(--paper) var(--tab-curve))
   }
-  .paper-tab:not(:hover):not(:focus-within) .tab-close:not([data-dirty=true]){
-    opacity:0
+  .paper-tab[data-active=true]::before{right:100%}
+  .paper-tab[data-active=true]::after{left:100%;transform:scaleX(-1)}
+  .paper-tab[data-active=false]+.paper-tab[data-active=false]::before{
+    content:"";position:absolute;pointer-events:none;left:-3px;width:1px;height:14px;background:var(--line)
   }
-  :root[data-theme-style=classic] .paper-tab[data-active=true]{
-    background:var(--raised);border-color:var(--line);box-shadow:none;color:var(--ink)
-  }
-  .paper-tabs .paper-tab[data-active=true]:only-child{
-    color:var(--ink);background:transparent;border-color:transparent;box-shadow:none;padding-inline-start:4px
-  }
-  .paper-tab:only-child .tab-open>.icon{display:none}
-  .paper-tab:only-child .tab-name{font-weight:500}
+  .paper-tab[data-active=false]:not(:hover,:focus-within) .tab-close:not([data-dirty=true]){opacity:0}
+  .tab-open[aria-current=page] .tab-name{text-shadow:.25px 0 currentColor}
+  .tab-open .note-extension{font-weight:400;text-shadow:none}
   .note-strip .doc-actions>button[data-icon]{border-radius:9px}
   :root[data-theme-style=classic] .window:not([data-project-backdrop]) .note-strip{
     border-bottom-color:color-mix(in srgb,var(--line) 64%,transparent)
@@ -127,7 +123,7 @@
   }
   :is(.doc-actions,.project-header,.actions) button:enabled:active>.icon,
   .icon-btn:enabled:active>.icon{scale:.91}
-  .paper-tab[data-active=true]::after{animation:note-tab-mark var(--motion-settle) var(--ease-out)}
+  .tab-open[aria-current=page]>.icon{animation:note-tab-mark var(--motion-settle) var(--ease-out)}
   .sidebar .row[aria-current=true]::before{animation:note-row-mark var(--motion-settle) var(--ease-out)}
   :is(.doc-actions,.project-header,.actions) button>.icon,.icon-btn>.icon{
     transition:scale var(--motion-fast) var(--ease-out)
@@ -152,7 +148,7 @@
   dialog[open]{animation:note-dialog-in var(--motion-settle) var(--ease-out)}
   dialog[open]::backdrop{animation:note-backdrop-in var(--motion-settle) ease-out}
 }
-@keyframes note-tab-mark{from{transform:translateX(var(--mark-from,0)) scaleX(.66);opacity:.35}}
+@keyframes note-tab-mark{from{scale:.92;opacity:.55}}
 @keyframes note-row-mark{from{transform:translateY(var(--mark-from,0)) scaleY(.7);opacity:.35}}
 @keyframes note-control-in{from{opacity:.35;translate:0 -3px}}
 @keyframes note-page-in{from{opacity:.74}}
